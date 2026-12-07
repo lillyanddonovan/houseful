@@ -1,0 +1,543 @@
+"use client";
+
+import { useEffect, useState, useTransition } from "react";
+import { useActionState } from "react";
+import {
+  CalendarDays,
+  Check,
+  Loader2,
+  Plus,
+  RotateCcw,
+  Star,
+  Trash2,
+  Users,
+} from "lucide-react";
+import {
+  createTaskAction,
+  deleteTaskAction,
+  reopenTaskAction,
+  updateTaskAction,
+} from "@/app/actions/tasks";
+import {
+  CATEGORY_META,
+  CATEGORY_ORDER,
+  POINT_OPTIONS,
+  PRIORITY_META,
+} from "@/lib/constants";
+import type {
+  ActionState,
+  HouseholdMember,
+  Task,
+  TaskCategory,
+  TaskPriority,
+} from "@/lib/types";
+import { cn, formatDate, toDateKey, addDays } from "@/lib/utils";
+import {
+  Avatar,
+  Button,
+  Field,
+  inputClass,
+  textareaClass,
+} from "@/components/ui";
+
+function ActionMessage({ state }: { state: ActionState }) {
+  if (!state?.error && !state?.success) return null;
+  return (
+    <div
+      role="status"
+      className={cn(
+        "rounded-xl px-3.5 py-2.5 text-[12px] leading-5",
+        state.error
+          ? "bg-[#f7eae5] text-[#98543f]"
+          : "bg-[#e7f0ef] text-[#3f6668]",
+      )}
+    >
+      {state.error ?? state.success}
+    </div>
+  );
+}
+
+export function TaskForm({
+  task,
+  members,
+  currentMember,
+  onDone,
+  canEdit = true,
+}: {
+  task?: Task;
+  members: HouseholdMember[];
+  currentMember: HouseholdMember;
+  onDone: () => void;
+  canEdit?: boolean;
+}) {
+  const isEditing = Boolean(task);
+  const action = isEditing ? updateTaskAction : createTaskAction;
+  const [state, formAction, pending] = useActionState(action, null);
+  const [deleteState, deleteAction, deletePending] = useActionState(
+    deleteTaskAction,
+    null,
+  );
+  const [reopenPending, startReopen] = useTransition();
+  const [reopenMessage, setReopenMessage] = useState<string | null>(null);
+
+  const [category, setCategory] = useState<TaskCategory>(
+    task?.category ?? "cleaning",
+  );
+  const [priority, setPriority] = useState<TaskPriority>(
+    task?.priority ?? "medium",
+  );
+  const [status, setStatus] = useState<"todo" | "in_progress">(
+    task?.status === "in_progress" ? "in_progress" : "todo",
+  );
+  const [points, setPoints] = useState(task?.points ?? 10);
+  const [dueDate, setDueDate] = useState(task?.due_date ?? "");
+  const [selectedMembers, setSelectedMembers] = useState<string[]>(
+    task ? task.assignees.map((member) => member.id) : [currentMember.id],
+  );
+
+  useEffect(() => {
+    if (state?.success) onDone();
+  }, [state, onDone]);
+
+  useEffect(() => {
+    if (deleteState?.success) onDone();
+  }, [deleteState, onDone]);
+
+  const toggleMember = (id: string) => {
+    setSelectedMembers((current) =>
+      current.includes(id)
+        ? current.filter((memberId) => memberId !== id)
+        : [...current, id],
+    );
+  };
+
+  const setQuickDate = (date: string) => {
+    setDueDate(date);
+  };
+
+  const today = toDateKey(new Date());
+
+  if (!canEdit && task) {
+    return (
+      <div className="space-y-5">
+        <div className="rounded-2xl bg-wash p-4">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">
+            {CATEGORY_META[task.category].label}
+          </p>
+          <p className="mt-1.5 text-sm leading-6 text-deep">
+            {task.notes || "No notes on this one yet."}
+          </p>
+        </div>
+        <div className="grid gap-4 text-sm sm:grid-cols-2">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">
+              Due
+            </p>
+            <p className="mt-1 text-deep">
+              {task.due_date ? formatDate(task.due_date, { dateStyle: "long" }) : "No date"}
+            </p>
+          </div>
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">
+              Points
+            </p>
+            <p className="mt-1 flex items-center gap-1.5 text-deep">
+              <Star className="h-4 w-4 fill-[#d3a35d] text-[#d3a35d]" />
+              {task.points} points
+            </p>
+          </div>
+        </div>
+        <div>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">
+            Assigned to
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {task.assignees.length ? (
+              task.assignees.map((member) => (
+                <span
+                  key={member.id}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-mist px-2.5 py-1 text-xs text-deep"
+                >
+                  <Avatar member={member} size="xs" />
+                  {member.display_name}
+                </span>
+              ))
+            ) : (
+              <span className="text-sm text-muted">Anyone in the house</span>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <form action={formAction} className="space-y-6">
+      {task && <input type="hidden" name="taskId" value={task.id} />}
+      <input type="hidden" name="category" value={category} />
+      <input type="hidden" name="priority" value={priority} />
+      <input type="hidden" name="status" value={status} />
+
+      <div className="space-y-4">
+        <Field label="What needs doing?" htmlFor="task-title">
+          <input
+            id="task-title"
+            name="title"
+            required
+            maxLength={160}
+            defaultValue={task?.title ?? ""}
+            placeholder="e.g. Wipe down the kitchen benches"
+            className={inputClass}
+            autoFocus
+          />
+        </Field>
+
+        <Field label="Any notes?" htmlFor="task-notes" hint="Optional">
+          <textarea
+            id="task-notes"
+            name="notes"
+            maxLength={4000}
+            defaultValue={task?.notes ?? ""}
+            placeholder="Anything useful to know before someone starts…"
+            className={textareaClass}
+          />
+        </Field>
+      </div>
+
+      <div>
+        <p className="mb-2 text-[12px] font-semibold uppercase tracking-[0.12em] text-muted">
+          Category
+        </p>
+        <div className="flex flex-wrap gap-2">
+          {CATEGORY_ORDER.map((value) => {
+            const meta = CATEGORY_META[value];
+            return (
+              <button
+                key={value}
+                type="button"
+                onClick={() => setCategory(value)}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12px] font-medium transition-all",
+                  category === value
+                    ? "border-deep bg-deep text-white"
+                    : "border-line bg-paper text-muted hover:border-seaglass hover:text-deep",
+                )}
+              >
+                <span aria-hidden="true">{meta.emoji}</span>
+                {meta.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div>
+          <p className="mb-2 text-[12px] font-semibold uppercase tracking-[0.12em] text-muted">
+            Priority
+          </p>
+          <div className="grid grid-cols-3 rounded-xl border border-line bg-wash p-1">
+            {(["low", "medium", "high"] as TaskPriority[]).map((value) => (
+              <button
+                key={value}
+                type="button"
+                onClick={() => setPriority(value)}
+                className={cn(
+                  "flex items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-[11px] font-semibold transition-all",
+                  priority === value
+                    ? "bg-paper text-deep shadow-sm"
+                    : "text-muted hover:text-deep",
+                )}
+              >
+                <span
+                  className={cn("h-1.5 w-1.5 rounded-full", PRIORITY_META[value].dot)}
+                />
+                {PRIORITY_META[value].label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div>
+          <p className="mb-2 text-[12px] font-semibold uppercase tracking-[0.12em] text-muted">
+            Points
+          </p>
+          <div className="flex items-center gap-2">
+            <div className="relative flex-1">
+              <Star className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 fill-[#d3a35d] text-[#d3a35d]" />
+              <input
+                type="number"
+                name="points"
+                min={1}
+                max={1000}
+                required
+                value={points}
+                onChange={(event) => setPoints(Number(event.target.value))}
+                className={cn(inputClass, "pl-9")}
+              />
+            </div>
+            <div className="flex max-w-[180px] flex-wrap justify-end gap-1">
+              {POINT_OPTIONS.slice(0, 4).map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  onClick={() => setPoints(option)}
+                  className={cn(
+                    "rounded-lg px-2 py-1 text-[10px] font-semibold transition-colors",
+                    points === option
+                      ? "bg-teal text-white"
+                      : "bg-mist text-muted hover:text-deep",
+                  )}
+                >
+                  {option}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Due date" htmlFor="task-due" hint="Optional">
+          <div className="relative">
+            <CalendarDays className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+            <input
+              id="task-due"
+              type="date"
+              name="due_date"
+              value={dueDate}
+              onChange={(event) => setDueDate(event.target.value)}
+              className={cn(inputClass, "pl-9")}
+            />
+          </div>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              onClick={() => setQuickDate(today)}
+              className="rounded-lg bg-mist px-2.5 py-1 text-[10px] font-semibold text-muted hover:text-deep"
+            >
+              Today
+            </button>
+            <button
+              type="button"
+              onClick={() => setQuickDate(toDateKey(addDays(new Date(), 1)))}
+              className="rounded-lg bg-mist px-2.5 py-1 text-[10px] font-semibold text-muted hover:text-deep"
+            >
+              Tomorrow
+            </button>
+            <button
+              type="button"
+              onClick={() => setQuickDate(toDateKey(addDays(new Date(), 7)))}
+              className="rounded-lg bg-mist px-2.5 py-1 text-[10px] font-semibold text-muted hover:text-deep"
+            >
+              Next week
+            </button>
+            {dueDate && (
+              <button
+                type="button"
+                onClick={() => setQuickDate("")}
+                className="rounded-lg px-2.5 py-1 text-[10px] font-semibold text-clay hover:bg-[#f5eae6]"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+        </Field>
+
+        <div>
+          <p className="mb-2 text-[12px] font-semibold uppercase tracking-[0.12em] text-muted">
+            Status
+          </p>
+          <div className="grid grid-cols-2 rounded-xl border border-line bg-wash p-1">
+            {(["todo", "in_progress"] as const).map((value) => (
+              <button
+                key={value}
+                type="button"
+                onClick={() => setStatus(value)}
+                className={cn(
+                  "rounded-lg px-2 py-2 text-[11px] font-semibold capitalize transition-all",
+                  status === value
+                    ? "bg-paper text-deep shadow-sm"
+                    : "text-muted hover:text-deep",
+                )}
+              >
+                {value === "todo" ? "To do" : "In progress"}
+              </button>
+            ))}
+          </div>
+          {task?.status === "done" && (
+            <p className="mt-2 text-[10px] leading-4 text-muted">
+              This task is done. Saving changes reopens it as “To do”.
+            </p>
+          )}
+        </div>
+      </div>
+
+      <div>
+        <div className="mb-2 flex items-center justify-between gap-3">
+          <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-muted">
+            Who owns this?
+          </p>
+          <span className="inline-flex items-center gap-1 text-[10px] text-muted">
+            <Users className="h-3 w-3" />
+            {selectedMembers.length
+              ? `${selectedMembers.length} assigned`
+              : "Anyone can pick it up"}
+          </span>
+        </div>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {members.map((member) => {
+            const selected = selectedMembers.includes(member.id);
+            return (
+              <button
+                key={member.id}
+                type="button"
+                onClick={() => toggleMember(member.id)}
+                className={cn(
+                  "flex items-center gap-2 rounded-xl border p-2.5 text-left transition-all",
+                  selected
+                    ? "border-deep bg-deep text-white"
+                    : "border-line bg-paper text-deep hover:border-seaglass hover:bg-wash",
+                )}
+              >
+                <Avatar member={member} size="sm" ring={selected} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[12px] font-semibold">
+                    {member.display_name}
+                  </span>
+                  <span
+                    className={cn(
+                      "block text-[10px] capitalize",
+                      selected ? "text-white/60" : "text-muted",
+                    )}
+                  >
+                    {member.role}
+                  </span>
+                </span>
+                <span
+                  className={cn(
+                    "flex h-4 w-4 items-center justify-center rounded-full border",
+                    selected
+                      ? "border-white/60 bg-white text-deep"
+                      : "border-line text-transparent",
+                  )}
+                >
+                  <Check className="h-2.5 w-2.5" strokeWidth={3} />
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        {selectedMembers.map((memberId) => (
+          <input
+            key={memberId}
+            type="hidden"
+            name="assignees"
+            value={memberId}
+          />
+        ))}
+      </div>
+
+      <ActionMessage state={state} />
+      {deleteState?.error && <ActionMessage state={deleteState} />}
+      {reopenMessage && (
+        <p className="rounded-xl bg-[#f7eae5] px-3.5 py-2.5 text-[12px] text-[#98543f]">
+          {reopenMessage}
+        </p>
+      )}
+
+      <div className="flex flex-col-reverse gap-2 border-t border-line pt-5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-2">
+          {task?.status === "done" && (
+            <Button
+              type="button"
+              variant="soft"
+              size="sm"
+              disabled={reopenPending}
+              onClick={() =>
+                startReopen(async () => {
+                  const result = await reopenTaskAction(task.id);
+                  if (result?.error) setReopenMessage(result.error);
+                  else onDone();
+                })
+              }
+            >
+              {reopenPending ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <RotateCcw className="h-3.5 w-3.5" />
+              )}
+              Reopen
+            </Button>
+          )}
+          {task && (
+            <form
+              action={deleteAction}
+              onSubmit={(event) => {
+                if (
+                  !window.confirm(
+                    "Remove this task? This cannot be undone.",
+                  )
+                ) {
+                  event.preventDefault();
+                }
+              }}
+            >
+              <input type="hidden" name="taskId" value={task.id} />
+              <Button
+                type="submit"
+                variant="danger"
+                size="sm"
+                disabled={deletePending}
+              >
+                {deletePending ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Trash2 className="h-3.5 w-3.5" />
+                )}
+                Delete
+              </Button>
+            </form>
+          )}
+        </div>
+        <div className="flex items-center gap-2 sm:justify-end">
+          <Button type="button" variant="ghost" onClick={onDone}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={pending}>
+            {pending ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : isEditing ? (
+              <Check className="h-4 w-4" />
+            ) : (
+              <Plus className="h-4 w-4" />
+            )}
+            {isEditing ? "Save changes" : "Add to the house"}
+          </Button>
+        </div>
+      </div>
+
+      {selectedMembers.length > 0 && !isEditing && (
+        <p className="text-center text-[10px] text-muted">
+          Selected people will see this on their own screen.
+        </p>
+      )}
+
+      {task && (
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-line pt-4 text-[10px] text-muted">
+          <span>
+            Added {new Date(task.created_at).toLocaleDateString("en-GB")}
+          </span>
+          {task.status === "done" && task.completed_at && (
+            <>
+              <span className="h-0.5 w-0.5 rounded-full bg-seaglass" />
+              <span>
+                Finished {new Date(task.completed_at).toLocaleDateString("en-GB")}
+              </span>
+            </>
+          )}
+        </div>
+      )}
+    </form>
+  );
+}

@@ -1,0 +1,669 @@
+"use client";
+
+import { useActionState, useState } from "react";
+import {
+  Check,
+  Copy,
+  Crown,
+  KeyRound,
+  Link2,
+  Loader2,
+  Lock,
+  Plus,
+  Settings2,
+  Shield,
+  Sparkles,
+  Trash2,
+  UserPlus,
+  Users,
+} from "lucide-react";
+import {
+  addChildAction,
+  removeMemberAction,
+  saveHouseholdSettingsAction,
+  updateMemberRoleAction,
+  updateProfileAction,
+} from "@/app/actions/household";
+import {
+  COMPLETE_POLICY_LABELS,
+  CREATE_POLICY_LABELS,
+  EDIT_POLICY_LABELS,
+  ROLE_META,
+} from "@/lib/constants";
+import type {
+  ActionState,
+  CompletePolicy,
+  CreatePolicy,
+  EditPolicy,
+  Household,
+  HouseholdMember,
+} from "@/lib/types";
+import { isAdmin } from "@/lib/permissions";
+import { cn } from "@/lib/utils";
+import {
+  Avatar,
+  Badge,
+  Button,
+  Card,
+  Field,
+  inputClass,
+  selectClass,
+} from "@/components/ui";
+import { MemberStylePicker } from "@/components/member-style-picker";
+
+function InlineMessage({ state }: { state: ActionState }) {
+  if (!state?.error && !state?.success) return null;
+  return (
+    <p
+      role="status"
+      className={cn(
+        "rounded-xl px-3.5 py-2.5 text-[11.5px] leading-5",
+        state.error
+          ? "bg-[#f7eae5] text-[#98543f]"
+          : "bg-[#e7f0ef] text-[#3f6668]",
+      )}
+    >
+      {state.error ?? state.success}
+    </p>
+  );
+}
+
+function ProfileForm({ member }: { member: HouseholdMember }) {
+  const [state, formAction, pending] = useActionState(updateProfileAction, null);
+  const [emoji, setEmoji] = useState(member.emoji);
+  const [color, setColor] = useState(member.color);
+
+  return (
+    <form action={formAction} className="space-y-4">
+      <Field label="Your name" htmlFor="profile-name">
+        <input
+          id="profile-name"
+          name="displayName"
+          defaultValue={member.display_name}
+          required
+          maxLength={60}
+          className={inputClass}
+        />
+      </Field>
+      <MemberStylePicker
+        emoji={emoji}
+        onEmojiChange={setEmoji}
+        color={color}
+        onColorChange={setColor}
+      />
+      <InlineMessage state={state} />
+      <Button type="submit" size="sm" disabled={pending}>
+        {pending ? (
+          <Loader2 className="h-4 w-4 animate-spin" />
+        ) : (
+          <Check className="h-4 w-4" />
+        )}
+        Save my profile
+      </Button>
+    </form>
+  );
+}
+
+function PolicyChoices<T extends string>({
+  name,
+  value,
+  onChange,
+  labels,
+  options,
+}: {
+  name: string;
+  value: T;
+  onChange: (value: T) => void;
+  labels: Record<T, string>;
+  options: T[];
+}) {
+  return (
+    <div className="space-y-1.5">
+      {options.map((option) => (
+        <button
+          key={option}
+          type="button"
+          onClick={() => onChange(option)}
+          className={cn(
+            "flex w-full items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left text-[12px] transition-all",
+            value === option
+              ? "border-deep bg-deep text-white"
+              : "border-line bg-paper text-deep hover:border-seaglass hover:bg-wash",
+          )}
+        >
+          <span
+            className={cn(
+              "flex h-4 w-4 shrink-0 items-center justify-center rounded-full border",
+              value === option
+                ? "border-white/60 bg-white text-deep"
+                : "border-seaglass text-transparent",
+            )}
+          >
+            <Check className="h-2.5 w-2.5" strokeWidth={3} />
+          </span>
+          <span className="font-medium">{labels[option]}</span>
+        </button>
+      ))}
+      <input type="hidden" name={name} value={value} />
+    </div>
+  );
+}
+
+function HouseholdRules({
+  household,
+  canManage,
+}: {
+  household: Household;
+  canManage: boolean;
+}) {
+  const [state, formAction, pending] = useActionState(
+    saveHouseholdSettingsAction,
+    null,
+  );
+  const [name, setName] = useState(household.name);
+  const [createPolicy, setCreatePolicy] = useState<CreatePolicy>(
+    household.task_create_policy,
+  );
+  const [editPolicy, setEditPolicy] = useState<EditPolicy>(
+    household.task_edit_policy,
+  );
+  const [completePolicy, setCompletePolicy] = useState<CompletePolicy>(
+    household.task_complete_policy,
+  );
+
+  if (!canManage) {
+    return (
+      <div className="space-y-3">
+        <div className="flex items-start gap-2.5 rounded-xl bg-wash px-3.5 py-3 text-[11.5px] leading-5 text-muted">
+          <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-teal" />
+          These rules are managed by the household admins. Here is how your
+          house is set up.
+        </div>
+        <dl className="space-y-2 text-[12px]">
+          <div className="flex items-center justify-between gap-3 rounded-xl bg-wash px-3.5 py-2.5">
+            <dt className="text-muted">Adding tasks</dt>
+            <dd className="font-medium text-deep">
+              {CREATE_POLICY_LABELS[household.task_create_policy]}
+            </dd>
+          </div>
+          <div className="flex items-center justify-between gap-3 rounded-xl bg-wash px-3.5 py-2.5">
+            <dt className="text-muted">Editing tasks</dt>
+            <dd className="font-medium text-deep">
+              {EDIT_POLICY_LABELS[household.task_edit_policy]}
+            </dd>
+          </div>
+          <div className="flex items-center justify-between gap-3 rounded-xl bg-wash px-3.5 py-2.5">
+            <dt className="text-muted">Completing tasks</dt>
+            <dd className="font-medium text-deep">
+              {COMPLETE_POLICY_LABELS[household.task_complete_policy]}
+            </dd>
+          </div>
+        </dl>
+      </div>
+    );
+  }
+
+  return (
+    <form action={formAction} className="space-y-5">
+      <Field label="Household name" htmlFor="household-name">
+        <input
+          id="household-name"
+          name="name"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          required
+          maxLength={80}
+          className={inputClass}
+        />
+      </Field>
+
+      <div className="grid gap-5 md:grid-cols-3">
+        <div>
+          <div className="mb-2 flex items-center gap-1.5">
+            <Plus className="h-3.5 w-3.5 text-teal" />
+            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
+              Who can add tasks
+            </p>
+          </div>
+          <PolicyChoices
+            name="task_create_policy"
+            value={createPolicy}
+            onChange={setCreatePolicy}
+            labels={CREATE_POLICY_LABELS}
+            options={["everyone", "adults", "admins"]}
+          />
+        </div>
+
+        <div>
+          <div className="mb-2 flex items-center gap-1.5">
+            <Settings2 className="h-3.5 w-3.5 text-teal" />
+            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
+              Who can edit tasks
+            </p>
+          </div>
+          <PolicyChoices
+            name="task_edit_policy"
+            value={editPolicy}
+            onChange={setEditPolicy}
+            labels={EDIT_POLICY_LABELS}
+            options={["everyone", "creator", "admins"]}
+          />
+        </div>
+
+        <div>
+          <div className="mb-2 flex items-center gap-1.5">
+            <Check className="h-3.5 w-3.5 text-teal" />
+            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
+              Who can complete
+            </p>
+          </div>
+          <PolicyChoices
+            name="task_complete_policy"
+            value={completePolicy}
+            onChange={setCompletePolicy}
+            labels={COMPLETE_POLICY_LABELS}
+            options={["assignees", "everyone", "admins"]}
+          />
+        </div>
+      </div>
+
+      <InlineMessage state={state} />
+      <Button type="submit" size="sm" disabled={pending}>
+        {pending ? (
+          <Loader2 className="h-4 w-4 animate-spin" />
+        ) : (
+          <Check className="h-4 w-4" />
+        )}
+        Save household rules
+      </Button>
+    </form>
+  );
+}
+
+function CopyRow({
+  label,
+  value,
+  icon,
+}: {
+  label: string;
+  value: string;
+  icon: React.ReactNode;
+}) {
+  const [copied, setCopied] = useState(false);
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      setCopied(false);
+    }
+  };
+
+  return (
+    <div className="rounded-xl border border-line bg-wash px-3.5 py-2.5">
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
+            {icon}
+            {label}
+          </p>
+          <p className="mt-1 truncate font-mono text-[12.5px] text-deep">
+            {value}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={copy}
+          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-paper px-2.5 text-[11px] font-semibold text-deep shadow-sm transition-colors hover:bg-seaglass/40"
+        >
+          {copied ? (
+            <>
+              <Check className="h-3.5 w-3.5 text-teal" /> Copied
+            </>
+          ) : (
+            <>
+              <Copy className="h-3.5 w-3.5" /> Copy
+            </>
+          )}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function InviteCard({
+  household,
+  origin,
+}: {
+  household: Household;
+  origin: string;
+}) {
+  const inviteLink = origin
+    ? `${origin}/login?invite=${household.invite_code}&mode=signup`
+    : `/login?invite=${household.invite_code}&mode=signup`;
+
+  return (
+    <div className="space-y-3">
+      <p className="text-[12px] leading-5 text-muted">
+        Share this code so someone can join the house. They will sign in, then
+        add themselves to the household during onboarding.
+      </p>
+      <CopyRow
+        label="Invite code"
+        value={household.invite_code}
+        icon={<KeyRound className="h-3 w-3" />}
+      />
+      <CopyRow
+        label="Invite link"
+        value={inviteLink}
+        icon={<Link2 className="h-3 w-3" />}
+      />
+    </div>
+  );
+}
+
+function MemberRow({
+  member,
+  viewer,
+  isYou,
+}: {
+  member: HouseholdMember;
+  viewer: HouseholdMember;
+  isYou: boolean;
+}) {
+  const [state, formAction, pending] = useActionState(
+    updateMemberRoleAction,
+    null,
+  );
+  const [removeState, removeAction, removePending] = useActionState(
+    removeMemberAction,
+    null,
+  );
+
+  const canEditRole =
+    member.role !== "owner" &&
+    !isYou &&
+    (viewer.role === "owner" || member.role !== "admin");
+
+  const canRemove = member.role !== "owner" && !isYou;
+
+  return (
+    <div className="rounded-2xl border border-line bg-paper p-3.5">
+      <div className="flex items-center gap-3">
+        <Avatar member={member} size="md" />
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <p className="truncate text-[13px] font-semibold text-deep">
+              {member.display_name}
+            </p>
+            {isYou && (
+              <span className="text-[10px] font-medium text-muted">(you)</span>
+            )}
+            <Badge className={ROLE_META[member.role].badge}>
+              {member.role === "owner" && <Crown className="h-3 w-3" />}
+              {member.role === "admin" && <Shield className="h-3 w-3" />}
+              {ROLE_META[member.role].label}
+            </Badge>
+            {member.user_id === null && (
+              <span className="rounded-full bg-mist px-2 py-0.5 text-[9px] font-medium text-muted">
+                no login
+              </span>
+            )}
+          </div>
+          <p className="mt-0.5 text-[10.5px] text-muted">
+            {ROLE_META[member.role].description}
+          </p>
+        </div>
+      </div>
+
+      {(canEditRole || canRemove) && (
+        <div className="mt-3 flex flex-col gap-2 border-t border-line/70 pt-3 sm:flex-row sm:items-center">
+          {canEditRole && (
+            <form
+              action={formAction}
+              className="flex flex-1 items-center gap-2"
+            >
+              <input type="hidden" name="memberId" value={member.id} />
+              <select
+                name="role"
+                defaultValue={
+                  member.role === "child" ? "child" : member.role === "admin" ? "admin" : "adult"
+                }
+                className={cn(selectClass, "h-9 flex-1 text-[12px]")}
+              >
+                <option value="adult">Adult</option>
+                <option value="child">Child</option>
+                {viewer.role === "owner" && <option value="admin">Admin</option>}
+              </select>
+              <Button type="submit" size="sm" variant="soft" disabled={pending}>
+                {pending ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Check className="h-3.5 w-3.5" />
+                )}
+                Update
+              </Button>
+            </form>
+          )}
+          {canRemove && (
+            <form
+              action={removeAction}
+              onSubmit={(event) => {
+                if (
+                  !window.confirm(
+                    `Remove ${member.display_name} from the household?`,
+                  )
+                ) {
+                  event.preventDefault();
+                }
+              }}
+            >
+              <input type="hidden" name="memberId" value={member.id} />
+              <Button
+                type="submit"
+                size="sm"
+                variant="danger"
+                disabled={removePending}
+              >
+                {removePending ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Trash2 className="h-3.5 w-3.5" />
+                )}
+                Remove
+              </Button>
+            </form>
+          )}
+        </div>
+      )}
+
+      {(state?.error || state?.success || removeState?.error || removeState?.success) && (
+        <div className="mt-2 space-y-2">
+          <InlineMessage state={state} />
+          <InlineMessage state={removeState} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function AddChildForm() {
+  const [state, formAction, pending] = useActionState(addChildAction, null);
+  const [emoji, setEmoji] = useState("🌞");
+  const [color, setColor] = useState("#C49552");
+
+  return (
+    <form action={formAction} className="space-y-4">
+      <Field label="Child’s name" htmlFor="child-name">
+        <input
+          key={state?.success ?? "child-name"}
+          id="child-name"
+          name="displayName"
+          required
+          maxLength={60}
+          placeholder="e.g. Ada"
+          className={inputClass}
+        />
+      </Field>
+      <MemberStylePicker
+        emoji={emoji}
+        onEmojiChange={setEmoji}
+        color={color}
+        onColorChange={setColor}
+      />
+      <InlineMessage state={state} />
+      <Button type="submit" size="sm" disabled={pending}>
+        {pending ? (
+          <Loader2 className="h-4 w-4 animate-spin" />
+        ) : (
+          <UserPlus className="h-4 w-4" />
+        )}
+        Add kid profile
+      </Button>
+    </form>
+  );
+}
+
+export function SettingsView({
+  household,
+  member,
+  members,
+  origin,
+}: {
+  household: Household;
+  member: HouseholdMember;
+  members: HouseholdMember[];
+  origin: string;
+}) {
+  const admin = isAdmin(member);
+  const kids = members.filter((person) => person.role === "child");
+  const adults = members.filter((person) => person.role !== "child");
+
+  return (
+    <div className="grid gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
+      <div className="space-y-5">
+        <Card className="p-5">
+          <div className="mb-4 flex items-center gap-2">
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-mist text-teal">
+              <Sparkles className="h-4 w-4" />
+            </span>
+            <div>
+              <h2 className="font-display text-xl font-medium tracking-[-0.02em] text-deep">
+                Your profile
+              </h2>
+              <p className="text-[10.5px] text-muted">
+                How you show up around the house.
+              </p>
+            </div>
+          </div>
+          <ProfileForm member={member} />
+        </Card>
+
+        <Card className="p-5">
+          <div className="mb-4 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-mist text-teal">
+                <Users className="h-4 w-4" />
+              </span>
+              <div>
+                <h2 className="font-display text-xl font-medium tracking-[-0.02em] text-deep">
+                  People
+                </h2>
+                <p className="text-[10.5px] text-muted">
+                  {adults.length} grown-ups · {kids.length}{" "}
+                  {kids.length === 1 ? "kid" : "kids"}
+                </p>
+              </div>
+            </div>
+            {!admin && (
+              <Badge className="bg-mist text-muted">
+                <Lock className="h-3 w-3" /> view only
+              </Badge>
+            )}
+          </div>
+
+          <div className="space-y-2">
+            {members.map((person) => (
+              <MemberRow
+                key={person.id}
+                member={person}
+                viewer={member}
+                isYou={person.id === member.id}
+              />
+            ))}
+          </div>
+
+          {admin && (
+            <div className="mt-5 rounded-2xl border border-dashed border-seaglass bg-wash/70 p-4">
+              <div className="mb-3 flex items-center gap-2">
+                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-paper text-[#7c6744]">
+                  <Sparkles className="h-3.5 w-3.5" />
+                </span>
+                <div>
+                  <p className="text-[12.5px] font-semibold text-deep">
+                    Add a kid profile
+                  </p>
+                  <p className="text-[10px] text-muted">
+                    No separate login needed.
+                  </p>
+                </div>
+              </div>
+              <AddChildForm />
+            </div>
+          )}
+        </Card>
+      </div>
+
+      <div className="space-y-5">
+        <Card className="p-5">
+          <div className="mb-4 flex items-center gap-2">
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-mist text-teal">
+              <Settings2 className="h-4 w-4" />
+            </span>
+            <div>
+              <h2 className="font-display text-xl font-medium tracking-[-0.02em] text-deep">
+                Household rules
+              </h2>
+              <p className="text-[10.5px] text-muted">
+                Who can add, change and finish tasks.
+              </p>
+            </div>
+          </div>
+          <HouseholdRules household={household} canManage={admin} />
+        </Card>
+
+        <Card className="overflow-hidden border-0 bg-deep p-5 text-white">
+          <div className="mb-3 flex items-center gap-2">
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/10 text-seaglass">
+              <UserPlus className="h-4 w-4" />
+            </span>
+            <div>
+              <h2 className="font-display text-xl font-medium tracking-[-0.02em]">
+                Invite someone
+              </h2>
+              <p className="text-[10.5px] text-white/55">
+                Grow the household when you are ready.
+              </p>
+            </div>
+          </div>
+          <div className="[&_p]:text-white/65 [&_.font-mono]:text-white [&_.rounded-xl]:border-white/10 [&_.rounded-xl]:bg-white/10 [&_button]:bg-white [&_button]:text-deep">
+            <InviteCard household={household} origin={origin} />
+          </div>
+        </Card>
+
+        <Card className="p-5">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-teal">
+            A good rule of thumb
+          </p>
+          <p className="mt-2 text-[12px] leading-6 text-muted">
+            Keep task editing open to everyone at first, then tighten it if
+            things get messy. Completion is best left to the people assigned, so
+            credit and accountability stay honest.
+          </p>
+        </Card>
+      </div>
+    </div>
+  );
+}

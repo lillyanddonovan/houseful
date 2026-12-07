@@ -1,0 +1,310 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import {
+  friendlySupabaseError,
+  getActionContext,
+} from "@/lib/action-context";
+import { createClient } from "@/lib/supabase/server";
+import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { isAdmin } from "@/lib/permissions";
+import type { ActionState, HouseholdRole } from "@/lib/types";
+
+const emojiSchema = z.string().trim().max(12).default("🌿");
+const colorSchema = z
+  .string()
+  .regex(/^#[0-9A-Fa-f]{6}$/)
+  .default("#628B8D");
+
+const createHouseholdSchema = z.object({
+  householdName: z.string().trim().min(2, "Give your home a name.").max(80),
+  displayName: z.string().trim().min(1, "Add your name.").max(60),
+  emoji: emojiSchema,
+  color: colorSchema,
+});
+
+const joinHouseholdSchema = z.object({
+  inviteCode: z
+    .string()
+    .trim()
+    .min(4, "Enter the household invite code.")
+    .max(12),
+  displayName: z.string().trim().min(1, "Add your name.").max(60),
+  emoji: emojiSchema,
+  color: colorSchema,
+});
+
+const settingsSchema = z.object({
+  name: z.string().trim().min(2, "Give your home a name.").max(80),
+  task_create_policy: z.enum(["everyone", "adults", "admins"]),
+  task_edit_policy: z.enum(["everyone", "creator", "admins"]),
+  task_complete_policy: z.enum(["everyone", "assignees", "admins"]),
+});
+
+const childSchema = z.object({
+  displayName: z.string().trim().min(1, "Add their name.").max(60),
+  emoji: emojiSchema,
+  color: colorSchema,
+});
+
+export async function createHouseholdAction(
+  _previousState: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  if (!isSupabaseConfigured()) {
+    return { error: "Supabase is not configured yet." };
+  }
+
+  const parsed = createHouseholdSchema.safeParse({
+    householdName: formData.get("householdName"),
+    displayName: formData.get("displayName"),
+    emoji: formData.get("emoji"),
+    color: formData.get("color"),
+  });
+
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Check your details." };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("create_household", {
+    p_name: parsed.data.householdName,
+    p_display_name: parsed.data.displayName,
+    p_emoji: parsed.data.emoji,
+    p_color: parsed.data.color,
+  });
+
+  if (error) {
+    return { error: friendlySupabaseError(error.message) };
+  }
+
+  revalidatePath("/app", "layout");
+  redirect("/app");
+}
+
+export async function joinHouseholdAction(
+  _previousState: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  if (!isSupabaseConfigured()) {
+    return { error: "Supabase is not configured yet." };
+  }
+
+  const parsed = joinHouseholdSchema.safeParse({
+    inviteCode: formData.get("inviteCode"),
+    displayName: formData.get("displayName"),
+    emoji: formData.get("emoji"),
+    color: formData.get("color"),
+  });
+
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Check your details." };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("join_household", {
+    p_code: parsed.data.inviteCode,
+    p_display_name: parsed.data.displayName,
+    p_emoji: parsed.data.emoji,
+    p_color: parsed.data.color,
+  });
+
+  if (error) {
+    return { error: friendlySupabaseError(error.message) };
+  }
+
+  revalidatePath("/app", "layout");
+  redirect("/app");
+}
+
+export async function saveHouseholdSettingsAction(
+  _previousState: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const context = await getActionContext();
+  if ("error" in context) return { error: context.error };
+  if (!isAdmin(context.member)) {
+    return { error: "Only household admins can change these settings." };
+  }
+
+  const parsed = settingsSchema.safeParse({
+    name: formData.get("name"),
+    task_create_policy: formData.get("task_create_policy"),
+    task_edit_policy: formData.get("task_edit_policy"),
+    task_complete_policy: formData.get("task_complete_policy"),
+  });
+
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Check your settings." };
+  }
+
+  const { error } = await context.supabase
+    .from("households")
+    .update(parsed.data)
+    .eq("id", context.household.id);
+
+  if (error) return { error: friendlySupabaseError(error.message) };
+
+  revalidatePath("/app", "layout");
+  return { success: "Household settings saved." };
+}
+
+export async function addChildAction(
+  _previousState: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const context = await getActionContext();
+  if ("error" in context) return { error: context.error };
+  if (!isAdmin(context.member)) {
+    return { error: "Only household admins can add people." };
+  }
+
+  const parsed = childSchema.safeParse({
+    displayName: formData.get("displayName"),
+    emoji: formData.get("emoji"),
+    color: formData.get("color"),
+  });
+
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Check their details." };
+  }
+
+  const { error } = await context.supabase.from("household_members").insert({
+    household_id: context.household.id,
+    user_id: null,
+    display_name: parsed.data.displayName,
+    role: "child",
+    emoji: parsed.data.emoji,
+    color: parsed.data.color,
+  });
+
+  if (error) return { error: friendlySupabaseError(error.message) };
+
+  revalidatePath("/app", "layout");
+  return { success: `${parsed.data.displayName} now has a kid profile.` };
+}
+
+export async function updateMemberRoleAction(
+  _previousState: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const context = await getActionContext();
+  if ("error" in context) return { error: context.error };
+  if (!isAdmin(context.member)) {
+    return { error: "Only household admins can change roles." };
+  }
+
+  const memberId = String(formData.get("memberId") ?? "");
+  const role = String(formData.get("role") ?? "") as HouseholdRole;
+
+  if (!["admin", "adult", "child"].includes(role)) {
+    return { error: "Choose a valid role." };
+  }
+
+  const { data: target } = await context.supabase
+    .from("household_members")
+    .select("*")
+    .eq("id", memberId)
+    .eq("household_id", context.household.id)
+    .maybeSingle();
+
+  if (!target) return { error: "That person is not in this household." };
+  if (target.id === context.member.id) {
+    return { error: "You cannot change your own role." };
+  }
+  if (target.role === "owner") {
+    return { error: "The household owner's role cannot be changed." };
+  }
+  if (role === "admin" && context.member.role !== "owner") {
+    return { error: "Only the owner can make someone an admin." };
+  }
+
+  const { error } = await context.supabase
+    .from("household_members")
+    .update({ role })
+    .eq("id", memberId)
+    .eq("household_id", context.household.id);
+
+  if (error) return { error: friendlySupabaseError(error.message) };
+
+  revalidatePath("/app", "layout");
+  return { success: "Role updated." };
+}
+
+export async function removeMemberAction(
+  _previousState: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const context = await getActionContext();
+  if ("error" in context) return { error: context.error };
+  if (!isAdmin(context.member)) {
+    return { error: "Only household admins can remove people." };
+  }
+
+  const memberId = String(formData.get("memberId") ?? "");
+  if (memberId === context.member.id) {
+    return { error: "You cannot remove yourself." };
+  }
+
+  const { data: target } = await context.supabase
+    .from("household_members")
+    .select("*")
+    .eq("id", memberId)
+    .eq("household_id", context.household.id)
+    .maybeSingle();
+
+  if (!target) return { error: "That person is not in this household." };
+  if (target.role === "owner") {
+    return { error: "The household owner cannot be removed." };
+  }
+
+  const { error } = await context.supabase
+    .from("household_members")
+    .delete()
+    .eq("id", memberId)
+    .eq("household_id", context.household.id);
+
+  if (error) return { error: friendlySupabaseError(error.message) };
+
+  revalidatePath("/app", "layout");
+  return { success: "Person removed from the household." };
+}
+
+export async function updateProfileAction(
+  _previousState: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const context = await getActionContext();
+  if ("error" in context) return { error: context.error };
+
+  const parsed = childSchema.safeParse({
+    displayName: formData.get("displayName"),
+    emoji: formData.get("emoji"),
+    color: formData.get("color"),
+  });
+
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Check your details." };
+  }
+
+  const { error } = await context.supabase.rpc("update_my_profile", {
+    p_display_name: parsed.data.displayName,
+    p_emoji: parsed.data.emoji,
+    p_color: parsed.data.color,
+  });
+
+  if (error) return { error: friendlySupabaseError(error.message) };
+
+  revalidatePath("/app", "layout");
+  return { success: "Your profile is updated." };
+}
+
+export async function signOutAction() {
+  if (isSupabaseConfigured()) {
+    const supabase = await createClient();
+    await supabase.auth.signOut();
+  }
+  redirect("/login");
+}

@@ -1,0 +1,600 @@
+"use client";
+
+import { useMemo, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import {
+  Check,
+  Circle,
+  Loader2,
+  Plus,
+  Search,
+  SlidersHorizontal,
+  Star,
+  UserRound,
+  X,
+} from "lucide-react";
+import { completeTaskAction } from "@/app/actions/tasks";
+import { Modal } from "@/components/modal";
+import { TaskForm } from "@/components/task-form";
+import {
+  Avatar,
+  AvatarStack,
+  Badge,
+  Button,
+  EmptyState,
+  PointsPill,
+  SectionTitle,
+  inputClass,
+} from "@/components/ui";
+import { CATEGORY_META, PRIORITY_META, STATUS_META } from "@/lib/constants";
+import {
+  canCompleteTask,
+  canCreateTask,
+  canEditTask,
+  isAdult,
+} from "@/lib/permissions";
+import type {
+  Household,
+  HouseholdMember,
+  Task,
+} from "@/lib/types";
+import {
+  cn,
+  daysBetween,
+  dueMeta,
+  firstName,
+  formatPoints,
+  isCompletedThisWeek,
+  todayKey,
+} from "@/lib/utils";
+
+function completionTarget(task: Task, currentMember: HouseholdMember) {
+  if (task.assignees.some((member) => member.id === currentMember.id)) {
+    return currentMember.id;
+  }
+  if (
+    isAdult(currentMember) &&
+    task.assignees.length === 1 &&
+    task.assignees[0].role === "child"
+  ) {
+    return task.assignees[0].id;
+  }
+  return currentMember.id;
+}
+
+function TaskRow({
+  task,
+  currentMember,
+  household,
+  onOpen,
+  onError,
+}: {
+  task: Task;
+  currentMember: HouseholdMember;
+  household: Household;
+  onOpen: () => void;
+  onError: (message: string) => void;
+}) {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const canComplete = canCompleteTask(currentMember, household, task);
+  const due = dueMeta(task);
+  const category = CATEGORY_META[task.category];
+  const completedBy = task.assignees.find(
+    (member) => member.id === task.completed_by,
+  );
+  const isDone = task.status === "done";
+
+  const markDone = () => {
+    startTransition(async () => {
+      const result = await completeTaskAction(
+        task.id,
+        completionTarget(task, currentMember),
+      );
+      if (result?.error) onError(result.error);
+      else router.refresh();
+    });
+  };
+
+  return (
+    <article
+      className={cn(
+        "group flex items-center gap-3 rounded-2xl border border-line bg-paper px-3 py-3 transition-all hover:border-seaglass hover:shadow-soft",
+        isDone && "bg-wash/70",
+      )}
+    >
+      <button
+        type="button"
+        onClick={markDone}
+        disabled={!canComplete || pending || isDone}
+        aria-label={
+          isDone
+            ? "Task completed"
+            : canComplete
+              ? `Mark ${task.title} done`
+              : "You cannot complete this task"
+        }
+        className={cn(
+          "flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition-all",
+          isDone
+            ? "border-teal bg-teal text-white"
+            : canComplete
+              ? "border-seaglass bg-wash text-transparent hover:border-teal hover:bg-[#e5efee] hover:text-teal"
+              : "cursor-not-allowed border-line bg-wash text-transparent",
+        )}
+      >
+        {pending ? (
+          <Loader2 className="h-4 w-4 animate-spin text-teal" />
+        ) : (
+          <Check className="h-4 w-4" strokeWidth={2.6} />
+        )}
+      </button>
+
+      <button
+        type="button"
+        onClick={onOpen}
+        className="flex min-w-0 flex-1 items-center gap-3 text-left"
+      >
+        <span
+          className={cn(
+            "hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl text-lg sm:flex",
+            category.tint,
+          )}
+          aria-hidden="true"
+        >
+          {category.emoji}
+        </span>
+
+        <span className="min-w-0 flex-1">
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span
+              className={cn(
+                "truncate text-[13.5px] font-semibold text-deep",
+                isDone && "text-muted line-through decoration-seaglass",
+              )}
+            >
+              {task.title}
+            </span>
+            {task.priority === "high" && !isDone && (
+              <Badge className={PRIORITY_META.high.badge}>
+                <span className={cn("h-1.5 w-1.5 rounded-full", PRIORITY_META.high.dot)} />
+                Priority
+              </Badge>
+            )}
+            {task.status === "in_progress" && !isDone && (
+              <Badge className={STATUS_META.in_progress.badge}>In progress</Badge>
+            )}
+          </span>
+
+          <span className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[10.5px] text-muted">
+            <span className="inline-flex items-center gap-1">
+              <span aria-hidden="true">{category.emoji}</span>
+              {category.label}
+            </span>
+            <span className="h-0.5 w-0.5 rounded-full bg-seaglass" />
+            <span
+              className={cn(
+                due.tone === "overdue" && "font-semibold text-clay",
+                due.tone === "today" && "font-semibold text-deep",
+              )}
+            >
+              {due.label}
+            </span>
+            {task.assignees.length === 0 && (
+              <>
+                <span className="h-0.5 w-0.5 rounded-full bg-seaglass" />
+                <span className="inline-flex items-center gap-1 text-clay">
+                  <UserRound className="h-3 w-3" />
+                  Unassigned
+                </span>
+              </>
+            )}
+            {isDone && completedBy && (
+              <>
+                <span className="h-0.5 w-0.5 rounded-full bg-seaglass" />
+                <span>
+                  {completedBy.id === currentMember.id
+                    ? "Done by you"
+                    : `Done by ${firstName(completedBy.display_name)}`}
+                </span>
+              </>
+            )}
+          </span>
+        </span>
+      </button>
+
+      <div className="flex shrink-0 items-center gap-2.5">
+        <div className="hidden sm:block">
+          {task.assignees.length > 0 ? (
+            <AvatarStack members={task.assignees} size="xs" max={3} />
+          ) : (
+            <span className="flex h-7 w-7 items-center justify-center rounded-full border border-dashed border-seaglass text-muted">
+              <UserRound className="h-3.5 w-3.5" />
+            </span>
+          )}
+        </div>
+        <PointsPill points={task.points} />
+      </div>
+    </article>
+  );
+}
+
+export function TaskWorkspace({
+  view,
+  tasks,
+  members,
+  currentMember,
+  household,
+  userId,
+}: {
+  view: "mine" | "household";
+  tasks: Task[];
+  members: HouseholdMember[];
+  currentMember: HouseholdMember;
+  household: Household;
+  userId: string;
+}) {
+  const [search, setSearch] = useState("");
+  const [memberFilter, setMemberFilter] = useState("all");
+  const [showDone, setShowDone] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const selectedTask = tasks.find((task) => task.id === selectedTaskId);
+  const canCreate = canCreateTask(currentMember, household);
+
+  const visible = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return tasks.filter((task) => {
+      if (view === "mine") {
+        if (!task.assignees.some((member) => member.id === currentMember.id)) {
+          return false;
+        }
+      }
+      if (memberFilter === "unassigned" && task.assignees.length > 0) {
+        return false;
+      }
+      if (
+        memberFilter !== "all" &&
+        memberFilter !== "unassigned" &&
+        !task.assignees.some((member) => member.id === memberFilter)
+      ) {
+        return false;
+      }
+      if (!query) return true;
+      return [
+        task.title,
+        task.notes ?? "",
+        CATEGORY_META[task.category].label,
+        ...task.assignees.map((member) => member.display_name),
+      ]
+        .join(" ")
+        .toLowerCase()
+        .includes(query);
+    });
+  }, [tasks, view, currentMember.id, memberFilter, search]);
+
+  const openTasks = visible.filter((task) => task.status !== "done");
+  const doneTasks = visible.filter((task) => task.status === "done");
+  const openPoints = openTasks.reduce((sum, task) => sum + task.points, 0);
+
+  const groups = (() => {
+    const today = todayKey();
+    const todayTasks: Task[] = [];
+    const upcoming: Task[] = [];
+    const anytime: Task[] = [];
+    for (const task of openTasks) {
+      if (!task.due_date) {
+        anytime.push(task);
+        continue;
+      }
+      const diff = daysBetween(today, task.due_date);
+      if (diff <= 0) todayTasks.push(task);
+      else upcoming.push(task);
+    }
+    const sorter = (a: Task, b: Task) => {
+      if (a.due_date && b.due_date) {
+        const dueCompare = a.due_date.localeCompare(b.due_date);
+        if (dueCompare !== 0) return dueCompare;
+      }
+      if (a.priority !== b.priority) {
+        const order = { high: 0, medium: 1, low: 2 };
+        return order[a.priority] - order[b.priority];
+      }
+      return a.created_at.localeCompare(b.created_at);
+    };
+    return [
+      { label: "Today & overdue", tasks: todayTasks.sort(sorter) },
+      { label: "Coming up", tasks: upcoming.sort(sorter) },
+      { label: "Anytime", tasks: anytime.sort(sorter) },
+    ].filter((group) => group.tasks.length > 0);
+  })();
+
+  const recentDone = doneTasks.filter((task) =>
+    isCompletedThisWeek(task),
+  ).length;
+
+  const resetFilters = () => {
+    setSearch("");
+    setMemberFilter("all");
+  };
+
+  const openCreate = () => {
+    setError(null);
+    setCreateOpen(true);
+  };
+
+  return (
+    <div>
+      <div className="mb-5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="relative w-full lg:max-w-xs">
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+          <input
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Search the house…"
+            className={cn(inputClass, "pl-10")}
+            aria-label="Search tasks"
+          />
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch("")}
+              className="absolute right-2.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full bg-mist text-muted hover:text-deep"
+              aria-label="Clear search"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {view === "household" && (
+            <div className="flex min-w-0 items-center gap-1.5 overflow-x-auto scrollbar-none rounded-xl border border-line bg-paper p-1">
+              <button
+                type="button"
+                onClick={() => setMemberFilter("all")}
+                className={cn(
+                  "shrink-0 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition-colors",
+                  memberFilter === "all"
+                    ? "bg-deep text-white"
+                    : "text-muted hover:bg-mist hover:text-deep",
+                )}
+              >
+                Everyone
+              </button>
+              {members.map((member) => (
+                <button
+                  key={member.id}
+                  type="button"
+                  onClick={() => setMemberFilter(member.id)}
+                  className={cn(
+                    "flex shrink-0 items-center gap-1.5 rounded-lg py-1 pl-1 pr-2.5 text-[11px] font-medium transition-colors",
+                    memberFilter === member.id
+                      ? "bg-deep text-white"
+                      : "text-muted hover:bg-mist hover:text-deep",
+                  )}
+                >
+                  <Avatar member={member} size="xs" />
+                  {firstName(member.display_name)}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => setMemberFilter("unassigned")}
+                className={cn(
+                  "shrink-0 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition-colors",
+                  memberFilter === "unassigned"
+                    ? "bg-deep text-white"
+                    : "text-muted hover:bg-mist hover:text-deep",
+                )}
+              >
+                Unassigned
+              </button>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setShowDone((value) => !value)}
+            className={cn(
+              "inline-flex h-10 items-center gap-2 rounded-xl border px-3 text-[11px] font-semibold transition-all",
+              showDone
+                ? "border-deep bg-deep text-white"
+                : "border-line bg-paper text-muted hover:border-seaglass hover:text-deep",
+            )}
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+            Done {recentDone > 0 && `(${recentDone})`}
+          </button>
+
+          {canCreate && (
+            <Button size="md" onClick={openCreate}>
+              <Plus className="h-4 w-4" />
+              New task
+            </Button>
+          )}
+        </div>
+      </div>
+
+      <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+        <p className="text-[11px] font-medium text-muted">
+          {openTasks.length} open {openTasks.length === 1 ? "task" : "tasks"}
+          {openPoints > 0 && (
+            <>
+              <span className="mx-1.5 text-seaglass">·</span>
+              {formatPoints(openPoints)} points in play
+            </>
+          )}
+        </p>
+        {openTasks.length > 0 && (
+          <p className="text-[10px] text-muted/80">
+            {view === "mine"
+              ? "Only the things assigned to you."
+              : "Everything the household can see."}
+          </p>
+        )}
+      </div>
+
+      {error && (
+        <div
+          role="alert"
+          className="mb-4 flex items-start justify-between gap-3 rounded-xl bg-[#f7eae5] px-4 py-3 text-[12px] text-[#98543f]"
+        >
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => setError(null)}
+            aria-label="Dismiss error"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
+      {groups.length === 0 && !showDone && (
+        <EmptyState
+          icon={<Circle className="h-6 w-6" />}
+          title={
+            search || memberFilter !== "all"
+              ? "Nothing matches that"
+              : view === "mine"
+                ? "Your plate is clear"
+                : "The house is in good shape"
+          }
+          description={
+            search || memberFilter !== "all"
+              ? "Try clearing the filters to see everything again."
+              : view === "mine"
+                ? "Nothing is assigned to you right now. Enjoy the breathing room, or add something for later."
+                : "No open tasks. Add one when the house needs it."
+          }
+          action={
+            search || memberFilter !== "all" ? (
+              <Button variant="secondary" onClick={resetFilters}>
+                Clear filters
+              </Button>
+            ) : canCreate ? (
+              <Button onClick={openCreate}>
+                <Plus className="h-4 w-4" />
+                Add a task
+              </Button>
+            ) : undefined
+          }
+        />
+      )}
+
+      <div className="space-y-7">
+        {groups.map((group, index) => (
+          <section key={group.label}>
+            <SectionTitle
+              action={
+                <span className="text-[10px] text-muted">
+                  {group.tasks.reduce((sum, task) => sum + task.points, 0)} pts
+                </span>
+              }
+            >
+              {group.label}
+            </SectionTitle>
+            <div className="space-y-2">
+              {group.tasks.map((task) => (
+                <TaskRow
+                  key={task.id}
+                  task={task}
+                  currentMember={currentMember}
+                  household={household}
+                  onOpen={() => {
+                    setError(null);
+                    setSelectedTaskId(task.id);
+                  }}
+                  onError={setError}
+                />
+              ))}
+            </div>
+            {index === 0 && view === "mine" && (
+              <div className="mt-3 flex items-center gap-2 rounded-xl bg-wash px-3.5 py-2.5 text-[10px] text-muted">
+                <Star className="h-3 w-3 fill-[#d3a35d] text-[#d3a35d]" />
+                Points are credited to whoever completes the task. Shared tasks
+                count evenly toward each person’s load.
+              </div>
+            )}
+          </section>
+        ))}
+
+        {showDone && doneTasks.length > 0 && (
+          <section>
+            <SectionTitle
+              action={
+                <span className="text-[10px] text-muted">
+                  {doneTasks.length} completed
+                </span>
+              }
+            >
+              Done
+            </SectionTitle>
+            <div className="space-y-2 opacity-80">
+              {doneTasks.map((task) => (
+                <TaskRow
+                  key={task.id}
+                  task={task}
+                  currentMember={currentMember}
+                  household={household}
+                  onOpen={() => setSelectedTaskId(task.id)}
+                  onError={setError}
+                />
+              ))}
+            </div>
+          </section>
+        )}
+
+        {showDone && doneTasks.length === 0 && groups.length > 0 && (
+          <p className="rounded-xl bg-wash px-4 py-3 text-[11px] text-muted">
+            Nothing completed yet in this view.
+          </p>
+        )}
+      </div>
+
+      <Modal
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        title="Add something to the house"
+        description="Give it a home, a few points and the people who should see it."
+        size="lg"
+      >
+        <TaskForm
+          members={members}
+          currentMember={currentMember}
+          onDone={() => setCreateOpen(false)}
+        />
+      </Modal>
+
+      <Modal
+        open={Boolean(selectedTask)}
+        onClose={() => setSelectedTaskId(null)}
+        title={selectedTask?.title ?? "Task details"}
+        description={
+          selectedTask
+            ? `${CATEGORY_META[selectedTask.category].label} · ${selectedTask.points} points`
+            : undefined
+        }
+        size="lg"
+      >
+        {selectedTask && (
+          <TaskForm
+            task={selectedTask}
+            members={members}
+            currentMember={currentMember}
+            canEdit={canEditTask(
+              currentMember,
+              household,
+              selectedTask,
+              userId,
+            )}
+            onDone={() => setSelectedTaskId(null)}
+          />
+        )}
+      </Modal>
+    </div>
+  );
+}
