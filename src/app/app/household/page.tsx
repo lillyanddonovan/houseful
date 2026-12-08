@@ -8,7 +8,7 @@ import {
   ProgressBar,
 } from "@/components/ui";
 import { requireHousehold } from "@/lib/auth";
-import { getHouseholdTasks } from "@/lib/data";
+import { getHouseholdRooms, getHouseholdTasks } from "@/lib/data";
 import {
   computeMemberStats,
   firstName,
@@ -19,7 +19,10 @@ import {
 export default async function HouseholdPage() {
   const { supabase, household, member, members, user } =
     await requireHousehold();
-  const tasks = await getHouseholdTasks(supabase, household.id);
+  const [tasks, rooms] = await Promise.all([
+    getHouseholdTasks(supabase, household.id),
+    getHouseholdRooms(supabase, household.id),
+  ]);
   const stats = computeMemberStats(members, tasks, startOfWeek());
   const maxLoad = Math.max(...stats.map((entry) => entry.openLoad), 1);
   const unassigned = tasks.filter(
@@ -112,6 +115,7 @@ export default async function HouseholdPage() {
         view="household"
         tasks={tasks}
         members={members}
+        rooms={rooms}
         currentMember={member}
         household={household}
         userId={user.id}

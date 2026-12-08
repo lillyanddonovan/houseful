@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import {
   BarChart3,
   House,
+  LayoutGrid,
   ListChecks,
   LogOut,
   Settings2,
@@ -23,6 +24,12 @@ const navItems = [
     shortLabel: "My day",
     icon: House,
     exact: true,
+  },
+  {
+    href: "/app/rooms",
+    label: "Rooms & rhythms",
+    shortLabel: "Rooms",
+    icon: LayoutGrid,
   },
   {
     href: "/app/household",
@@ -158,7 +165,7 @@ export function AppNavigation({
       </header>
 
       <nav
-        className="fixed inset-x-3 bottom-3 z-40 grid grid-cols-5 rounded-[22px] border border-white/70 bg-paper/95 p-1.5 shadow-lift backdrop-blur-xl lg:hidden"
+        className="fixed inset-x-3 bottom-3 z-40 grid grid-cols-6 rounded-[22px] border border-white/70 bg-paper/95 p-1.5 shadow-lift backdrop-blur-xl lg:hidden"
         aria-label="Mobile navigation"
       >
         {navItems.map((item) => {

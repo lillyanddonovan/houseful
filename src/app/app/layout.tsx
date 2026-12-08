@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { ArrowRight, Eye } from "lucide-react";
 import { AppNavigation } from "@/components/app-navigation";
+import { HouseholdNudges } from "@/components/household-nudges";
 import { requireHousehold } from "@/lib/auth";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { routineReviewDue } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
@@ -44,6 +46,10 @@ export default async function AppLayout({
           </div>
         )}
         <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-9 lg:py-8">
+          <HouseholdNudges
+            setupComplete={Boolean(household.setup_completed_at)}
+            reviewDue={routineReviewDue(household)}
+          />
           {children}
         </div>
       </main>

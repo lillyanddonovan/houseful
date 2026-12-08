@@ -5,9 +5,13 @@ import { useActionState } from "react";
 import {
   CalendarDays,
   Check,
+  Clock,
   Loader2,
+  MapPin,
   Plus,
+  Repeat,
   RotateCcw,
+  Sparkles,
   Star,
   Trash2,
   Users,
@@ -21,22 +25,31 @@ import {
 import {
   CATEGORY_META,
   CATEGORY_ORDER,
+  DURATION_OPTIONS,
+  FREQUENCY_PRESETS,
   POINT_OPTIONS,
-  PRIORITY_META,
 } from "@/lib/constants";
 import type {
   ActionState,
+  FrequencyUnit,
   HouseholdMember,
+  Room,
   Task,
   TaskCategory,
-  TaskPriority,
 } from "@/lib/types";
-import { cn, formatDate, toDateKey, addDays } from "@/lib/utils";
+import {
+  addDays,
+  cn,
+  formatDate,
+  frequencyLabel,
+  toDateKey,
+} from "@/lib/utils";
 import {
   Avatar,
   Button,
   Field,
   inputClass,
+  selectClass,
   textareaClass,
 } from "@/components/ui";
 
@@ -60,12 +73,14 @@ function ActionMessage({ state }: { state: ActionState }) {
 export function TaskForm({
   task,
   members,
+  rooms,
   currentMember,
   onDone,
   canEdit = true,
 }: {
   task?: Task;
   members: HouseholdMember[];
+  rooms: Room[];
   currentMember: HouseholdMember;
   onDone: () => void;
   canEdit?: boolean;
@@ -73,23 +88,26 @@ export function TaskForm({
   const isEditing = Boolean(task);
   const action = isEditing ? updateTaskAction : createTaskAction;
   const [state, formAction, pending] = useActionState(action, null);
-  const [deleteState, deleteAction, deletePending] = useActionState(
-    deleteTaskAction,
-    null,
-  );
-  const [reopenPending, startReopen] = useTransition();
-  const [reopenMessage, setReopenMessage] = useState<string | null>(null);
+  const [actionPending, startAction] = useTransition();
+  const [actionMessage, setActionMessage] = useState<string | null>(null);
 
   const [category, setCategory] = useState<TaskCategory>(
     task?.category ?? "cleaning",
   );
-  const [priority, setPriority] = useState<TaskPriority>(
-    task?.priority ?? "medium",
-  );
   const [status, setStatus] = useState<"todo" | "in_progress">(
     task?.status === "in_progress" ? "in_progress" : "todo",
   );
+  const [roomId, setRoomId] = useState(task?.room_id ?? "");
   const [points, setPoints] = useState(task?.points ?? 10);
+  const [duration, setDuration] = useState<number | "">(
+    task?.duration_minutes ?? "",
+  );
+  const [freqInterval, setFreqInterval] = useState<number | null>(
+    task?.frequency_interval ?? null,
+  );
+  const [freqUnit, setFreqUnit] = useState<FrequencyUnit | null>(
+    task?.frequency_unit ?? null,
+  );
   const [dueDate, setDueDate] = useState(task?.due_date ?? "");
   const [selectedMembers, setSelectedMembers] = useState<string[]>(
     task ? task.assignees.map((member) => member.id) : [currentMember.id],
@@ -98,10 +116,6 @@ export function TaskForm({
   useEffect(() => {
     if (state?.success) onDone();
   }, [state, onDone]);
-
-  useEffect(() => {
-    if (deleteState?.success) onDone();
-  }, [deleteState, onDone]);
 
   const toggleMember = (id: string) => {
     setSelectedMembers((current) =>
@@ -115,7 +129,13 @@ export function TaskForm({
     setDueDate(date);
   };
 
+  const setFrequency = (interval: number | null, unit: FrequencyUnit | null) => {
+    setFreqInterval(interval);
+    setFreqUnit(unit);
+  };
+
   const today = toDateKey(new Date());
+  const repeating = freqInterval !== null && freqUnit !== null;
 
   if (!canEdit && task) {
     return (
@@ -131,10 +151,20 @@ export function TaskForm({
         <div className="grid gap-4 text-sm sm:grid-cols-2">
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">
+              Room
+            </p>
+            <p className="mt-1 text-deep">
+              {task.room ? `${task.room.emoji} ${task.room.name}` : "No room"}
+            </p>
+          </div>
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">
               Due
             </p>
             <p className="mt-1 text-deep">
-              {task.due_date ? formatDate(task.due_date, { dateStyle: "long" }) : "No date"}
+              {task.due_date
+                ? formatDate(task.due_date, { dateStyle: "long" })
+                : "No date"}
             </p>
           </div>
           <div>
@@ -144,6 +174,14 @@ export function TaskForm({
             <p className="mt-1 flex items-center gap-1.5 text-deep">
               <Star className="h-4 w-4 fill-[#d3a35d] text-[#d3a35d]" />
               {task.points} points
+            </p>
+          </div>
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">
+              Rhythm
+            </p>
+            <p className="mt-1 text-deep">
+              {frequencyLabel(task.frequency_interval, task.frequency_unit)}
             </p>
           </div>
         </div>
@@ -175,8 +213,14 @@ export function TaskForm({
     <form action={formAction} className="space-y-6">
       {task && <input type="hidden" name="taskId" value={task.id} />}
       <input type="hidden" name="category" value={category} />
-      <input type="hidden" name="priority" value={priority} />
+      <input type="hidden" name="priority" value="medium" />
       <input type="hidden" name="status" value={status} />
+      <input
+        type="hidden"
+        name="frequency_interval"
+        value={freqInterval ?? ""}
+      />
+      <input type="hidden" name="frequency_unit" value={freqUnit ?? ""} />
 
       <div className="space-y-4">
         <Field label="What needs doing?" htmlFor="task-title">
@@ -232,31 +276,25 @@ export function TaskForm({
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <div>
-          <p className="mb-2 text-[12px] font-semibold uppercase tracking-[0.12em] text-muted">
-            Priority
-          </p>
-          <div className="grid grid-cols-3 rounded-xl border border-line bg-wash p-1">
-            {(["low", "medium", "high"] as TaskPriority[]).map((value) => (
-              <button
-                key={value}
-                type="button"
-                onClick={() => setPriority(value)}
-                className={cn(
-                  "flex items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-[11px] font-semibold transition-all",
-                  priority === value
-                    ? "bg-paper text-deep shadow-sm"
-                    : "text-muted hover:text-deep",
-                )}
-              >
-                <span
-                  className={cn("h-1.5 w-1.5 rounded-full", PRIORITY_META[value].dot)}
-                />
-                {PRIORITY_META[value].label}
-              </button>
-            ))}
+        <Field label="Room" htmlFor="task-room" hint="Optional">
+          <div className="relative">
+            <MapPin className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+            <select
+              id="task-room"
+              name="room_id"
+              value={roomId}
+              onChange={(event) => setRoomId(event.target.value)}
+              className={cn(selectClass, "pl-9")}
+            >
+              <option value="">No room</option>
+              {rooms.map((room) => (
+                <option key={room.id} value={room.id}>
+                  {room.emoji} {room.name}
+                </option>
+              ))}
+            </select>
           </div>
-        </div>
+        </Field>
 
         <div>
           <p className="mb-2 text-[12px] font-semibold uppercase tracking-[0.12em] text-muted">
@@ -298,6 +336,56 @@ export function TaskForm({
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="How long?" htmlFor="task-duration" hint="Optional">
+          <div className="relative">
+            <Clock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+            <input
+              id="task-duration"
+              type="number"
+              name="duration_minutes"
+              min={1}
+              max={1440}
+              placeholder="e.g. 15"
+              value={duration}
+              onChange={(event) =>
+                setDuration(
+                  event.target.value === "" ? "" : Number(event.target.value),
+                )
+              }
+              className={cn(inputClass, "pl-9 pr-12")}
+            />
+            <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-medium text-muted">
+              min
+            </span>
+          </div>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {DURATION_OPTIONS.slice(0, 5).map((option) => (
+              <button
+                key={option}
+                type="button"
+                onClick={() => setDuration(option)}
+                className={cn(
+                  "rounded-lg px-2 py-1 text-[10px] font-semibold transition-colors",
+                  duration === option
+                    ? "bg-teal text-white"
+                    : "bg-mist text-muted hover:text-deep",
+                )}
+              >
+                {option}m
+              </button>
+            ))}
+            {duration !== "" && (
+              <button
+                type="button"
+                onClick={() => setDuration("")}
+                className="rounded-lg px-2 py-1 text-[10px] font-semibold text-clay hover:bg-[#f5eae6]"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+        </Field>
+
         <Field label="Due date" htmlFor="task-due" hint="Optional">
           <div className="relative">
             <CalendarDays className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
@@ -343,34 +431,115 @@ export function TaskForm({
             )}
           </div>
         </Field>
+      </div>
 
-        <div>
-          <p className="mb-2 text-[12px] font-semibold uppercase tracking-[0.12em] text-muted">
-            Status
+      <div className="rounded-2xl border border-line bg-wash/60 p-4">
+        <div className="flex items-center justify-between gap-3">
+          <p className="flex items-center gap-1.5 text-[12px] font-semibold uppercase tracking-[0.12em] text-muted">
+            <Repeat className="h-3.5 w-3.5" />
+            How often?
           </p>
-          <div className="grid grid-cols-2 rounded-xl border border-line bg-wash p-1">
-            {(["todo", "in_progress"] as const).map((value) => (
+          <span className="text-[10px] font-medium text-teal">
+            {frequencyLabel(freqInterval, freqUnit)}
+          </span>
+        </div>
+        <div className="mt-2.5 flex flex-wrap gap-1.5">
+          <button
+            type="button"
+            onClick={() => setFrequency(null, null)}
+            className={cn(
+              "rounded-lg px-2.5 py-1.5 text-[10.5px] font-semibold transition-colors",
+              !repeating
+                ? "bg-deep text-white"
+                : "bg-paper text-muted hover:text-deep",
+            )}
+          >
+            One-off
+          </button>
+          {FREQUENCY_PRESETS.map((preset) => {
+            const active =
+              freqInterval === preset.interval && freqUnit === preset.unit;
+            return (
               <button
-                key={value}
+                key={preset.label}
                 type="button"
-                onClick={() => setStatus(value)}
+                onClick={() => setFrequency(preset.interval, preset.unit)}
                 className={cn(
-                  "rounded-lg px-2 py-2 text-[11px] font-semibold capitalize transition-all",
-                  status === value
-                    ? "bg-paper text-deep shadow-sm"
-                    : "text-muted hover:text-deep",
+                  "rounded-lg px-2.5 py-1.5 text-[10.5px] font-semibold transition-colors",
+                  active
+                    ? "bg-deep text-white"
+                    : "bg-paper text-muted hover:text-deep",
                 )}
               >
-                {value === "todo" ? "To do" : "In progress"}
+                {preset.label}
               </button>
-            ))}
-          </div>
-          {task?.status === "done" && (
-            <p className="mt-2 text-[10px] leading-4 text-muted">
-              This task is done. Saving changes reopens it as “To do”.
-            </p>
-          )}
+            );
+          })}
         </div>
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px] text-muted">
+          <span>Or every</span>
+          <input
+            type="number"
+            min={1}
+            max={365}
+            value={freqInterval ?? 1}
+            onChange={(event) => {
+              const value = Number(event.target.value);
+              setFrequency(
+                Number.isFinite(value) && value > 0 ? value : 1,
+                freqUnit ?? "week",
+              );
+            }}
+            className="h-8 w-14 rounded-lg border border-line bg-paper px-2 text-center text-[12px] text-deep focus:border-teal focus:outline-none"
+            aria-label="Repeat interval"
+          />
+          <select
+            value={freqUnit ?? "week"}
+            onChange={(event) =>
+              setFrequency(freqInterval ?? 1, event.target.value as FrequencyUnit)
+            }
+            className="h-8 rounded-lg border border-line bg-paper px-2 text-[11px] text-deep focus:border-teal focus:outline-none"
+            aria-label="Repeat unit"
+          >
+            <option value="day">day(s)</option>
+            <option value="week">week(s)</option>
+            <option value="month">month(s)</option>
+            <option value="year">year(s)</option>
+          </select>
+        </div>
+        <p className="mt-2 flex items-center gap-1.5 text-[10px] leading-4 text-muted">
+          <Sparkles className="h-3 w-3 shrink-0 text-teal" />
+          Priority is automatic. It rises with the time since this was last done
+          against its rhythm.
+        </p>
+      </div>
+
+      <div>
+        <p className="mb-2 text-[12px] font-semibold uppercase tracking-[0.12em] text-muted">
+          Status
+        </p>
+        <div className="grid grid-cols-2 rounded-xl border border-line bg-wash p-1">
+          {(["todo", "in_progress"] as const).map((value) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => setStatus(value)}
+              className={cn(
+                "rounded-lg px-2 py-2 text-[11px] font-semibold capitalize transition-all",
+                status === value
+                  ? "bg-paper text-deep shadow-sm"
+                  : "text-muted hover:text-deep",
+              )}
+            >
+              {value === "todo" ? "To do" : "In progress"}
+            </button>
+          ))}
+        </div>
+        {task?.status === "done" && (
+          <p className="mt-2 text-[10px] leading-4 text-muted">
+            This task is done. Saving changes reopens it as “To do”.
+          </p>
+        )}
       </div>
 
       <div>
@@ -439,10 +608,9 @@ export function TaskForm({
       </div>
 
       <ActionMessage state={state} />
-      {deleteState?.error && <ActionMessage state={deleteState} />}
-      {reopenMessage && (
+      {actionMessage && (
         <p className="rounded-xl bg-[#f7eae5] px-3.5 py-2.5 text-[12px] text-[#98543f]">
-          {reopenMessage}
+          {actionMessage}
         </p>
       )}
 
@@ -453,16 +621,17 @@ export function TaskForm({
               type="button"
               variant="soft"
               size="sm"
-              disabled={reopenPending}
+              disabled={actionPending}
               onClick={() =>
-                startReopen(async () => {
+                startAction(async () => {
+                  setActionMessage(null);
                   const result = await reopenTaskAction(task.id);
-                  if (result?.error) setReopenMessage(result.error);
+                  if (result?.error) setActionMessage(result.error);
                   else onDone();
                 })
               }
             >
-              {reopenPending ? (
+              {actionPending ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
               ) : (
                 <RotateCcw className="h-3.5 w-3.5" />
@@ -471,33 +640,32 @@ export function TaskForm({
             </Button>
           )}
           {task && (
-            <form
-              action={deleteAction}
-              onSubmit={(event) => {
-                if (
-                  !window.confirm(
-                    "Remove this task? This cannot be undone.",
-                  )
-                ) {
-                  event.preventDefault();
+            <Button
+              type="button"
+              variant="danger"
+              size="sm"
+              disabled={actionPending}
+              onClick={() => {
+                if (!window.confirm("Remove this task? This cannot be undone.")) {
+                  return;
                 }
+                startAction(async () => {
+                  setActionMessage(null);
+                  const formData = new FormData();
+                  formData.set("taskId", task.id);
+                  const result = await deleteTaskAction(null, formData);
+                  if (result?.error) setActionMessage(result.error);
+                  else onDone();
+                });
               }}
             >
-              <input type="hidden" name="taskId" value={task.id} />
-              <Button
-                type="submit"
-                variant="danger"
-                size="sm"
-                disabled={deletePending}
-              >
-                {deletePending ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Trash2 className="h-3.5 w-3.5" />
-                )}
-                Delete
-              </Button>
-            </form>
+              {actionPending ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Trash2 className="h-3.5 w-3.5" />
+              )}
+              Delete
+            </Button>
           )}
         </div>
         <div className="flex items-center gap-2 sm:justify-end">

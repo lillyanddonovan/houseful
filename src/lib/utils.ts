@@ -1,11 +1,15 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 import type {
+  FrequencyUnit,
+  Household,
   HouseholdMember,
   HouseholdPulse,
   MemberStats,
   Task,
   TaskCategory,
+  TaskFrequency,
+  TaskHeat,
 } from "@/lib/types";
 
 export function cn(...inputs: ClassValue[]) {
@@ -270,6 +274,224 @@ export function memberById(
 ) {
   if (!id) return undefined;
   return members.find((member) => member.id === id);
+}
+
+const DAYS_PER_UNIT: Record<FrequencyUnit, number> = {
+  day: 1,
+  week: 7,
+  month: 30.4375,
+  year: 365.25,
+};
+
+export function frequencyDays(
+  interval: number | null | undefined,
+  unit: FrequencyUnit | null | undefined,
+) {
+  if (!interval || !unit) return null;
+  return interval * DAYS_PER_UNIT[unit];
+}
+
+export function frequencyFromTask(task: Task): TaskFrequency | null {
+  if (!task.frequency_interval || !task.frequency_unit) return null;
+  return { interval: task.frequency_interval, unit: task.frequency_unit };
+}
+
+export function frequencyLabel(
+  interval: number | null | undefined,
+  unit: FrequencyUnit | null | undefined,
+) {
+  if (!interval || !unit) return "One-off";
+  if (interval === 1) {
+    return {
+      day: "Daily",
+      week: "Weekly",
+      month: "Monthly",
+      year: "Annually",
+    }[unit];
+  }
+  const plural = interval === 1 ? unit : `${unit}s`;
+  return `Every ${interval} ${plural}`;
+}
+
+export function taskFrequencyLabel(task: Task) {
+  return frequencyLabel(task.frequency_interval, task.frequency_unit);
+}
+
+export function effectiveDuration(task: Task) {
+  if (task.duration_minutes && task.duration_minutes > 0) {
+    return task.duration_minutes;
+  }
+  return clamp(Math.round(task.points * 1.5), 5, 120);
+}
+
+export function formatMinutes(minutes: number) {
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return rest === 0 ? `${hours} hr` : `${hours} hr ${rest} min`;
+}
+
+function heatFromProgress(progress: number) {
+  if (progress <= 0.5) return 0;
+  if (progress <= 0.8) return Math.round(((progress - 0.5) / 0.3) * 20);
+  if (progress <= 1) return Math.round(20 + ((progress - 0.8) / 0.2) * 20);
+  if (progress <= 1.5) return Math.round(40 + ((progress - 1) / 0.5) * 35);
+  return Math.round(75 + clamp((progress - 1.5) / 1.5, 0, 1) * 25);
+}
+
+function relativeLastDone(value: string | null) {
+  if (!value) return "Not done yet";
+  const days = daysBetween(toDateKey(new Date(value)), todayKey());
+  if (days <= 0) return "Last done today";
+  if (days === 1) return "Last done yesterday";
+  return `Last done ${days} days ago`;
+}
+
+/**
+ * Priority is never typed in by hand. It is derived from how long it has been
+ * since the job was last done compared with how often it should happen.
+ */
+export function taskHeat(task: Task, reference = new Date()): TaskHeat {
+  const today = toDateKey(reference);
+  const cycle = frequencyDays(task.frequency_interval, task.frequency_unit);
+  const dueIn = task.due_date ? daysBetween(today, task.due_date) : null;
+  // A repeating job that has never been done starts its clock when it is
+  // created, so it still warms up on its own rhythm.
+  const lastDoneAt = task.last_completed_at ?? task.created_at;
+  const daysSinceLast = lastDoneAt
+    ? Math.max(0, daysBetween(toDateKey(new Date(lastDoneAt)), today))
+    : null;
+
+  let progress = 0;
+  if (cycle && daysSinceLast !== null) {
+    progress = daysSinceLast / cycle;
+  } else if (cycle && dueIn !== null) {
+    progress = 1 - dueIn / cycle;
+  } else if (dueIn !== null) {
+    progress = 1 + Math.max(0, -dueIn) / 14;
+  }
+
+  const score = task.status === "done" ? 0 : clamp(heatFromProgress(progress), 0, 100);
+  const tone =
+    score >= 85
+      ? "critical"
+      : score >= 70
+        ? "hot"
+        : score >= 50
+          ? "warm"
+          : score >= 25
+            ? "warming"
+            : "cool";
+
+  return {
+    score,
+    tone,
+    label: {
+      cool: "Cool",
+      warming: "Warming",
+      warm: "Warm",
+      hot: "Hot",
+      critical: "Critical",
+    }[tone],
+    daysOverdue:
+      dueIn !== null ? Math.max(0, -dueIn) : cycle && daysSinceLast !== null
+        ? Math.max(0, daysSinceLast - cycle)
+        : 0,
+    lastDoneLabel: relativeLastDone(task.last_completed_at),
+  };
+}
+
+export function sortByHeat(tasks: Task[]) {
+  return [...tasks].sort((a, b) => {
+    const heatDiff = taskHeat(b).score - taskHeat(a).score;
+    if (heatDiff !== 0) return heatDiff;
+    if (a.due_date && b.due_date) {
+      const dueDiff = a.due_date.localeCompare(b.due_date);
+      if (dueDiff !== 0) return dueDiff;
+    }
+    if (a.due_date) return -1;
+    if (b.due_date) return 1;
+    return b.points - a.points;
+  });
+}
+
+export function roomHeat(tasks: Task[]) {
+  const open = tasks.filter((task) => task.status !== "done");
+  if (open.length === 0) {
+    return {
+      score: 0,
+      tone: "cool" as const,
+      label: "Cool",
+      hottest: null as Task | null,
+    };
+  }
+  const ranked = sortByHeat(open);
+  const hottest = ranked[0];
+  const hottestHeat = taskHeat(hottest);
+  const scores = open.map((task) => taskHeat(task).score);
+  const average = scores.reduce((sum, score) => sum + score, 0) / scores.length;
+  const score = Math.round(hottestHeat.score * 0.6 + average * 0.4);
+  return {
+    score,
+    tone: taskHeat({ ...hottest, status: "todo" }).tone,
+    label: hottestHeat.label,
+    hottest,
+  };
+}
+
+export type Shortlist = {
+  selected: Task[];
+  waiting: Task[];
+  totalMinutes: number;
+  totalPoints: number;
+};
+
+/**
+ * Builds a phone-sized shortlist without any AI: urgent jobs assigned to the
+ * person come first, then unclaimed jobs that fit the time left, all sized by
+ * duration (or points when an older task has no duration).
+ */
+export function buildShortlist(
+  tasks: Task[],
+  memberId: string,
+  availableMinutes: number,
+): Shortlist {
+  const open = tasks.filter((task) => task.status !== "done");
+  const mine = open.filter((task) =>
+    task.assignees.some((member) => member.id === memberId),
+  );
+  const unassigned = open.filter((task) => task.assignees.length === 0);
+  const ranked = sortByHeat([...mine, ...unassigned]);
+
+  const selected: Task[] = [];
+  const waiting: Task[] = [];
+  let totalMinutes = 0;
+  let totalPoints = 0;
+
+  for (const task of ranked) {
+    const minutes = effectiveDuration(task);
+    if (totalMinutes + minutes <= availableMinutes) {
+      selected.push(task);
+      totalMinutes += minutes;
+      totalPoints += task.points;
+    } else {
+      waiting.push(task);
+    }
+  }
+
+  return { selected, waiting, totalMinutes, totalPoints };
+}
+
+export function routineReviewDue(household: Household, reference = new Date()) {
+  if (!household.setup_completed_at) return false;
+  const anchor = household.last_reviewed_at ?? household.setup_completed_at;
+  return daysBetween(toDateKey(new Date(anchor)), toDateKey(reference)) >= 60;
+}
+
+export function nextReviewDate(household: Household) {
+  const anchor = household.last_reviewed_at ?? household.setup_completed_at;
+  if (!anchor) return null;
+  return toDateKey(addDays(new Date(anchor), 60));
 }
 
 export function safeNextPath(value: string | null | undefined) {

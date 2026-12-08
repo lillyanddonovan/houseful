@@ -81,7 +81,7 @@ export async function createHouseholdAction(
   }
 
   revalidatePath("/app", "layout");
-  redirect("/app");
+  redirect("/app/setup");
 }
 
 export async function joinHouseholdAction(

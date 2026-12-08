@@ -3,24 +3,29 @@ import {
   ArrowUpRight,
   CalendarClock,
   CircleDashed,
+  Flame,
   Sparkles,
   Star,
   Users,
 } from "lucide-react";
+import { DailyShortlist } from "@/components/daily-shortlist";
 import { TaskWorkspace } from "@/components/task-workspace";
 import {
   ArrowLink,
   Avatar,
   AvatarStack,
+  Badge,
   ButtonLink,
   Card,
   PageHeader,
   ProgressBar,
 } from "@/components/ui";
-import { getHouseholdTasks } from "@/lib/data";
+import { getHouseholdRooms, getHouseholdTasks } from "@/lib/data";
 import { requireHousehold } from "@/lib/auth";
+import { HEAT_META } from "@/lib/constants";
 import {
   buildPulse,
+  cn,
   computeMemberStats,
   firstName,
   formatLongDate,
@@ -28,13 +33,17 @@ import {
   greeting,
   isCompletedThisWeek,
   percent,
+  roomHeat,
   startOfWeek,
 } from "@/lib/utils";
 
 export default async function HomePage() {
   const { supabase, household, member, members, user } =
     await requireHousehold();
-  const tasks = await getHouseholdTasks(supabase, household.id);
+  const [tasks, rooms] = await Promise.all([
+    getHouseholdTasks(supabase, household.id),
+    getHouseholdRooms(supabase, household.id),
+  ]);
   const weekStart = startOfWeek();
   const stats = computeMemberStats(members, tasks, weekStart);
   const myStats =
@@ -54,6 +63,12 @@ export default async function HomePage() {
   const share = percent(myStats.completedPoints, weekPoints);
   const kids = members.filter((person) => person.role === "child");
   const nextDue = pulse.nextDue;
+  const roomTemps = rooms
+    .map((room) => ({
+      room,
+      heat: roomHeat(tasks.filter((task) => task.room_id === room.id)),
+    }))
+    .sort((a, b) => b.heat.score - a.heat.score);
 
   return (
     <div>
@@ -77,14 +92,22 @@ export default async function HomePage() {
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_304px]">
         <div className="min-w-0">
-          <TaskWorkspace
-            view="mine"
+          <DailyShortlist
             tasks={tasks}
-            members={members}
             currentMember={member}
             household={household}
-            userId={user.id}
           />
+          <div className="mt-6">
+            <TaskWorkspace
+              view="mine"
+              tasks={tasks}
+              members={members}
+              rooms={rooms}
+              currentMember={member}
+              household={household}
+              userId={user.id}
+            />
+          </div>
         </div>
 
         <aside className="space-y-4">
@@ -194,6 +217,71 @@ export default async function HomePage() {
               </span>
               <ArrowLink href="/app/insights">See insights</ArrowLink>
             </div>
+          </Card>
+
+          <Card className="p-5">
+            <div className="flex items-center justify-between">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-muted">
+                Room temperature
+              </p>
+              <Flame className="h-4 w-4 text-[#b86b55]" />
+            </div>
+            {roomTemps.length > 0 ? (
+              <>
+                <div className="mt-3 space-y-2">
+                  {roomTemps.slice(0, 5).map(({ room, heat }) => {
+                    const meta = HEAT_META[heat.tone];
+                    return (
+                      <div key={room.id} className="flex items-center gap-2.5">
+                        <span
+                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-wash text-sm"
+                          aria-hidden="true"
+                        >
+                          {room.emoji}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="truncate text-[11.5px] font-medium text-deep">
+                              {room.name}
+                            </span>
+                            <Badge className={cn("text-[9px]", meta.badge)}>
+                              {heat.label}
+                            </Badge>
+                          </div>
+                          <div className="mt-1 h-1 overflow-hidden rounded-full bg-wash">
+                            <div
+                              className={cn("h-full rounded-full", meta.bar)}
+                              style={{ width: `${Math.max(4, heat.score)}%` }}
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="mt-4 flex items-center justify-between">
+                  <span className="text-[10px] text-muted">
+                    Rising with time, not a typed priority.
+                  </span>
+                  <ArrowLink href="/app/rooms">Rooms</ArrowLink>
+                </div>
+              </>
+            ) : (
+              <div className="mt-3 rounded-2xl bg-wash p-3">
+                <p className="text-[11px] leading-4 text-muted">
+                  Map the rooms to watch each space warm up on its own rhythm.
+                </p>
+                <ButtonLink
+                  href="/app/setup"
+                  variant="soft"
+                  size="sm"
+                  className="mt-2.5 w-full"
+                >
+                  Set up rooms
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </ButtonLink>
+              </div>
+            )}
           </Card>
 
           {pulse.unassignedTasks > 0 && (

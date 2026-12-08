@@ -24,33 +24,70 @@ const dueDateSchema = z
     "Choose a valid due date.",
   );
 
-const taskSchema = z.object({
-  title: z.string().trim().min(1, "Give the task a name.").max(160),
-  notes: z
-    .string()
-    .trim()
-    .max(4000, "Keep notes under 4,000 characters.")
-    .optional()
-    .transform((value) => (value ? value : null)),
-  category: z.enum([
-    "cleaning",
-    "kitchen",
-    "laundry",
-    "maintenance",
-    "organizing",
-    "pets",
-    "garden",
-    "other",
-  ]),
-  priority: z.enum(["low", "medium", "high"]),
-  points: z.coerce
-    .number()
-    .int("Points must be a whole number.")
-    .min(1, "Points must be at least 1.")
-    .max(1000, "Keep points under 1,000."),
-  due_date: dueDateSchema,
-  status: z.enum(["todo", "in_progress", "done"]),
-});
+function nullableInt(min: number, max: number) {
+  return z.preprocess(
+    (value) => (value === "" || value === null || value === undefined ? null : value),
+    z.coerce
+      .number()
+      .int("Use a whole number.")
+      .min(min, `Choose at least ${min}.`)
+      .max(max, `Keep it under ${max}.`)
+      .nullable(),
+  );
+}
+
+const nullableUuid = z.preprocess(
+  (value) => (value === "" || value === null || value === undefined ? null : value),
+  z.string().uuid().nullable(),
+);
+
+const nullableFrequencyUnit = z.preprocess(
+  (value) => (value === "" || value === null || value === undefined ? null : value),
+  z.enum(["day", "week", "month", "year"]).nullable(),
+);
+
+const taskSchema = z
+  .object({
+    title: z.string().trim().min(1, "Give the task a name.").max(160),
+    notes: z
+      .string()
+      .trim()
+      .max(4000, "Keep notes under 4,000 characters.")
+      .optional()
+      .transform((value) => (value ? value : null)),
+    category: z.enum([
+      "cleaning",
+      "kitchen",
+      "laundry",
+      "maintenance",
+      "organizing",
+      "pets",
+      "garden",
+      "other",
+    ]),
+    // Priority is kept for older rows, but the app derives urgency from rhythm.
+    priority: z.enum(["low", "medium", "high"]).default("medium"),
+    points: z.coerce
+      .number()
+      .int("Points must be a whole number.")
+      .min(1, "Points must be at least 1.")
+      .max(1000, "Keep points under 1,000."),
+    duration_minutes: nullableInt(1, 1440),
+    frequency_interval: nullableInt(1, 365),
+    frequency_unit: nullableFrequencyUnit,
+    room_id: nullableUuid,
+    due_date: dueDateSchema,
+    status: z.enum(["todo", "in_progress", "done"]),
+  })
+  .superRefine((value, ctx) => {
+    if ((value.frequency_interval === null) !== (value.frequency_unit === null)) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Choose both how often and the unit for a repeating task.",
+        path: ["frequency_interval"],
+      });
+    }
+  });
 
 function refreshApp() {
   revalidatePath("/app", "layout");
@@ -68,8 +105,12 @@ function readTaskForm(formData: FormData) {
     title: formData.get("title"),
     notes: formData.get("notes"),
     category: formData.get("category"),
-    priority: formData.get("priority"),
+    priority: formData.get("priority") || "medium",
     points: formData.get("points"),
+    duration_minutes: formData.get("duration_minutes"),
+    frequency_interval: formData.get("frequency_interval"),
+    frequency_unit: formData.get("frequency_unit"),
+    room_id: formData.get("room_id"),
     due_date: formData.get("due_date"),
     status: formData.get("status"),
   });
@@ -109,6 +150,21 @@ async function replaceAssignees(
   }
 }
 
+async function roomBelongsToHousehold(
+  supabase: ActionClient,
+  householdId: string,
+  roomId: string | null,
+) {
+  if (!roomId) return true;
+  const { data } = await supabase
+    .from("rooms")
+    .select("id")
+    .eq("id", roomId)
+    .eq("household_id", householdId)
+    .maybeSingle();
+  return Boolean(data);
+}
+
 export async function createTaskAction(
   _previousState: ActionState,
   formData: FormData,
@@ -124,16 +180,30 @@ export async function createTaskAction(
     return { error: parsed.error.issues[0]?.message ?? "Check the task." };
   }
 
+  if (
+    !(await roomBelongsToHousehold(
+      context.supabase,
+      context.household.id,
+      parsed.data.room_id,
+    ))
+  ) {
+    return { error: "Choose a room from this house." };
+  }
+
   const assigneeIds = readAssignees(formData);
   const { data: task, error } = await context.supabase
     .from("tasks")
     .insert({
       household_id: context.household.id,
+      room_id: parsed.data.room_id,
       title: parsed.data.title,
       notes: parsed.data.notes,
       category: parsed.data.category,
       priority: parsed.data.priority,
       points: parsed.data.points,
+      duration_minutes: parsed.data.duration_minutes,
+      frequency_interval: parsed.data.frequency_interval,
+      frequency_unit: parsed.data.frequency_unit,
       due_date: parsed.data.due_date,
       status: parsed.data.status,
       created_by: context.user.id,
@@ -188,21 +258,40 @@ export async function updateTaskAction(
     return { error: parsed.error.issues[0]?.message ?? "Check the task." };
   }
 
+  if (
+    !(await roomBelongsToHousehold(
+      context.supabase,
+      context.household.id,
+      parsed.data.room_id,
+    ))
+  ) {
+    return { error: "Choose a room from this house." };
+  }
+
   const isDone = parsed.data.status === "done";
+  const wasDone = task.status === "done";
+  const now = new Date().toISOString();
   const { error } = await context.supabase
     .from("tasks")
     .update({
+      room_id: parsed.data.room_id,
       title: parsed.data.title,
       notes: parsed.data.notes,
       category: parsed.data.category,
       priority: parsed.data.priority,
       points: parsed.data.points,
+      duration_minutes: parsed.data.duration_minutes,
+      frequency_interval: parsed.data.frequency_interval,
+      frequency_unit: parsed.data.frequency_unit,
       due_date: parsed.data.due_date,
       status: parsed.data.status,
-      completed_at: isDone
-        ? (task.completed_at ?? new Date().toISOString())
-        : null,
+      completed_at: isDone ? (task.completed_at ?? now) : null,
       completed_by: isDone ? (task.completed_by ?? context.member.id) : null,
+      last_completed_at: isDone
+        ? (task.last_completed_at ?? now)
+        : wasDone
+          ? null
+          : task.last_completed_at,
     })
     .eq("id", taskId)
     .eq("household_id", context.household.id);
@@ -298,12 +387,14 @@ export async function completeTaskAction(
     target = data;
   }
 
+  const now = new Date().toISOString();
   const { error } = await context.supabase
     .from("tasks")
     .update({
       status: "done",
-      completed_at: new Date().toISOString(),
+      completed_at: now,
       completed_by: target.id,
+      last_completed_at: now,
     })
     .eq("id", taskId)
     .eq("household_id", context.household.id);
@@ -346,6 +437,7 @@ export async function reopenTaskAction(taskId: string): Promise<ActionState> {
       status: "todo",
       completed_at: null,
       completed_by: null,
+      last_completed_at: null,
     })
     .eq("id", taskId)
     .eq("household_id", context.household.id);

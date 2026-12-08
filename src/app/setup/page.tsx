@@ -72,8 +72,8 @@ export default function SetupPage() {
           </h1>
           <p className="max-w-xl text-[13px] leading-6 text-muted">
             {configured
-              ? "Your environment variables are set. If pages still fail, make sure the Houseful migration has been run in your Supabase project."
-              : "Houseful needs a Supabase project for sign-in and the shared database. Add two environment variables, run one SQL file, and you are in."}
+              ? "Your environment variables are set. If pages still fail, make sure both Houseful migrations have been run in your Supabase project."
+              : "Houseful needs a Supabase project for sign-in and the shared database. Add two environment variables, run two SQL files, and you are in."}
           </p>
           {!configured && (
             <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
@@ -111,16 +111,22 @@ export default function SetupPage() {
 
             <Step
               step="2"
-              title="Run the database migration"
+              title="Run the database migrations"
               icon={<Terminal className="h-4 w-4" />}
             >
-              Open the SQL Editor in Supabase and run the Houseful schema. The
-              file lives at{" "}
-              <code className="rounded bg-wash px-1.5 py-0.5 font-mono text-[11px] text-deep">
+              Open the SQL Editor in Supabase and run these two files in order.
+              The first creates the tables, security policies and onboarding
+              functions:
+              <code className="mt-2 block rounded bg-wash px-1.5 py-0.5 font-mono text-[11px] text-deep">
                 supabase/migrations/20261207000000_houseful_schema.sql
               </code>
-              . It creates the tables, security policies, and onboarding
-              functions.
+              <span className="mt-2 block">
+                The second adds rooms, recurring rhythms, automatic heat and the
+                setup/review fields:
+              </span>
+              <code className="mt-2 block rounded bg-wash px-1.5 py-0.5 font-mono text-[11px] text-deep">
+                supabase/migrations/20261208000000_houseful_rooms_rhythm.sql
+              </code>
             </Step>
 
             <Step

@@ -15,6 +15,33 @@ export type CreatePolicy = "everyone" | "adults" | "admins";
 export type EditPolicy = "everyone" | "creator" | "admins";
 export type CompletePolicy = "everyone" | "assignees" | "admins";
 
+export type FrequencyUnit = "day" | "week" | "month" | "year";
+
+export type TaskFrequency = {
+  interval: number;
+  unit: FrequencyUnit;
+};
+
+export type HeatTone = "cool" | "warming" | "warm" | "hot" | "critical";
+
+export type TaskHeat = {
+  score: number;
+  tone: HeatTone;
+  label: string;
+  daysOverdue: number;
+  lastDoneLabel: string;
+};
+
+export type Room = {
+  id: string;
+  household_id: string;
+  name: string;
+  emoji: string;
+  sort_order: number;
+  created_at: string;
+  updated_at: string;
+};
+
 export type Household = {
   id: string;
   name: string;
@@ -23,6 +50,8 @@ export type Household = {
   task_create_policy: CreatePolicy;
   task_edit_policy: EditPolicy;
   task_complete_policy: CompletePolicy;
+  setup_completed_at: string | null;
+  last_reviewed_at: string | null;
   created_at: string;
 };
 
@@ -40,19 +69,49 @@ export type HouseholdMember = {
 export type Task = {
   id: string;
   household_id: string;
+  room_id: string | null;
+  room: Room | null;
   title: string;
   notes: string | null;
   category: TaskCategory;
   status: TaskStatus;
+  /** Kept for older rows. Priority shown in the app is derived from rhythm. */
   priority: TaskPriority;
   points: number;
+  duration_minutes: number | null;
+  frequency_interval: number | null;
+  frequency_unit: FrequencyUnit | null;
   due_date: string | null;
+  last_completed_at: string | null;
   created_by: string;
   completed_by: string | null;
   completed_at: string | null;
   created_at: string;
   updated_at: string;
   assignees: HouseholdMember[];
+};
+
+export type RoomSetupTaskInput = {
+  title: string;
+  notes?: string | null;
+  category: TaskCategory;
+  points: number;
+  durationMinutes: number | null;
+  frequencyInterval: number | null;
+  frequencyUnit: FrequencyUnit | null;
+  /** 1 = start this week, 2 = next week, 3 = in a fortnight. */
+  stage: 1 | 2 | 3;
+  assigneeIds: string[];
+};
+
+export type RoomSetupRoomInput = {
+  name: string;
+  emoji: string;
+  tasks: RoomSetupTaskInput[];
+};
+
+export type RoomSetupPayload = {
+  rooms: RoomSetupRoomInput[];
 };
 
 export type TaskMovement = {

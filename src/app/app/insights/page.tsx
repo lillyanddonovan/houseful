@@ -1,6 +1,7 @@
 import {
   ArrowUpRight,
   CheckCheck,
+  Flame,
   Scale,
   Sparkles,
   Star,
@@ -16,15 +17,17 @@ import {
   ProgressBar,
 } from "@/components/ui";
 import { requireHousehold } from "@/lib/auth";
-import { getHouseholdTasks } from "@/lib/data";
-import { CATEGORY_META } from "@/lib/constants";
+import { getHouseholdRooms, getHouseholdTasks } from "@/lib/data";
+import { CATEGORY_META, HEAT_META } from "@/lib/constants";
 import {
   buildPulse,
   categoryBreakdown,
   completionSeries,
   computeMemberStats,
+  cn,
   firstName,
   formatPoints,
+  roomHeat,
   startOfWeek,
 } from "@/lib/utils";
 import type { MemberStats } from "@/lib/types";
@@ -130,7 +133,10 @@ function ContributionRow({
 
 export default async function InsightsPage() {
   const { supabase, household, member, members } = await requireHousehold();
-  const tasks = await getHouseholdTasks(supabase, household.id);
+  const [tasks, rooms] = await Promise.all([
+    getHouseholdTasks(supabase, household.id),
+    getHouseholdRooms(supabase, household.id),
+  ]);
   const weekStart = startOfWeek();
   const stats = computeMemberStats(members, tasks, weekStart);
   const pulse = buildPulse(tasks, members, weekStart);
@@ -153,6 +159,12 @@ export default async function InsightsPage() {
     0,
   );
   const topPerson = sortedStats[0];
+  const roomRows = rooms
+    .map((room) => ({
+      room,
+      heat: roomHeat(tasks.filter((task) => task.room_id === room.id)),
+    }))
+    .sort((a, b) => b.heat.score - a.heat.score);
 
   return (
     <div>
@@ -385,6 +397,65 @@ export default async function InsightsPage() {
           </div>
         </Card>
       </div>
+
+      {roomRows.length > 0 && (
+        <Card className="mt-5 p-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-teal">
+                Room temperature
+              </p>
+              <h2 className="mt-1 font-display text-2xl font-medium tracking-[-0.03em] text-deep">
+                Which spaces are asking for attention?
+              </h2>
+              <p className="mt-1 text-[11px] text-muted">
+                Heat rises as each room’s jobs wait past their rhythm. No manual
+                priority, just time and cadence.
+              </p>
+            </div>
+            <Badge className="shrink-0 bg-mist text-deep">
+              <Flame className="h-3 w-3 text-[#b86b55]" />
+              {roomRows.filter((row) => row.heat.score >= 50).length} warm or hotter
+            </Badge>
+          </div>
+
+          <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {roomRows.slice(0, 6).map(({ room, heat }) => {
+              const meta = HEAT_META[heat.tone];
+              return (
+                <div key={room.id} className="rounded-2xl bg-wash/70 p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-paper text-sm">
+                        {room.emoji}
+                      </span>
+                      <span className="truncate text-[11.5px] font-semibold text-deep">
+                        {room.name}
+                      </span>
+                    </span>
+                    <Badge className={cn("text-[9px]", meta.badge)}>
+                      {heat.label}
+                    </Badge>
+                  </div>
+                  <ProgressBar
+                    value={heat.score}
+                    className="mt-2.5 h-1.5"
+                    barClassName={meta.bar}
+                  />
+                  <div className="mt-1.5 flex items-center justify-between gap-2 text-[9.5px] text-muted">
+                    <span className="truncate">
+                      {heat.hottest
+                        ? `Hottest: ${heat.hottest.title}`
+                        : "Nothing waiting"}
+                    </span>
+                    <span className="shrink-0">{heat.score}/100</span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </Card>
+      )}
 
       <div className="mt-5 grid gap-5 lg:grid-cols-[0.75fr_1.25fr]">
         <Card className="p-5">

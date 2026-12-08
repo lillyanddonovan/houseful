@@ -5,8 +5,11 @@ import { useRouter } from "next/navigation";
 import {
   Check,
   Circle,
+  Flame,
   Loader2,
+  MapPin,
   Plus,
+  Repeat,
   Search,
   SlidersHorizontal,
   Star,
@@ -26,18 +29,14 @@ import {
   SectionTitle,
   inputClass,
 } from "@/components/ui";
-import { CATEGORY_META, PRIORITY_META, STATUS_META } from "@/lib/constants";
+import { CATEGORY_META, HEAT_META, STATUS_META } from "@/lib/constants";
 import {
   canCompleteTask,
   canCreateTask,
   canEditTask,
   isAdult,
 } from "@/lib/permissions";
-import type {
-  Household,
-  HouseholdMember,
-  Task,
-} from "@/lib/types";
+import type { Household, HouseholdMember, Room, Task } from "@/lib/types";
 import {
   cn,
   daysBetween,
@@ -45,6 +44,9 @@ import {
   firstName,
   formatPoints,
   isCompletedThisWeek,
+  sortByHeat,
+  taskFrequencyLabel,
+  taskHeat,
   todayKey,
 } from "@/lib/utils";
 
@@ -80,10 +82,13 @@ function TaskRow({
   const canComplete = canCompleteTask(currentMember, household, task);
   const due = dueMeta(task);
   const category = CATEGORY_META[task.category];
+  const heat = taskHeat(task);
+  const heatMeta = HEAT_META[heat.tone];
   const completedBy = task.assignees.find(
     (member) => member.id === task.completed_by,
   );
   const isDone = task.status === "done";
+  const showHeat = !isDone && heat.score >= 25;
 
   const markDone = () => {
     startTransition(async () => {
@@ -155,10 +160,10 @@ function TaskRow({
             >
               {task.title}
             </span>
-            {task.priority === "high" && !isDone && (
-              <Badge className={PRIORITY_META.high.badge}>
-                <span className={cn("h-1.5 w-1.5 rounded-full", PRIORITY_META.high.dot)} />
-                Priority
+            {showHeat && (
+              <Badge className={heatMeta.badge}>
+                <Flame className="h-3 w-3" />
+                {heat.label}
               </Badge>
             )}
             {task.status === "in_progress" && !isDone && (
@@ -171,6 +176,24 @@ function TaskRow({
               <span aria-hidden="true">{category.emoji}</span>
               {category.label}
             </span>
+            {task.room && (
+              <>
+                <span className="h-0.5 w-0.5 rounded-full bg-seaglass" />
+                <span className="inline-flex items-center gap-1">
+                  <MapPin className="h-3 w-3" />
+                  {task.room.emoji} {task.room.name}
+                </span>
+              </>
+            )}
+            {task.frequency_interval && task.frequency_unit && (
+              <>
+                <span className="h-0.5 w-0.5 rounded-full bg-seaglass" />
+                <span className="inline-flex items-center gap-1">
+                  <Repeat className="h-3 w-3" />
+                  {taskFrequencyLabel(task)}
+                </span>
+              </>
+            )}
             <span className="h-0.5 w-0.5 rounded-full bg-seaglass" />
             <span
               className={cn(
@@ -180,6 +203,12 @@ function TaskRow({
             >
               {due.label}
             </span>
+            {!isDone && heat.score >= 50 && (
+              <>
+                <span className="h-0.5 w-0.5 rounded-full bg-seaglass" />
+                <span className={heatMeta.text}>{heat.lastDoneLabel}</span>
+              </>
+            )}
             {task.assignees.length === 0 && (
               <>
                 <span className="h-0.5 w-0.5 rounded-full bg-seaglass" />
@@ -223,6 +252,7 @@ export function TaskWorkspace({
   view,
   tasks,
   members,
+  rooms,
   currentMember,
   household,
   userId,
@@ -230,12 +260,14 @@ export function TaskWorkspace({
   view: "mine" | "household";
   tasks: Task[];
   members: HouseholdMember[];
+  rooms: Room[];
   currentMember: HouseholdMember;
   household: Household;
   userId: string;
 }) {
   const [search, setSearch] = useState("");
   const [memberFilter, setMemberFilter] = useState("all");
+  const [roomFilter, setRoomFilter] = useState("all");
   const [showDone, setShowDone] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
@@ -262,18 +294,28 @@ export function TaskWorkspace({
       ) {
         return false;
       }
+      if (roomFilter === "none" && task.room_id) return false;
+      if (
+        roomFilter !== "all" &&
+        roomFilter !== "none" &&
+        task.room_id !== roomFilter
+      ) {
+        return false;
+      }
       if (!query) return true;
       return [
         task.title,
         task.notes ?? "",
         CATEGORY_META[task.category].label,
+        task.room?.name ?? "",
+        taskFrequencyLabel(task),
         ...task.assignees.map((member) => member.display_name),
       ]
         .join(" ")
         .toLowerCase()
         .includes(query);
     });
-  }, [tasks, view, currentMember.id, memberFilter, search]);
+  }, [tasks, view, currentMember.id, memberFilter, roomFilter, search]);
 
   const openTasks = visible.filter((task) => task.status !== "done");
   const doneTasks = visible.filter((task) => task.status === "done");
@@ -293,21 +335,10 @@ export function TaskWorkspace({
       if (diff <= 0) todayTasks.push(task);
       else upcoming.push(task);
     }
-    const sorter = (a: Task, b: Task) => {
-      if (a.due_date && b.due_date) {
-        const dueCompare = a.due_date.localeCompare(b.due_date);
-        if (dueCompare !== 0) return dueCompare;
-      }
-      if (a.priority !== b.priority) {
-        const order = { high: 0, medium: 1, low: 2 };
-        return order[a.priority] - order[b.priority];
-      }
-      return a.created_at.localeCompare(b.created_at);
-    };
     return [
-      { label: "Today & overdue", tasks: todayTasks.sort(sorter) },
-      { label: "Coming up", tasks: upcoming.sort(sorter) },
-      { label: "Anytime", tasks: anytime.sort(sorter) },
+      { label: "Today & overdue", tasks: sortByHeat(todayTasks) },
+      { label: "Coming up", tasks: sortByHeat(upcoming) },
+      { label: "Anytime", tasks: sortByHeat(anytime) },
     ].filter((group) => group.tasks.length > 0);
   })();
 
@@ -318,6 +349,7 @@ export function TaskWorkspace({
   const resetFilters = () => {
     setSearch("");
     setMemberFilter("all");
+    setRoomFilter("all");
   };
 
   const openCreate = () => {
@@ -325,10 +357,13 @@ export function TaskWorkspace({
     setCreateOpen(true);
   };
 
+  const filtersActive =
+    Boolean(search) || memberFilter !== "all" || roomFilter !== "all";
+
   return (
     <div>
-      <div className="mb-5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="relative w-full lg:max-w-xs">
+      <div className="mb-5 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+        <div className="relative w-full xl:max-w-xs">
           <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
           <input
             value={search}
@@ -395,6 +430,23 @@ export function TaskWorkspace({
             </div>
           )}
 
+          {rooms.length > 0 && (
+            <select
+              value={roomFilter}
+              onChange={(event) => setRoomFilter(event.target.value)}
+              className="h-10 rounded-xl border border-line bg-paper px-3 text-[11px] font-medium text-deep transition-colors hover:border-seaglass focus:border-teal focus:outline-none"
+              aria-label="Filter by room"
+            >
+              <option value="all">All rooms</option>
+              {rooms.map((room) => (
+                <option key={room.id} value={room.id}>
+                  {room.emoji} {room.name}
+                </option>
+              ))}
+              <option value="none">No room</option>
+            </select>
+          )}
+
           <button
             type="button"
             onClick={() => setShowDone((value) => !value)}
@@ -428,13 +480,11 @@ export function TaskWorkspace({
             </>
           )}
         </p>
-        {openTasks.length > 0 && (
-          <p className="text-[10px] text-muted/80">
-            {view === "mine"
-              ? "Only the things assigned to you."
-              : "Everything the household can see."}
-          </p>
-        )}
+        <p className="text-[10px] text-muted/80">
+          {view === "mine"
+            ? "Sorted by how warm each job is getting."
+            : "Everything the household can see, hottest first."}
+        </p>
       </div>
 
       {error && (
@@ -457,21 +507,21 @@ export function TaskWorkspace({
         <EmptyState
           icon={<Circle className="h-6 w-6" />}
           title={
-            search || memberFilter !== "all"
+            filtersActive
               ? "Nothing matches that"
               : view === "mine"
                 ? "Your plate is clear"
                 : "The house is in good shape"
           }
           description={
-            search || memberFilter !== "all"
+            filtersActive
               ? "Try clearing the filters to see everything again."
               : view === "mine"
                 ? "Nothing is assigned to you right now. Enjoy the breathing room, or add something for later."
                 : "No open tasks. Add one when the house needs it."
           }
           action={
-            search || memberFilter !== "all" ? (
+            filtersActive ? (
               <Button variant="secondary" onClick={resetFilters}>
                 Clear filters
               </Button>
@@ -515,8 +565,8 @@ export function TaskWorkspace({
             {index === 0 && view === "mine" && (
               <div className="mt-3 flex items-center gap-2 rounded-xl bg-wash px-3.5 py-2.5 text-[10px] text-muted">
                 <Star className="h-3 w-3 fill-[#d3a35d] text-[#d3a35d]" />
-                Points are credited to whoever completes the task. Shared tasks
-                count evenly toward each person’s load.
+                Priority is worked out from the last time each job was done, not
+                typed in. Warmer jobs rise to the top.
               </div>
             )}
           </section>
@@ -559,11 +609,12 @@ export function TaskWorkspace({
         open={createOpen}
         onClose={() => setCreateOpen(false)}
         title="Add something to the house"
-        description="Give it a home, a few points and the people who should see it."
+        description="Give it a room, a rhythm and the people who should see it."
         size="lg"
       >
         <TaskForm
           members={members}
+          rooms={rooms}
           currentMember={currentMember}
           onDone={() => setCreateOpen(false)}
         />
@@ -584,6 +635,7 @@ export function TaskWorkspace({
           <TaskForm
             task={selectedTask}
             members={members}
+            rooms={rooms}
             currentMember={currentMember}
             canEdit={canEditTask(
               currentMember,
