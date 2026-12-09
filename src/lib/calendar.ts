@@ -9,9 +9,6 @@ import {
   toDateKey,
 } from "@/lib/utils";
 
-export const CALENDAR_CAP_OPTIONS = [30, 60, 90, 120] as const;
-export type CalendarCap = (typeof CALENDAR_CAP_OPTIONS)[number];
-
 export type PlannedTask = {
   task: Task;
   minutes: number;
@@ -71,6 +68,7 @@ export function buildWeekPlan(
   weekStart: Date,
   dailyCap: number,
   reference = new Date(),
+  memberId?: string,
 ): CalendarPlan {
   const weekStartKey = toDateKey(weekStart);
   const todayKey = toDateKey(reference);
@@ -103,6 +101,7 @@ export function buildWeekPlan(
   const open = tasks.filter((task) => task.status !== "done");
   const ranked = sortByHeat(open);
   const unscheduled: Task[] = [];
+  const todayIndex = days.findIndex((day) => day.isToday);
 
   for (const task of ranked) {
     const anchorKey = taskAnchorKey(task);
@@ -122,9 +121,25 @@ export function buildWeekPlan(
 
     if (anchorIndex < 0 || anchorIndex > 6) continue;
 
+    // Today mirrors the Today card: work that belongs to somebody else is not
+    // ours to plan for, so it waits for the next day instead of filling today.
+    const someoneElses =
+      memberId !== undefined &&
+      task.assignees.length > 0 &&
+      !task.assignees.some((assignee) => assignee.id === memberId);
+    const searchFrom =
+      someoneElses && todayIndex >= 0 && anchorIndex <= todayIndex
+        ? todayIndex + 1
+        : anchorIndex;
+
+    if (searchFrom > 6) {
+      unscheduled.push(task);
+      continue;
+    }
+
     const minutes = effectiveDuration(task);
     let target = -1;
-    for (let index = anchorIndex; index < days.length; index += 1) {
+    for (let index = searchFrom; index < days.length; index += 1) {
       if (days[index].minutes + minutes <= dailyCap) {
         target = index;
         break;
@@ -133,8 +148,8 @@ export function buildWeekPlan(
 
     if (target === -1) {
       // A day is already full and no later day fits: use the lightest day.
-      target = anchorIndex;
-      for (let index = anchorIndex + 1; index < days.length; index += 1) {
+      target = searchFrom;
+      for (let index = searchFrom + 1; index < days.length; index += 1) {
         if (days[index].minutes < days[target].minutes) target = index;
       }
     }

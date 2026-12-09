@@ -26,6 +26,11 @@ import {
   inputClass,
 } from "@/components/ui";
 import { buildWeekPlan } from "@/lib/calendar";
+import {
+  PLAN_WINDOW_OPTIONS,
+  usePlanWindow,
+  writePlanWindow,
+} from "@/lib/plan-window";
 import { canCompleteTask, isAdult } from "@/lib/permissions";
 import type { Household, HouseholdMember, Room, Task } from "@/lib/types";
 import {
@@ -41,8 +46,6 @@ import {
 } from "@/lib/utils";
 
 type SortMode = "attention" | "name" | "tasks";
-
-const SHORTLIST_WINDOWS = [15, 30, 45, 60] as const;
 
 function completionTarget(task: Task, currentMember: HouseholdMember) {
   if (task.assignees.some((member) => member.id === currentMember.id)) {
@@ -130,10 +133,17 @@ export function RoomsHome({
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [sort, setSort] = useState<SortMode>("attention");
-  const [windowMinutes, setWindowMinutes] = useState<number | null>(null);
+  // The time budget lives here. The Calendar reads the same value, so choosing
+  // "I have 30m" on this card also decides how much the week plans per day.
+  const windowMinutes = usePlanWindow();
   const [pending, startTransition] = useTransition();
   const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+
+  const chooseWindow = (minutes: number | null) => {
+    setMessage(null);
+    writePlanWindow(minutes);
+  };
 
   const weekStart = useMemo(() => startOfWeek(), []);
 
@@ -257,10 +267,7 @@ export function RoomsHome({
           <div className="mt-3 flex flex-wrap items-center gap-1">
             <button
               type="button"
-              onClick={() => {
-                setWindowMinutes(null);
-                setMessage(null);
-              }}
+              onClick={() => chooseWindow(null)}
               className={cn(
                 "rounded-full px-2.5 py-1 text-[10px] font-semibold transition-colors",
                 windowMinutes === null
@@ -272,14 +279,11 @@ export function RoomsHome({
               Plan
             </button>
             <span className="px-0.5 text-[10px] text-white/40">|</span>
-            {SHORTLIST_WINDOWS.map((minutes) => (
+            {PLAN_WINDOW_OPTIONS.map((minutes) => (
               <button
                 key={minutes}
                 type="button"
-                onClick={() => {
-                  setWindowMinutes(minutes);
-                  setMessage(null);
-                }}
+                onClick={() => chooseWindow(minutes)}
                 className={cn(
                   "rounded-full px-2.5 py-1 text-[10px] font-semibold transition-colors",
                   windowMinutes === minutes
@@ -292,6 +296,11 @@ export function RoomsHome({
               </button>
             ))}
           </div>
+          <p className="mt-1.5 text-[9px] text-white/45">
+            {windowMinutes === null
+              ? "The Calendar plans the same days as this card."
+              : `The Calendar plans ${windowMinutes} min a day too.`}
+          </p>
 
           {shortlist ? (
             <div className="mt-3">

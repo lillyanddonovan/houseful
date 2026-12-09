@@ -350,6 +350,48 @@ export async function deleteTaskAction(
   return { success: "Task removed." };
 }
 
+export async function rescheduleTaskAction(
+  taskId: string,
+  dateKey: string,
+): Promise<ActionState> {
+  const context = await getActionContext();
+  if ("error" in context) return { error: context.error };
+
+  if (!z.string().uuid().safeParse(taskId).success) {
+    return { error: "That task could not be found." };
+  }
+  const parsedDate = dueDateSchema.safeParse(dateKey);
+  if (!parsedDate.success) {
+    return { error: "Choose a day inside this week." };
+  }
+
+  const task = await getHouseholdTask(
+    context.supabase,
+    context.household.id,
+    taskId,
+  );
+  if (!task) return { error: "That task could not be found." };
+  if (task.status === "done") {
+    return { error: "That job is already finished." };
+  }
+  if (
+    !canEditTask(context.member, context.household, task, context.user.id)
+  ) {
+    return { error: "You do not have permission to move this job." };
+  }
+
+  const { error } = await context.supabase
+    .from("tasks")
+    .update({ due_date: parsedDate.data })
+    .eq("id", taskId)
+    .eq("household_id", context.household.id);
+
+  if (error) return { error: friendlySupabaseError(error.message) };
+
+  refreshApp();
+  return { success: "Moved." };
+}
+
 export async function completeTaskAction(
   taskId: string,
   targetMemberId?: string,

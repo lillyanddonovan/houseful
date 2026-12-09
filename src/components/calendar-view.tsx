@@ -1,30 +1,39 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useTransition,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import Link from "next/link";
-import { Check, ChevronLeft, ChevronRight, Clock } from "lucide-react";
+import { useRouter } from "next/navigation";
 import {
-  AttentionBar,
-  Badge,
-  ButtonLink,
-  ProgressBar,
-  attentionTone,
-} from "@/components/ui";
-import {
-  CALENDAR_CAP_OPTIONS,
-  buildWeekPlan,
-  type CalendarCap,
-  type PlannedTask,
-} from "@/lib/calendar";
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  GripVertical,
+  Loader2,
+} from "lucide-react";
+import { rescheduleTaskAction } from "@/app/actions/tasks";
+import { ButtonLink, ProgressBar, attentionTone } from "@/components/ui";
+import { buildWeekPlan } from "@/lib/calendar";
+import { DEFAULT_PLAN_MINUTES, usePlanWindow } from "@/lib/plan-window";
 import type { HouseholdMember, Task } from "@/lib/types";
 import {
   addDays,
   cn,
   firstName,
+  formatDateTime,
   formatMinutes,
   startOfWeek,
   taskHeat,
 } from "@/lib/utils";
+
+const LONG_PRESS_MS = 420;
 
 function weekLabel(start: Date, end: Date) {
   const sameMonth = start.getMonth() === end.getMonth();
@@ -39,59 +48,6 @@ function weekLabel(start: Date, end: Date) {
   return `${startFormat.format(start)} – ${endFormat.format(end)}`;
 }
 
-function PlannedChip({
-  entry,
-  member,
-}: {
-  entry: PlannedTask;
-  member: HouseholdMember;
-}) {
-  const { task, minutes, moved } = entry;
-  const tone = attentionTone(taskHeat(task).score);
-  const mine = task.assignees.some((person) => person.id === member.id);
-  const assigneeLabel =
-    task.assignees.length > 0
-      ? task.assignees.map((person) => firstName(person.display_name)).join(", ")
-      : "Anyone";
-
-  return (
-    <Link
-      href={
-        task.room_id ? `/app/rooms/${task.room_id}` : "/app/rooms/whole-house"
-      }
-      className={cn(
-        "block rounded-xl border bg-wash/60 px-2 py-1.5 transition-colors hover:border-seaglass hover:bg-wash",
-        mine ? "border-teal/40" : "border-line",
-      )}
-      title={`${task.title} — ${formatMinutes(minutes)}, needs attention ${taskHeat(task).score}/100${moved ? " (moved to a lighter day)" : ""}`}
-    >
-      <div className="flex items-center gap-1.5">
-        <span className="text-[12px] leading-none" aria-hidden="true">
-          {task.room?.emoji ?? "🏠"}
-        </span>
-        <span className="min-w-0 flex-1 truncate text-[11px] font-medium text-deep">
-          {task.title}
-        </span>
-        <span
-          className={cn("h-1.5 w-1.5 shrink-0 rounded-full", tone.bar)}
-          aria-hidden="true"
-        />
-      </div>
-      <div className="mt-1 flex items-center justify-between gap-1 text-[9px] text-muted">
-        <span className="shrink-0">
-          {formatMinutes(minutes)} · {task.points} pts
-        </span>
-        <span className="truncate text-right">{assigneeLabel}</span>
-      </div>
-      {moved && (
-        <p className="mt-0.5 text-[8.5px] font-medium uppercase tracking-wide text-teal/70">
-          Moved to a lighter day
-        </p>
-      )}
-    </Link>
-  );
-}
-
 export function CalendarView({
   tasks,
   member,
@@ -99,22 +55,97 @@ export function CalendarView({
   tasks: Task[];
   member: HouseholdMember;
 }) {
+  const router = useRouter();
   const [offset, setOffset] = useState(0);
-  const [cap, setCap] = useState<CalendarCap>(60);
+  const windowMinutes = usePlanWindow() ?? DEFAULT_PLAN_MINUTES;
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [moving, setMoving] = useState<{
+    task: Task;
+    fromKey: string;
+  } | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+
+  const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pressOrigin = useRef<{ x: number; y: number } | null>(null);
+  const suppressClick = useRef(false);
+
+  useEffect(() => {
+    return () => {
+      if (pressTimer.current) clearTimeout(pressTimer.current);
+    };
+  }, []);
 
   const weekStart = useMemo(
     () => addDays(startOfWeek(), offset * 7),
     [offset],
   );
   const plan = useMemo(
-    () => buildWeekPlan(tasks, weekStart, cap),
-    [tasks, weekStart, cap],
+    () =>
+      buildWeekPlan(tasks, weekStart, windowMinutes, new Date(), member.id),
+    [tasks, weekStart, windowMinutes, member.id],
   );
   const weekEnd = addDays(weekStart, 6);
 
+  const clearPress = () => {
+    if (pressTimer.current) {
+      clearTimeout(pressTimer.current);
+      pressTimer.current = null;
+    }
+    pressOrigin.current = null;
+  };
+
+  const startPress =
+    (task: Task, dayKey: string) => (event: ReactPointerEvent) => {
+      if (event.pointerType === "mouse" && event.button !== 0) return;
+      suppressClick.current = false;
+      clearPress();
+      pressOrigin.current = { x: event.clientX, y: event.clientY };
+      pressTimer.current = setTimeout(() => {
+        suppressClick.current = true;
+        setExpandedId(null);
+        setMessage(null);
+        setMoving({ task, fromKey: dayKey });
+        if (typeof navigator !== "undefined" && navigator.vibrate) {
+          navigator.vibrate(10);
+        }
+      }, LONG_PRESS_MS);
+    };
+
+  const trackPress = (event: ReactPointerEvent) => {
+    const origin = pressOrigin.current;
+    if (!origin) return;
+    if (
+      Math.abs(event.clientX - origin.x) > 10 ||
+      Math.abs(event.clientY - origin.y) > 10
+    ) {
+      clearPress();
+    }
+  };
+
+  const moveTo = (dateKey: string) => {
+    if (!moving) return;
+    if (dateKey === moving.fromKey) {
+      setMoving(null);
+      return;
+    }
+    const task = moving.task;
+    setMoving(null);
+    setExpandedId(null);
+    startTransition(async () => {
+      const result = await rescheduleTaskAction(task.id, dateKey);
+      if (result?.error) {
+        setMessage(result.error);
+        return;
+      }
+      setMessage(null);
+      router.refresh();
+    });
+  };
+
   return (
-    <div className="space-y-4">
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <button
             type="button"
@@ -124,7 +155,7 @@ export function CalendarView({
           >
             <ChevronLeft className="h-4 w-4" />
           </button>
-          <div className="min-w-[9.5rem] text-center">
+          <div className="min-w-[8.5rem] text-center">
             <p className="text-[13px] font-semibold text-deep">
               {weekLabel(weekStart, weekEnd)}
             </p>
@@ -157,139 +188,243 @@ export function CalendarView({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
-            Daily cap
-          </span>
-          <div className="flex rounded-full bg-wash p-0.5">
-            {CALENDAR_CAP_OPTIONS.map((option) => (
-              <button
-                key={option}
-                type="button"
-                onClick={() => setCap(option)}
-                className={cn(
-                  "rounded-full px-2.5 py-1 text-[10.5px] font-semibold transition-colors",
-                  cap === option
-                    ? "bg-paper text-deep shadow-sm"
-                    : "text-muted hover:text-deep",
-                )}
-                aria-pressed={cap === option}
-              >
-                {option} min
-              </button>
-            ))}
-          </div>
-        </div>
+        <Link
+          href="/app"
+          className="inline-flex items-center gap-1.5 rounded-full border border-line bg-paper px-3 py-1.5 text-[10.5px] font-medium text-muted transition-colors hover:border-seaglass hover:text-deep"
+          title="Your daily time budget is set on the Rooms tab"
+        >
+          <Clock className="h-3.5 w-3.5 text-teal" />
+          Planning {windowMinutes} min a day
+          <span className="text-seaglass">·</span>
+          <span className="font-semibold text-teal">Change on Rooms</span>
+        </Link>
       </div>
 
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl border border-line bg-paper px-4 py-2.5 text-[10.5px] text-muted">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px] text-muted">
         <span className="inline-flex items-center gap-1.5 font-semibold text-deep">
-          <Clock className="h-3.5 w-3.5 text-teal" />
+          {pending ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin text-teal" />
+          ) : (
+            <Clock className="h-3.5 w-3.5 text-teal" />
+          )}
           {plan.plannedCount} {plan.plannedCount === 1 ? "job" : "jobs"}
         </span>
-        <span>{formatMinutes(plan.totalMinutes)} of work planned</span>
-        <span>{plan.totalPoints} points available</span>
-        {plan.unscheduled.length > 0 && (
-          <span className="text-[#8a6138]">
-            {plan.unscheduled.length} open{" "}
-            {plan.unscheduled.length === 1 ? "job has" : "jobs have"} no rhythm
-            or due date yet
-          </span>
-        )}
+        <span>{formatMinutes(plan.totalMinutes)} of work</span>
+        <span>{plan.totalPoints} pts</span>
+        <span className="text-seaglass">·</span>
+        <span>Hold a job and push it to another day</span>
       </div>
 
-      <div className="-mx-1 flex snap-x gap-2.5 overflow-x-auto px-1 pb-2 md:mx-0 md:grid md:grid-cols-7 md:gap-3 md:overflow-visible md:px-0 md:pb-0">
+      {moving && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-teal/40 bg-mist px-3.5 py-2.5 text-[11.5px] text-deep">
+          <span className="inline-flex min-w-0 items-center gap-2">
+            <GripVertical className="h-4 w-4 shrink-0 text-teal" />
+            <span className="truncate">
+              Moving <strong className="font-semibold">{moving.task.title}</strong>{" "}
+              — tap a day.
+            </span>
+          </span>
+          <button
+            type="button"
+            onClick={() => setMoving(null)}
+            className="rounded-lg px-2 py-1 text-[10.5px] font-semibold text-muted hover:bg-paper hover:text-deep"
+          >
+            Cancel
+          </button>
+        </div>
+      )}
+
+      {message && (
+        <p className="rounded-xl border border-[#e6c9c0] bg-[#f7eae5] px-3 py-2 text-[11px] text-[#98543f]">
+          {message}
+        </p>
+      )}
+
+      <div className="-mx-1 flex snap-x gap-2 overflow-x-auto px-1 pb-2 md:mx-0 md:grid md:grid-cols-7 md:gap-2.5 md:overflow-visible md:px-0 md:pb-0">
         {plan.days.map((day) => {
-          const ratio = day.minutes / cap;
+          const ratio = windowMinutes > 0 ? day.minutes / windowMinutes : 0;
           const tone = attentionTone(Math.min(100, ratio * 100));
+          const over = day.minutes > windowMinutes;
           return (
             <div
               key={day.key}
               className={cn(
-                "flex w-[196px] shrink-0 snap-start flex-col rounded-2xl border bg-paper p-3 md:w-auto",
-                day.isToday
-                  ? "border-teal shadow-soft"
-                  : "border-line",
+                "relative flex w-[172px] shrink-0 snap-start flex-col rounded-2xl border bg-paper p-2.5 md:w-auto",
+                day.isToday ? "border-teal shadow-soft" : "border-line",
                 day.isPast && "bg-wash/40",
               )}
             >
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <p
-                    className={cn(
-                      "text-[10px] font-semibold uppercase tracking-[0.14em]",
-                      day.isToday ? "text-teal" : "text-muted",
-                    )}
-                  >
-                    {day.weekday}
-                  </p>
-                  <p className="font-display text-xl font-medium leading-tight text-deep">
-                    {day.dayNumber}
-                  </p>
-                  <p className="text-[9.5px] text-muted">{day.month}</p>
-                </div>
-                {day.isToday && (
-                  <Badge className="bg-mist text-[8.5px] text-teal">Today</Badge>
-                )}
+              <div className="flex items-baseline justify-between gap-1">
+                <p
+                  className={cn(
+                    "text-[9.5px] font-semibold uppercase tracking-[0.14em]",
+                    day.isToday ? "text-teal" : "text-muted",
+                  )}
+                >
+                  {day.weekday}
+                  {day.isToday && " · Today"}
+                </p>
+                <p
+                  className={cn(
+                    "text-[9.5px] font-medium tabular-nums",
+                    over ? "text-[#98543f]" : "text-muted",
+                  )}
+                >
+                  {day.minutes > 0 ? formatMinutes(day.minutes) : "—"}
+                </p>
               </div>
+              <p className="font-display text-lg font-medium leading-tight text-deep">
+                {day.dayNumber}
+              </p>
+              <ProgressBar
+                value={Math.min(100, ratio * 100)}
+                className="mt-1 h-1"
+                barClassName={day.minutes > 0 ? tone.bar : undefined}
+              />
 
-              <div className="mt-2.5">
-                <div className="flex items-center justify-between text-[9px] text-muted">
-                  <span>{day.minutes} min</span>
-                  <span>{cap} min cap</span>
-                </div>
-                <ProgressBar
-                  value={Math.min(100, ratio * 100)}
-                  className="mt-1 h-1.5"
-                  barClassName={day.minutes > 0 ? tone.bar : undefined}
-                />
-              </div>
-
-              <div className="mt-2.5 flex-1 space-y-1.5">
+              <div className="mt-2 flex-1 space-y-1">
                 {day.planned.length === 0 && day.completed.length === 0 && (
-                  <p className="rounded-xl border border-dashed border-line px-2 py-3 text-center text-[9.5px] text-muted">
-                    Nothing planned
+                  <p className="rounded-lg border border-dashed border-line px-2 py-2 text-center text-[9px] text-muted">
+                    Free
                   </p>
                 )}
-                {day.planned.map((entry) => (
-                  <PlannedChip
-                    key={entry.task.id}
-                    entry={entry}
-                    member={member}
-                  />
-                ))}
-                {day.completed.slice(0, 3).map((task) => (
-                  <div
-                    key={task.id}
-                    className="flex items-center gap-1.5 rounded-lg bg-[#e7f0ef] px-2 py-1 text-[9.5px] text-[#3f6668]"
-                    title={`Completed: ${task.title}`}
+
+                {day.planned.map((entry) => {
+                  const { task, minutes, moved } = entry;
+                  const expanded = expandedId === task.id;
+                  const mine = task.assignees.some(
+                    (person) => person.id === member.id,
+                  );
+                  const assigneeLabel =
+                    task.assignees.length > 0
+                      ? task.assignees
+                          .map((person) => firstName(person.display_name))
+                          .join(", ")
+                      : "Anyone";
+                  return (
+                    <div key={task.id}>
+                      <button
+                        type="button"
+                        onPointerDown={startPress(task, day.key)}
+                        onPointerMove={trackPress}
+                        onPointerUp={clearPress}
+                        onPointerLeave={clearPress}
+                        onPointerCancel={clearPress}
+                        onContextMenu={(event) => event.preventDefault()}
+                        onClick={() => {
+                          if (suppressClick.current) {
+                            suppressClick.current = false;
+                            return;
+                          }
+                          setExpandedId(expanded ? null : task.id);
+                        }}
+                        className={cn(
+                          "flex w-full select-none items-center gap-1.5 rounded-lg border px-1.5 py-1 text-left transition-colors",
+                          expanded
+                            ? "border-teal bg-mist"
+                            : "border-transparent bg-wash/70 hover:border-seaglass hover:bg-wash",
+                          mine && !expanded && "border-teal/30",
+                        )}
+                        style={{ WebkitTouchCallout: "none" }}
+                        title={`${task.title} — ${formatMinutes(minutes)}. Tap for details, hold to move.`}
+                        aria-expanded={expanded}
+                      >
+                        <span
+                          className="text-[11px] leading-none"
+                          aria-hidden="true"
+                        >
+                          {task.room?.emoji ?? "🏠"}
+                        </span>
+                        <span className="min-w-0 flex-1 truncate text-[10.5px] font-medium text-deep">
+                          {task.title}
+                        </span>
+                        <span className="shrink-0 text-[9px] tabular-nums text-muted">
+                          {formatMinutes(minutes)}
+                        </span>
+                      </button>
+
+                      {expanded && (
+                        <div className="mt-1 rounded-lg border border-line bg-paper px-2 py-1.5 text-[9.5px] leading-4 text-muted">
+                          <p className="flex flex-wrap items-center gap-x-1.5 text-deep">
+                            <span className="font-semibold">
+                              {formatMinutes(minutes)}
+                            </span>
+                            <span className="text-seaglass">·</span>
+                            <span>{task.points} pts</span>
+                            <span className="text-seaglass">·</span>
+                            <span className="truncate">{assigneeLabel}</span>
+                          </p>
+                          <p className="truncate">
+                            {task.room?.name ?? "Whole house"}
+                            {task.last_completed_at
+                              ? ` · last done ${formatDateTime(task.last_completed_at)}`
+                              : " · not done yet"}
+                          </p>
+                          {moved && (
+                            <p className="text-teal/80">
+                              Balanced onto this day to keep the week even.
+                            </p>
+                          )}
+                          <div className="mt-1 flex items-center gap-2">
+                            <Link
+                              href={
+                                task.room_id
+                                  ? `/app/rooms/${task.room_id}`
+                                  : "/app/rooms/whole-house"
+                              }
+                              className="font-semibold text-teal hover:underline"
+                            >
+                              Open
+                            </Link>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setExpandedId(null);
+                                setMessage(null);
+                                setMoving({ task, fromKey: day.key });
+                              }}
+                              className="font-semibold text-teal hover:underline"
+                            >
+                              Move
+                            </button>
+                            <span
+                              className={cn(
+                                "ml-auto h-1.5 w-6 rounded-full",
+                                attentionTone(taskHeat(task).score).bar,
+                              )}
+                              aria-hidden="true"
+                            />
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+
+                {day.completed.length > 0 && (
+                  <p
+                    className="flex items-center gap-1 px-0.5 text-[9px] text-[#3f6668]"
+                    title={day.completed.map((task) => task.title).join(", ")}
                   >
-                    <Check className="h-2.5 w-2.5 shrink-0" />
-                    <span className="truncate line-through decoration-[#3f6668]/40">
-                      {task.title}
-                    </span>
-                  </div>
-                ))}
-                {day.completed.length > 3 && (
-                  <p className="pl-1 text-[9px] text-muted">
-                    +{day.completed.length - 3} more done
+                    <Check className="h-2.5 w-2.5 shrink-0" strokeWidth={3} />
+                    {day.completed.length} done
                   </p>
                 )}
               </div>
 
-              {day.planned.length > 0 && (
-                <div className="mt-2 flex items-center justify-between border-t border-line/70 pt-2 text-[9px] text-muted">
-                  <span>{day.points} pts</span>
-                  <span className="inline-flex w-10 items-center">
-                    <AttentionBar
-                      score={Math.max(
-                        0,
-                        ...day.planned.map((entry) => taskHeat(entry.task).score),
-                      )}
-                      className="w-full"
-                    />
-                  </span>
-                </div>
+              {moving && (
+                <button
+                  type="button"
+                  onClick={() => moveTo(day.key)}
+                  className={cn(
+                    "absolute inset-0 z-10 flex items-center justify-center rounded-2xl border-2 border-dashed bg-paper/85 px-2 text-center text-[10.5px] font-semibold backdrop-blur-[1px] transition-colors",
+                    day.key === moving.fromKey
+                      ? "border-seaglass text-muted hover:bg-wash"
+                      : "border-teal/60 text-teal hover:bg-mist",
+                  )}
+                >
+                  {day.key === moving.fromKey ? "Keep it here" : "Move here"}
+                </button>
               )}
             </div>
           );
@@ -298,14 +433,21 @@ export function CalendarView({
 
       <div className="flex flex-col gap-2 text-[10.5px] leading-4 text-muted sm:flex-row sm:items-center sm:justify-between">
         <p>
-          Jobs are spread across the week so no day goes over your cap. Overdue
-          work rolls forward, and anything that does not fit moves to the
-          lightest day.
+          Tap a job for the details. Hold one and tap a day to move it. Today
+          uses the same time budget as the Rooms tab.
         </p>
         <ButtonLink href="/app/rooms" variant="ghost" size="sm">
           See every room
         </ButtonLink>
       </div>
+
+      {plan.unscheduled.length > 0 && (
+        <p className="text-[10px] text-[#8a6138]">
+          {plan.unscheduled.length} open{" "}
+          {plan.unscheduled.length === 1 ? "job has" : "jobs have"} no rhythm or
+          due date yet.
+        </p>
+      )}
     </div>
   );
 }

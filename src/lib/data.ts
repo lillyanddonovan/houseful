@@ -118,7 +118,9 @@ export async function getHouseholdFeed(
 
   const { data, error } = await supabase
     .from("feed_posts")
-    .select("*, member:household_members(*), hearts:feed_hearts(member_id)")
+    .select(
+      "*, member:household_members!feed_posts_member_id_fkey(*), hearts:feed_hearts(member_id)",
+    )
     .eq("household_id", householdId)
     .order("created_at", { ascending: false })
     .limit(limit);
