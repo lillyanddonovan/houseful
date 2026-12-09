@@ -240,6 +240,54 @@ export function ProgressBar({
   );
 }
 
+const ATTENTION_TONES = [
+  { min: 85, bar: "bg-[#b85a4a]", text: "text-[#9c4537]" },
+  { min: 65, bar: "bg-[#c97e4c]", text: "text-[#a46237]" },
+  { min: 40, bar: "bg-[#d3a35d]", text: "text-[#9a7339]" },
+  { min: 0, bar: "bg-[#679c7e]", text: "text-[#46765b]" },
+];
+
+export function attentionTone(score: number) {
+  return ATTENTION_TONES.find((tone) => score >= tone.min) ?? ATTENTION_TONES[3];
+}
+
+export function AttentionBar({
+  score,
+  className,
+  showValue = false,
+}: {
+  score: number;
+  className?: string;
+  showValue?: boolean;
+}) {
+  const tone = attentionTone(score);
+  const clamped = Math.max(0, Math.min(100, score));
+  const fillWidth = Math.max(8, clamped);
+  return (
+    <div className={cn("flex items-center gap-2", className)}>
+      <div
+        className="h-2 flex-1 overflow-hidden rounded-full bg-mist"
+        role="progressbar"
+        aria-valuenow={Math.round(clamped)}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-label="How due this is"
+        title={`Due progress: ${Math.round(clamped)}%`}
+      >
+        <div
+          className={cn("h-full rounded-full transition-all duration-700", tone.bar)}
+          style={{ width: `${fillWidth}%` }}
+        />
+      </div>
+      {showValue && (
+        <span className={cn("shrink-0 text-[9.5px] font-semibold", tone.text)}>
+          {Math.round(clamped)}
+        </span>
+      )}
+    </div>
+  );
+}
+
 export function PageHeader({
   eyebrow,
   title,

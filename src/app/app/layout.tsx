@@ -3,6 +3,7 @@ import { ArrowRight, Eye } from "lucide-react";
 import { AppNavigation } from "@/components/app-navigation";
 import { HouseholdNudges } from "@/components/household-nudges";
 import { requireHousehold } from "@/lib/auth";
+import { showKidsCorner } from "@/lib/permissions";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { routineReviewDue } from "@/lib/utils";
 
@@ -22,6 +23,7 @@ export default async function AppLayout({
         householdName={household.name}
         member={member}
         memberCount={members.length}
+        showKids={showKidsCorner(household, members)}
       />
       <main className="min-h-dvh min-w-0 flex-1 pb-28 lg:pb-0">
         {preview && (

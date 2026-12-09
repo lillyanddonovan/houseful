@@ -2,7 +2,7 @@ import type {
   CompletePolicy,
   CreatePolicy,
   EditPolicy,
-  HeatTone,
+  FeedFrequency,
   HouseholdRole,
   TaskCategory,
   TaskPriority,
@@ -116,45 +116,10 @@ export const PRIORITY_META: Record<
   },
 };
 
-export const HEAT_META: Record<
-  HeatTone,
-  { label: string; badge: string; bar: string; text: string; ring: string }
-> = {
-  cool: {
-    label: "Cool",
-    badge: "bg-[#e7f0ef] text-[#3f6668]",
-    bar: "bg-[#628B8D]",
-    text: "text-[#3f6668]",
-    ring: "border-[#b9d0d0]",
-  },
-  warming: {
-    label: "Warming",
-    badge: "bg-[#f4f1e8] text-[#7c6744]",
-    bar: "bg-[#c9a25e]",
-    text: "text-[#7c6744]",
-    ring: "border-[#e4d3ae]",
-  },
-  warm: {
-    label: "Warm",
-    badge: "bg-[#f6eee2] text-[#8a6138]",
-    bar: "bg-[#d1924f]",
-    text: "text-[#8a6138]",
-    ring: "border-[#e7c9a3]",
-  },
-  hot: {
-    label: "Hot",
-    badge: "bg-[#f5eae6] text-[#9a5844]",
-    bar: "bg-[#b86b55]",
-    text: "text-[#9a5844]",
-    ring: "border-[#e2bfb2]",
-  },
-  critical: {
-    label: "Critical",
-    badge: "bg-[#f4e3df] text-[#8f3f2f]",
-    bar: "bg-[#9e4a3a]",
-    text: "text-[#8f3f2f]",
-    ring: "border-[#d9b0a6]",
-  },
+export const FEED_FREQUENCY_LABELS: Record<FeedFrequency, string> = {
+  daily: "Daily",
+  weekly: "Weekly",
+  off: "Off",
 };
 
 export const FREQUENCY_PRESETS = [
@@ -168,8 +133,6 @@ export const FREQUENCY_PRESETS = [
 ];
 
 export const DURATION_OPTIONS = [5, 10, 15, 20, 30, 45, 60, 90, 120];
-
-export const SHORTLIST_TIME_OPTIONS = [10, 15, 30, 45, 60, 90, 120];
 
 export const ROLE_META: Record<
   HouseholdRole,

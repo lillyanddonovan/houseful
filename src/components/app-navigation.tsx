@@ -3,13 +3,12 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  BarChart3,
+  CalendarDays,
   House,
-  LayoutGrid,
-  ListChecks,
   LogOut,
   Settings2,
   Sparkles,
+  Users,
 } from "lucide-react";
 import { Logo } from "@/components/logo";
 import { Avatar } from "@/components/ui";
@@ -17,37 +16,32 @@ import { signOutAction } from "@/app/actions/household";
 import { cn, firstName } from "@/lib/utils";
 import type { HouseholdMember } from "@/lib/types";
 
-const navItems = [
+const baseNavItems = [
   {
     href: "/app",
-    label: "My day",
-    shortLabel: "My day",
+    label: "Rooms",
+    shortLabel: "Rooms",
     icon: House,
     exact: true,
   },
   {
-    href: "/app/rooms",
-    label: "Rooms & rhythms",
-    shortLabel: "Rooms",
-    icon: LayoutGrid,
+    href: "/app/calendar",
+    label: "Calendar",
+    shortLabel: "Calendar",
+    icon: CalendarDays,
   },
   {
-    href: "/app/household",
-    label: "The whole house",
-    shortLabel: "House",
-    icon: ListChecks,
-  },
-  {
-    href: "/app/insights",
-    label: "Fair share",
-    shortLabel: "Insights",
-    icon: BarChart3,
+    href: "/app/feed",
+    label: "Social",
+    shortLabel: "Social",
+    icon: Users,
   },
   {
     href: "/app/kids",
     label: "Kids' corner",
     shortLabel: "Kids",
     icon: Sparkles,
+    kidsOnly: true,
   },
   {
     href: "/app/settings",
@@ -58,6 +52,7 @@ const navItems = [
 ];
 
 function isActive(pathname: string, href: string, exact?: boolean) {
+  if (href === "/app" && pathname.startsWith("/app/rooms")) return true;
   return exact ? pathname === href : pathname.startsWith(href);
 }
 
@@ -65,12 +60,23 @@ export function AppNavigation({
   householdName,
   member,
   memberCount,
+  showKids,
 }: {
   householdName: string;
   member: HouseholdMember;
   memberCount: number;
+  showKids: boolean;
 }) {
   const pathname = usePathname();
+  const navItems = baseNavItems.filter(
+    (item) => !item.kidsOnly || showKids,
+  );
+  const mobileColumns =
+    navItems.length >= 7
+      ? "grid-cols-7"
+      : navItems.length === 6
+        ? "grid-cols-6"
+        : "grid-cols-5";
 
   return (
     <>
@@ -165,7 +171,10 @@ export function AppNavigation({
       </header>
 
       <nav
-        className="fixed inset-x-3 bottom-3 z-40 grid grid-cols-6 rounded-[22px] border border-white/70 bg-paper/95 p-1.5 shadow-lift backdrop-blur-xl lg:hidden"
+        className={cn(
+          "fixed inset-x-3 bottom-3 z-40 grid rounded-[22px] border border-white/70 bg-paper/95 p-1.5 shadow-lift backdrop-blur-xl lg:hidden",
+          mobileColumns,
+        )}
         aria-label="Mobile navigation"
       >
         {navItems.map((item) => {

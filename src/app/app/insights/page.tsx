@@ -9,22 +9,23 @@ import {
   Users,
 } from "lucide-react";
 import {
+  AttentionBar,
   Avatar,
   Badge,
   ButtonLink,
   Card,
   PageHeader,
   ProgressBar,
+  attentionTone,
 } from "@/components/ui";
 import { requireHousehold } from "@/lib/auth";
 import { getHouseholdRooms, getHouseholdTasks } from "@/lib/data";
-import { CATEGORY_META, HEAT_META } from "@/lib/constants";
+import { CATEGORY_META } from "@/lib/constants";
 import {
   buildPulse,
   categoryBreakdown,
   completionSeries,
   computeMemberStats,
-  cn,
   firstName,
   formatPoints,
   roomHeat,
@@ -403,25 +404,25 @@ export default async function InsightsPage() {
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-teal">
-                Room temperature
+                Rooms needing attention
               </p>
               <h2 className="mt-1 font-display text-2xl font-medium tracking-[-0.03em] text-deep">
                 Which spaces are asking for attention?
               </h2>
               <p className="mt-1 text-[11px] text-muted">
-                Heat rises as each room’s jobs wait past their rhythm. No manual
+                Attention rises as each room’s jobs wait past their rhythm. No manual
                 priority, just time and cadence.
               </p>
             </div>
             <Badge className="shrink-0 bg-mist text-deep">
               <Flame className="h-3 w-3 text-[#b86b55]" />
-              {roomRows.filter((row) => row.heat.score >= 50).length} warm or hotter
+              {roomRows.filter((row) => row.heat.score >= 50).length} need attention
             </Badge>
           </div>
 
           <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {roomRows.slice(0, 6).map(({ room, heat }) => {
-              const meta = HEAT_META[heat.tone];
+              const tone = attentionTone(heat.score);
               return (
                 <div key={room.id} className="rounded-2xl bg-wash/70 p-3">
                   <div className="flex items-center justify-between gap-2">
@@ -433,19 +434,19 @@ export default async function InsightsPage() {
                         {room.name}
                       </span>
                     </span>
-                    <Badge className={cn("text-[9px]", meta.badge)}>
-                      {heat.label}
-                    </Badge>
+                    <span className="inline-flex w-16 shrink-0 items-center">
+                      <AttentionBar score={heat.score} className="w-full" />
+                    </span>
                   </div>
                   <ProgressBar
                     value={heat.score}
                     className="mt-2.5 h-1.5"
-                    barClassName={meta.bar}
+                    barClassName={tone.bar}
                   />
                   <div className="mt-1.5 flex items-center justify-between gap-2 text-[9.5px] text-muted">
                     <span className="truncate">
                       {heat.hottest
-                        ? `Hottest: ${heat.hottest.title}`
+                        ? `Needs attention: ${heat.hottest.title}`
                         : "Nothing waiting"}
                     </span>
                     <span className="shrink-0">{heat.score}/100</span>

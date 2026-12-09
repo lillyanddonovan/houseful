@@ -7,7 +7,6 @@ import {
   ChevronDown,
   ChevronUp,
   Clock,
-  Flame,
   Layers,
   Loader2,
   Pencil,
@@ -26,7 +25,6 @@ import {
 } from "@/app/actions/rooms";
 import { Modal } from "@/components/modal";
 import {
-  Badge,
   Button,
   ButtonLink,
   Card,
@@ -34,8 +32,9 @@ import {
   Field,
   inputClass,
   ProgressBar,
+  AttentionBar,
+  attentionTone,
 } from "@/components/ui";
-import { HEAT_META } from "@/lib/constants";
 import { isAdmin } from "@/lib/permissions";
 import { ROOM_EMOJIS, STAGE_META, suggestionForRoomName } from "@/lib/room-catalog";
 import type { RoomTaskSuggestion } from "@/lib/room-catalog";
@@ -80,7 +79,7 @@ function RoomCard({
   const [showMore, setShowMore] = useState(false);
   const open = tasks.filter((task) => task.status !== "done");
   const heat = roomHeat(open);
-  const heatMeta = HEAT_META[heat.tone];
+  const heatTone = attentionTone(heat.score);
   const ranked = sortByHeat(open);
   const top = ranked.slice(0, 3);
   const remaining = Math.max(0, open.length - top.length);
@@ -109,10 +108,9 @@ function RoomCard({
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-1">
-          <Badge className={cn("text-[10px]", heatMeta.badge)}>
-            <Flame className="h-3 w-3" />
-            {heat.label}
-          </Badge>
+          <span className="inline-flex w-14 items-center" title={`Needs attention: ${heat.score}/100`}>
+            <AttentionBar score={heat.score} className="w-full" />
+          </span>
           {admin && (
             <>
               <button
@@ -145,15 +143,15 @@ function RoomCard({
         <ProgressBar
           value={heat.score}
           className="h-1.5"
-          barClassName={heatMeta.bar}
+          barClassName={heatTone.bar}
         />
         <div className="mt-1 flex items-center justify-between gap-2 text-[9.5px] text-muted">
-          <span>
+          <span className="truncate">
             {heat.tone === "cool"
-              ? "Sitting comfortably"
+              ? "All caught up"
               : heat.hottest
-                ? `Hottest: ${heat.hottest.title}`
-                : "Warming up"}
+                ? `Needs attention: ${heat.hottest.title}`
+                : "Starting to need attention"}
           </span>
           <span>{heat.score}/100</span>
         </div>
@@ -166,22 +164,20 @@ function RoomCard({
           </p>
         ) : (
           top.map((task) => {
-            const meta = HEAT_META[
-              roomHeat([task]).tone
-            ];
+            const taskTone = attentionTone(roomHeat([task]).score);
             return (
               <div
                 key={task.id}
                 className="flex items-center gap-2 rounded-xl bg-wash/70 px-2.5 py-1.5"
               >
                 <span
-                  className={cn("h-1.5 w-1.5 shrink-0 rounded-full", meta.bar)}
+                  className={cn("h-1.5 w-1.5 shrink-0 rounded-full", taskTone.bar)}
                 />
                 <span className="min-w-0 flex-1 truncate text-[10.5px] text-deep">
                   {task.title}
                 </span>
-                <span className={cn("shrink-0 text-[9px] font-semibold", meta.text)}>
-                  {meta.label}
+                <span className="inline-flex w-10 shrink-0 items-center">
+                  <AttentionBar score={roomHeat([task]).score} className="w-full" />
                 </span>
               </div>
             );

@@ -7,9 +7,12 @@ import {
   Check,
   CheckCircle2,
   Clock,
+  Layers,
   Loader2,
   Plus,
+  RotateCcw,
   Shuffle,
+  SkipForward,
   Sparkles,
   Star,
   Users,
@@ -26,15 +29,26 @@ import type {
   HouseholdMember,
   Room,
   RoomSetupPayload,
+  Task,
   TaskCategory,
 } from "@/lib/types";
-import { cn, frequencyLabel } from "@/lib/utils";
+import {
+  clamp,
+  cn,
+  daysBetween,
+  frequencyDays,
+  frequencyLabel,
+  toDateKey,
+  todayKey,
+} from "@/lib/utils";
 
 type WizardRoom = {
   key: string;
   name: string;
   emoji: string;
   suggestionKey?: string;
+  /** Jobs copied from an existing room when duplicating. */
+  copiedTasks?: DraftTask[];
   custom?: boolean;
 };
 
@@ -49,11 +63,22 @@ type DraftTask = {
   interval: number | null;
   unit: FrequencyUnit | null;
   selected: boolean;
+  /** 0 = dirty, 100 = just cleaned. Drives the back-dated last completion. */
+  state: number;
   custom?: boolean;
 };
 
 const PREFERRED_ROOMS = ["kitchen", "bathroom", "living-room", "laundry"];
 const STEPS = ["Rooms", "The jobs", "Deal the cards"];
+
+function shuffleIds(ids: string[]) {
+  const copy = [...ids];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
 
 function suggestionRoom(suggestionKey: string): WizardRoom | null {
   const suggestion = ROOM_SUGGESTIONS.find((room) => room.key === suggestionKey);
@@ -67,6 +92,14 @@ function suggestionRoom(suggestionKey: string): WizardRoom | null {
 }
 
 function tasksForRoom(room: WizardRoom): DraftTask[] {
+  if (room.copiedTasks) {
+    return room.copiedTasks.map((task) => ({
+      ...task,
+      id: `${room.key}::${task.title}`,
+      roomKey: room.key,
+      selected: true,
+    }));
+  }
   if (!room.suggestionKey) return [];
   const suggestion = ROOM_SUGGESTIONS.find((item) => item.key === room.suggestionKey);
   if (!suggestion) return [];
@@ -83,11 +116,44 @@ function tasksForRoom(room: WizardRoom): DraftTask[] {
       interval: task.interval,
       unit: task.unit,
       selected: true,
+      state: 60,
     }));
 }
 
-function StepDots({ step }: { step: number }) {
-  return (
+/**
+ * Turns a saved job into an editable draft, keeping where it sits on its
+ * rhythm so a duplicated room starts at the same point in the cycle.
+ */
+function copiedTaskFromTask(task: Task, roomKey: string): DraftTask {
+  const cycle = frequencyDays(task.frequency_interval, task.frequency_unit);
+  let state = 60;
+  if (cycle && task.last_completed_at) {
+    const days = Math.max(
+      0,
+      daysBetween(toDateKey(new Date(task.last_completed_at)), todayKey()),
+    );
+    state = clamp(
+      Math.round((100 - (days / (2 * cycle)) * 100) / 5) * 5,
+      0,
+      100,
+    );
+  }
+  return {
+    id: `${roomKey}::${task.title}`,
+    roomKey,
+    title: task.title,
+    notes: task.notes ?? null,
+    category: task.category,
+    points: task.points,
+    durationMinutes: task.duration_minutes,
+    interval: task.frequency_interval,
+    unit: task.frequency_unit,
+    selected: true,
+    state,
+  };
+}
+
+function StepDots({ step }: { step: number }) {  return (
     <div className="flex items-center gap-1.5">
       {STEPS.map((label, index) => (
         <div key={label} className="flex items-center gap-1.5">
@@ -185,14 +251,245 @@ function FrequencyEditor({
   );
 }
 
+const EFFORT_POINTS = [5, 10, 15] as const;
+
+/** Effort is just points in a smaller hat: 1 dot = 5, 2 = 10, 3 = 15. */
+function effortLevel(points: number) {
+  if (points >= 15) return 3;
+  if (points >= 10) return 2;
+  return 1;
+}
+
+/**
+ * The "current state" slider runs from dirty to clean. It writes a
+ * back-dated last completion, so a job that starts dirty simply arrives
+ * already due — urgency still comes only from the rhythm and the last time
+ * the job was done.
+ */
+function stateToLastCompleted(
+  state: number,
+  interval: number | null,
+  unit: FrequencyUnit | null,
+) {
+  const cycle = frequencyDays(interval, unit);
+  if (!cycle) return null;
+  const elapsedDays = ((100 - state) / 100) * 2 * cycle;
+  return new Date(Date.now() - elapsedDays * 86_400_000).toISOString();
+}
+
+function describeState(
+  state: number,
+  interval: number | null,
+  unit: FrequencyUnit | null,
+) {
+  const cycle = frequencyDays(interval, unit);
+  if (!cycle) return "One-off";
+  const days = Math.round(((100 - state) / 100) * 2 * cycle);
+  if (days <= 0) return "Just cleaned";
+  if (days === 1) return "Last done yesterday";
+  return `Last done about ${days} days ago`;
+}
+
+function SetupTaskRow({
+  task,
+  onUpdate,
+  onRemove,
+}: {
+  task: DraftTask;
+  onUpdate: (patch: Partial<DraftTask>) => void;
+  onRemove: () => void;
+}) {
+  const repeating = Boolean(task.interval && task.unit);
+  const level = effortLevel(task.points);
+
+  return (
+    <div
+      className={cn(
+        "rounded-2xl border transition-all",
+        task.selected
+          ? "border-seaglass/80 bg-paper shadow-[0_10px_26px_-24px_rgba(48,75,80,0.9)]"
+          : "border-transparent bg-transparent hover:bg-wash/70",
+      )}
+    >
+      <div className="flex items-center gap-3 px-2 py-2.5 sm:px-3">
+        <button
+          type="button"
+          onClick={() => onUpdate({ selected: !task.selected })}
+          className={cn(
+            "flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border-2 transition-colors",
+            task.selected
+              ? "border-deep bg-deep text-white"
+              : "border-seaglass bg-paper text-transparent hover:border-teal",
+          )}
+          aria-label={task.selected ? `Remove ${task.title}` : `Add ${task.title}`}
+          aria-pressed={task.selected}
+        >
+          <Check className="h-3.5 w-3.5" strokeWidth={3} />
+        </button>
+
+        <input
+          value={task.title}
+          onChange={(event) => onUpdate({ title: event.target.value })}
+          className={cn(
+            "min-w-0 flex-1 rounded-md bg-transparent px-0.5 text-[13.5px] font-medium text-deep focus:bg-wash focus:outline-none",
+            !task.selected && "text-muted",
+          )}
+          aria-label="Job name"
+        />
+
+        {task.custom ? (
+          <button
+            type="button"
+            onClick={onRemove}
+            className="shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-semibold text-clay hover:bg-[#f5eae6]"
+          >
+            Remove
+          </button>
+        ) : (
+          <span className="shrink-0 text-[9.5px] font-medium uppercase tracking-[0.1em] text-muted">
+            {frequencyLabel(task.interval, task.unit)}
+          </span>
+        )}
+      </div>
+
+      {task.selected && (
+        <div className="space-y-3.5 px-3 pb-3.5 pt-1 sm:px-4">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-[9.5px] font-semibold uppercase tracking-[0.14em] text-muted">
+                Effort
+              </p>
+              <div className="mt-1.5 flex items-center gap-1.5">
+                {EFFORT_POINTS.map((points, index) => (
+                  <button
+                    key={points}
+                    type="button"
+                    onClick={() => onUpdate({ points })}
+                    className={cn(
+                      "h-2.5 w-2.5 rounded-full border transition-colors",
+                      level > index
+                        ? "border-deep bg-deep"
+                        : "border-seaglass bg-transparent hover:border-teal",
+                    )}
+                    aria-label={`Effort ${index + 1}: ${points} points`}
+                    aria-pressed={level === index + 1}
+                  />
+                ))}
+                <span className="ml-1 text-[10px] font-semibold text-deep">
+                  {task.points} pts
+                </span>
+              </div>
+            </div>
+
+            <label className="text-right">
+              <span className="block text-[9.5px] font-semibold uppercase tracking-[0.14em] text-muted">
+                Takes
+              </span>
+              <span className="mt-1 inline-flex items-center gap-1 text-[11px] text-muted">
+                <input
+                  type="number"
+                  min={1}
+                  max={1440}
+                  value={task.durationMinutes ?? 10}
+                  onChange={(event) =>
+                    onUpdate({
+                      durationMinutes: Math.max(
+                        1,
+                        Number(event.target.value) || 1,
+                      ),
+                    })
+                  }
+                  className="h-7 w-11 rounded-lg border border-line bg-paper text-center text-[11px] font-semibold text-deep focus:border-teal focus:outline-none"
+                  aria-label={`Minutes for ${task.title}`}
+                />
+                min
+              </span>
+            </label>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[11px] text-muted">Every</span>
+            <input
+              type="number"
+              min={1}
+              max={365}
+              value={task.interval ?? 1}
+              disabled={!repeating}
+              onChange={(event) => {
+                const value = Number(event.target.value);
+                onUpdate({
+                  interval: Number.isFinite(value) && value > 0 ? value : 1,
+                  unit: task.unit ?? "week",
+                });
+              }}
+              className="h-8 w-12 rounded-lg border border-line bg-paper text-center text-[12px] font-semibold text-deep focus:border-teal focus:outline-none disabled:opacity-40"
+              aria-label="Repeat interval"
+            />
+            <select
+              value={repeating ? (task.unit ?? "week") : "none"}
+              onChange={(event) => {
+                if (event.target.value === "none") {
+                  onUpdate({ interval: null, unit: null });
+                  return;
+                }
+                onUpdate({
+                  interval: task.interval ?? 1,
+                  unit: event.target.value as FrequencyUnit,
+                });
+              }}
+              className="h-8 rounded-lg border border-line bg-paper px-2 text-[11.5px] text-deep focus:border-teal focus:outline-none"
+              aria-label="Repeat unit"
+            >
+              <option value="none">does not repeat</option>
+              <option value="day">days</option>
+              <option value="week">weeks</option>
+              <option value="month">months</option>
+              <option value="year">years</option>
+            </select>
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[9.5px] font-semibold uppercase tracking-[0.14em] text-muted">
+                Current state
+              </p>
+              <p className="text-[9.5px] text-muted">
+                {describeState(task.state, task.interval, task.unit)}
+              </p>
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              step={5}
+              value={task.state}
+              onChange={(event) =>
+                onUpdate({ state: Number(event.target.value) })
+              }
+              className="mt-2 h-1.5 w-full cursor-pointer appearance-none rounded-full bg-mist accent-teal"
+              aria-label={`How clean ${task.title} is right now`}
+            />
+            <div className="mt-1 flex justify-between text-[9.5px] text-muted">
+              <span>Dirty</span>
+              <span>Clean</span>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function RoomSetupWizard({
   household,
   members,
   rooms,
+  tasks,
 }: {
   household: Household;
   members: HouseholdMember[];
   rooms: Room[];
+  tasks: Task[];
 }) {
   const existingNames = useMemo(
     () => new Set(rooms.map((room) => room.name.trim().toLowerCase())),
@@ -212,6 +509,9 @@ export function RoomSetupWizard({
   const [draftTasks, setDraftTasks] = useState<DraftTask[]>([]);
   const [customRoomName, setCustomRoomName] = useState("");
   const [customRoomEmoji, setCustomRoomEmoji] = useState("🏠");
+  const [addMode, setAddMode] = useState<"new" | "duplicate">("new");
+  const [duplicateSource, setDuplicateSource] = useState("");
+  const [duplicateName, setDuplicateName] = useState("");
   const [taskRoom, setTaskRoom] = useState("");
   const [taskTitle, setTaskTitle] = useState("");
   const [taskCategory, setTaskCategory] = useState<TaskCategory>("cleaning");
@@ -220,6 +520,10 @@ export function RoomSetupWizard({
   const [taskInterval, setTaskInterval] = useState(1);
   const [taskUnit, setTaskUnit] = useState<FrequencyUnit>("week");
   const [assignments, setAssignments] = useState<Record<string, string[]>>({});
+  const [includeKids, setIncludeKids] = useState(false);
+  const [deckOrder, setDeckOrder] = useState<string[]>([]);
+  const [setAsideIds, setSetAsideIds] = useState<string[]>([]);
+  const [dealHistory, setDealHistory] = useState<string[]>([]);
   const [turn, setTurn] = useState(0);
   const [wizardError, setWizardError] = useState<string | null>(null);
   const [state, formAction, pending] = useActionState<ActionState, FormData>(
@@ -230,16 +534,24 @@ export function RoomSetupWizard({
   const adults = members.filter(
     (member) => member.role === "owner" || member.role === "admin" || member.role === "adult",
   );
+  const kids = members.filter((member) => member.role === "child");
+  const players = includeKids ? [...adults, ...kids] : adults;
   const selectedDraftTasks = draftTasks.filter(
     (task) => task.selected && task.title.trim().length > 0,
   );
-  const currentAdult = adults.length ? adults[turn % adults.length] : null;
+  const currentPlayer = players.length ? players[turn % players.length] : null;
 
   const toggleRoom = (room: WizardRoom) => {
     setSelectedRooms((current) =>
       current.some((item) => item.key === room.key)
         ? current.filter((item) => item.key !== room.key)
         : [...current, room],
+    );
+  };
+
+  const renameRoom = (key: string, name: string) => {
+    setSelectedRooms((current) =>
+      current.map((room) => (room.key === key ? { ...room, name } : room)),
     );
   };
 
@@ -269,6 +581,43 @@ export function RoomSetupWizard({
     ]);
     setCustomRoomName("");
     setCustomRoomEmoji("🏠");
+    setWizardError(null);
+  };
+
+  const addDuplicateRoom = () => {
+    const source = rooms.find((room) => room.id === duplicateSource);
+    if (!source) {
+      setWizardError("Pick the room you want to copy.");
+      return;
+    }
+    const name = duplicateName.trim() || `${source.name} copy`;
+    if (
+      selectedRooms.some(
+        (room) => room.name.trim().toLowerCase() === name.toLowerCase(),
+      ) ||
+      existingNames.has(name.toLowerCase())
+    ) {
+      setWizardError("That room is already in the house.");
+      return;
+    }
+    const key = `dup-${Date.now()}`;
+    const copied = tasks
+      .filter((task) => task.room_id === source.id && task.status !== "done")
+      .map((task) => copiedTaskFromTask(task, key));
+
+    setSelectedRooms((current) => [
+      ...current,
+      {
+        key,
+        name,
+        emoji: source.emoji,
+        copiedTasks: copied,
+        custom: true,
+      },
+    ]);
+    setDraftTasks((current) => [...current, ...copied]);
+    setDuplicateSource("");
+    setDuplicateName("");
     setWizardError(null);
   };
 
@@ -305,20 +654,11 @@ export function RoomSetupWizard({
         setWizardError("Keep at least one job on the table.");
         return;
       }
-      if (adults.length <= 1) {
-        const soleAdult = adults[0];
-        setAssignments(
-          Object.fromEntries(
-            selectedDraftTasks.map((task) => [
-              task.id,
-              soleAdult ? [soleAdult.id] : [],
-            ]),
-          ),
-        );
-      } else {
-        setAssignments({});
-        setTurn(0);
-      }
+      setAssignments({});
+      setSetAsideIds([]);
+      setDealHistory([]);
+      setDeckOrder(selectedDraftTasks.map((task) => task.id));
+      setTurn(0);
       setStep(2);
     }
   };
@@ -353,6 +693,7 @@ export function RoomSetupWizard({
         interval: taskInterval,
         unit: taskUnit,
         selected: true,
+        state: 60,
         custom: true,
       },
     ]);
@@ -365,29 +706,95 @@ export function RoomSetupWizard({
       (assignments[task.id] ?? []).includes(memberId),
     ).length;
 
-  const deck = selectedDraftTasks.filter(
-    (task) => (assignments[task.id] ?? []).length === 0,
+  const setAsideSet = new Set(setAsideIds);
+  const unassignedTasks = selectedDraftTasks.filter(
+    (task) =>
+      (assignments[task.id] ?? []).length === 0 && !setAsideSet.has(task.id),
   );
+  const orderIndex = new Map(deckOrder.map((id, idx) => [id, idx]));
+  const deck = [...unassignedTasks].sort((a, b) => {
+    const idxA = orderIndex.get(a.id) ?? Number.MAX_SAFE_INTEGER;
+    const idxB = orderIndex.get(b.id) ?? Number.MAX_SAFE_INTEGER;
+    return idxA - idxB;
+  });
+  const topCard = deck[0] ?? null;
 
-  const pick = (taskId: string) => {
-    if (!currentAdult) return;
+  const dealCardTo = (taskId: string, memberId: string) => {
     setAssignments((current) => ({
       ...current,
-      [taskId]: [currentAdult.id],
+      [taskId]: [memberId],
     }));
+    setDealHistory((current) => [...current, taskId]);
     setTurn((current) => current + 1);
     setWizardError(null);
   };
 
-  const pass = () => {
-    if (!currentAdult) return;
-    if (deck.length > 0 && pickedCount(currentAdult.id) === 0) {
-      setWizardError(
-        `${currentAdult.display_name} needs at least one card before passing.`,
-      );
-      return;
+  const skipToBottom = (taskId: string) => {
+    setDeckOrder((current) => {
+      const base =
+        current.length > 0
+          ? current
+          : selectedDraftTasks.map((task) => task.id);
+      return [...base.filter((id) => id !== taskId), taskId];
+    });
+    setWizardError(null);
+  };
+
+  const leaveUnassigned = (taskId: string) => {
+    setSetAsideIds((current) =>
+      current.includes(taskId) ? current : [...current, taskId],
+    );
+    setDealHistory((current) => [...current, taskId]);
+    setWizardError(null);
+  };
+
+  const undoLastDeal = () => {
+    const lastId = dealHistory[dealHistory.length - 1];
+    if (!lastId) return;
+    const wasAssigned = (assignments[lastId] ?? []).length > 0;
+    setDealHistory((current) => current.slice(0, -1));
+    setAssignments((current) => {
+      const next = { ...current };
+      delete next[lastId];
+      return next;
+    });
+    setSetAsideIds((current) => current.filter((id) => id !== lastId));
+    setDeckOrder((current) => [
+      lastId,
+      ...current.filter((id) => id !== lastId),
+    ]);
+    if (wasAssigned) {
+      setTurn((current) => Math.max(0, current - 1));
     }
-    setTurn((current) => current + 1);
+    setWizardError(null);
+  };
+
+  const shuffleDeck = () => {
+    const shuffled = shuffleIds(deck.map((task) => task.id));
+    setDeckOrder((current) => [
+      ...shuffled,
+      ...current.filter((id) => !shuffled.includes(id)),
+    ]);
+    setWizardError(null);
+  };
+
+  const toggleIncludeKids = () => {
+    setIncludeKids((current) => {
+      const next = !current;
+      if (!next && kids.length > 0) {
+        const kidIds = new Set(kids.map((kid) => kid.id));
+        setAssignments((prev) => {
+          const updated: Record<string, string[]> = {};
+          for (const [taskId, assigneeIds] of Object.entries(prev)) {
+            const kept = assigneeIds.filter((id) => !kidIds.has(id));
+            if (kept.length > 0) updated[taskId] = kept;
+          }
+          return updated;
+        });
+      }
+      return next;
+    });
+    setTurn(0);
     setWizardError(null);
   };
 
@@ -397,27 +804,40 @@ export function RoomSetupWizard({
       delete next[taskId];
       return next;
     });
+    setSetAsideIds((current) => current.filter((id) => id !== taskId));
+    setDeckOrder((current) => [
+      taskId,
+      ...current.filter((id) => id !== taskId),
+    ]);
+  };
+
+  const resetDeal = () => {
+    setAssignments({});
+    setSetAsideIds([]);
+    setDealHistory([]);
+    setDeckOrder(selectedDraftTasks.map((task) => task.id));
+    setTurn(0);
+    setWizardError(null);
   };
 
   const autoDeal = () => {
-    if (adults.length === 0) return;
+    if (players.length === 0) return;
     setAssignments((current) => {
       const next = { ...current };
       let index = turn;
-      for (const task of selectedDraftTasks) {
-        if ((next[task.id] ?? []).length === 0) {
-          const adult = adults[index % adults.length];
-          next[task.id] = [adult.id];
-          index += 1;
-        }
+      for (const task of deck) {
+        const player = players[index % players.length];
+        next[task.id] = [player.id];
+        index += 1;
       }
       return next;
     });
+    setWizardError(null);
   };
 
   const minimumMet =
-    adults.length === 0 ||
-    adults.every((adult) => pickedCount(adult.id) >= 1);
+    players.length <= 1 ||
+    players.every((player) => pickedCount(player.id) >= 1);
   const canFinish = minimumMet;
 
   const payload: RoomSetupPayload = {
@@ -437,6 +857,11 @@ export function RoomSetupWizard({
             frequencyUnit: task.unit,
             stage: 1 as const,
             assigneeIds: assignments[task.id] ?? [],
+            lastCompletedAt: stateToLastCompleted(
+              task.state,
+              task.interval,
+              task.unit,
+            ),
           })),
       }))
       .filter((room) => room.tasks.length > 0),
@@ -566,61 +991,167 @@ export function RoomSetupWizard({
               })}
             </div>
 
-            <div className="rounded-2xl border border-dashed border-seaglass bg-wash/50 p-4">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
-                Add your own room
-              </p>
-              <div className="mt-2 flex flex-col gap-2 sm:flex-row">
-                <div className="flex min-w-0 flex-1 flex-wrap gap-1">
-                  {ROOM_EMOJIS.slice(0, 10).map((emoji) => (
+            <div className="rounded-3xl border border-dashed border-seaglass bg-wash/50 p-4">
+              <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
+                  Add a room
+                </p>
+                <div className="inline-flex rounded-full border border-line bg-paper p-0.5">
+                  {(
+                    [
+                      ["new", "New room"],
+                      ["duplicate", "Duplicate existing"],
+                    ] as const
+                  ).map(([value, label]) => (
                     <button
-                      key={emoji}
+                      key={value}
                       type="button"
-                      onClick={() => setCustomRoomEmoji(emoji)}
+                      onClick={() => setAddMode(value)}
                       className={cn(
-                        "flex h-8 w-8 items-center justify-center rounded-lg border text-base transition-colors",
-                        customRoomEmoji === emoji
-                          ? "border-deep bg-deep"
-                          : "border-line bg-paper hover:border-seaglass",
+                        "rounded-full px-3 py-1 text-[10.5px] font-semibold transition-colors",
+                        addMode === value
+                          ? "bg-deep text-white"
+                          : "text-muted hover:text-deep",
                       )}
-                      aria-label={`Use ${emoji}`}
+                      aria-pressed={addMode === value}
                     >
-                      {emoji}
+                      {label}
                     </button>
                   ))}
                 </div>
-                <div className="flex gap-2">
-                  <input
-                    value={customRoomName}
-                    onChange={(event) => setCustomRoomName(event.target.value)}
-                    placeholder="e.g. Spare room"
-                    className={cn(inputClass, "h-9 flex-1 sm:w-44")}
-                  />
-                  <Button type="button" size="sm" variant="secondary" onClick={addCustomRoom}>
-                    <Plus className="h-3.5 w-3.5" />
-                    Add
-                  </Button>
-                </div>
               </div>
+
+              {addMode === "new" ? (
+                <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                  <div className="flex min-w-0 flex-1 flex-wrap gap-1">
+                    {ROOM_EMOJIS.slice(0, 10).map((emoji) => (
+                      <button
+                        key={emoji}
+                        type="button"
+                        onClick={() => setCustomRoomEmoji(emoji)}
+                        className={cn(
+                          "flex h-8 w-8 items-center justify-center rounded-lg border text-base transition-colors",
+                          customRoomEmoji === emoji
+                            ? "border-deep bg-deep"
+                            : "border-line bg-paper hover:border-seaglass",
+                        )}
+                        aria-label={`Use ${emoji}`}
+                      >
+                        {emoji}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex gap-2">
+                    <input
+                      value={customRoomName}
+                      onChange={(event) => setCustomRoomName(event.target.value)}
+                      placeholder="e.g. Spare room"
+                      className={cn(inputClass, "h-9 flex-1 sm:w-44")}
+                      aria-label="New room name"
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={addCustomRoom}
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Add
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <div className="mt-3 space-y-2.5">
+                  <label className="block">
+                    <span className="block text-[9.5px] font-semibold uppercase tracking-[0.14em] text-muted">
+                      Type
+                    </span>
+                    <select
+                      value={duplicateSource}
+                      onChange={(event) => {
+                        const id = event.target.value;
+                        setDuplicateSource(id);
+                        const source = rooms.find((room) => room.id === id);
+                        setDuplicateName(source ? `${source.name} copy` : "");
+                      }}
+                      className={cn(selectClass, "mt-1 h-9 py-0")}
+                      aria-label="Room to copy"
+                    >
+                      <option value="">Choose a room to copy</option>
+                      {rooms.map((room) => (
+                        <option key={room.id} value={room.id}>
+                          {room.emoji} {room.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+                    <label className="flex-1">
+                      <span className="block text-[9.5px] font-semibold uppercase tracking-[0.14em] text-muted">
+                        Name
+                      </span>
+                      <input
+                        value={duplicateName}
+                        onChange={(event) => setDuplicateName(event.target.value)}
+                        placeholder="e.g. Second bedroom"
+                        className={cn(inputClass, "mt-1 h-9")}
+                        aria-label="Name for the copied room"
+                      />
+                    </label>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={addDuplicateRoom}
+                      disabled={rooms.length === 0}
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Add
+                    </Button>
+                  </div>
+                  <p className="text-[10px] leading-4 text-muted">
+                    Copies every open job in that room, with the same effort,
+                    timing and rhythm. You can change anything afterwards.
+                  </p>
+                </div>
+              )}
             </div>
 
-            {selectedRooms.some((room) => room.custom) && (
-              <div className="flex flex-wrap gap-2">
-                {selectedRooms
-                  .filter((room) => room.custom)
-                  .map((room) => (
-                    <Badge key={room.key} className="bg-mist text-deep">
-                      {room.emoji} {room.name}
+            {selectedRooms.length > 0 && (
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
+                  Rooms in your setup
+                </p>
+                <p className="mt-1 text-[10.5px] text-muted">
+                  Rename any room to match your home — for example “Bedroom” to
+                  “Master bedroom”.
+                </p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {selectedRooms.map((room) => (
+                    <div
+                      key={room.key}
+                      className="flex items-center gap-1 rounded-xl border border-line bg-paper py-1 pl-2 pr-1"
+                    >
+                      <span className="text-sm">{room.emoji}</span>
+                      <input
+                        value={room.name}
+                        onChange={(event) =>
+                          renameRoom(room.key, event.target.value)
+                        }
+                        className="h-7 w-36 rounded-md bg-transparent px-1 text-[11.5px] font-medium text-deep focus:bg-wash focus:outline-none"
+                        aria-label={`Rename ${room.name}`}
+                      />
                       <button
                         type="button"
                         onClick={() => toggleRoom(room)}
-                        className="ml-1 text-muted hover:text-deep"
+                        className="flex h-6 w-6 items-center justify-center rounded-md text-muted hover:bg-mist hover:text-deep"
                         aria-label={`Remove ${room.name}`}
                       >
                         <X className="h-3 w-3" />
                       </button>
-                    </Badge>
+                    </div>
                   ))}
+                </div>
               </div>
             )}
           </div>
@@ -633,133 +1164,46 @@ export function RoomSetupWizard({
                 Here is the starter set.
               </h2>
               <p className="mt-1.5 max-w-xl text-[12px] leading-5 text-muted">
-                Tap a job off if it does not belong. Everything else is a
-                suggestion: change the points, the minutes, or how often it
-                comes around. More jobs for each room can be layered in later.
+                Tap a job off if it does not belong, or tap the name to rename
+                it. For the ones you keep, set the effort, how long it takes,
+                how often it comes round, and how clean things are right now.
+                More jobs for each room can be layered in later.
               </p>
             </div>
 
-            <div className="space-y-4">
+            <div className="space-y-3">
               {selectedRooms.map((room) => {
                 const tasks = draftTasks.filter((task) => task.roomKey === room.key);
                 if (tasks.length === 0) return null;
+                const chosen = tasks.filter((task) => task.selected).length;
                 return (
-                  <section key={room.key} className="rounded-2xl border border-line">
-                    <div className="flex items-center justify-between gap-2 border-b border-line bg-wash/60 px-3.5 py-2.5">
-                      <p className="flex items-center gap-2 text-[12px] font-semibold text-deep">
-                        <span className="text-base">{room.emoji}</span>
+                  <section
+                    key={room.key}
+                    className="rounded-3xl border border-line bg-wash/50 p-2 sm:p-2.5"
+                  >
+                    <div className="flex items-center justify-between gap-2 px-2 py-1">
+                      <p className="flex items-center gap-2 text-[12.5px] font-semibold text-deep">
+                        <span className="text-base" aria-hidden="true">
+                          {room.emoji}
+                        </span>
                         {room.name}
                       </p>
                       <span className="text-[10px] text-muted">
-                        {tasks.filter((task) => task.selected).length} selected
+                        {chosen} of {tasks.length} chosen
                       </span>
                     </div>
-                    <div className="divide-y divide-line/70">
+                    <div className="space-y-0.5">
                       {tasks.map((task) => (
-                        <div
+                        <SetupTaskRow
                           key={task.id}
-                          className={cn(
-                            "px-3.5 py-3 transition-opacity",
-                            !task.selected && "opacity-45",
-                          )}
-                        >
-                          <div className="flex items-start gap-2.5">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                updateTask(task.id, { selected: !task.selected })
-                              }
-                              className={cn(
-                                "mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors",
-                                task.selected
-                                  ? "border-deep bg-deep text-white"
-                                  : "border-line text-transparent hover:border-seaglass",
-                              )}
-                              aria-label={
-                                task.selected
-                                  ? `Remove ${task.title}`
-                                  : `Add ${task.title}`
-                              }
-                            >
-                              <Check className="h-3 w-3" strokeWidth={3} />
-                            </button>
-                            <div className="min-w-0 flex-1">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <p className="text-[12.5px] font-semibold text-deep">
-                                  {task.title}
-                                </p>
-                                <Badge className="bg-mist text-[9px] text-muted">
-                                  {CATEGORY_META[task.category].emoji}{" "}
-                                  {CATEGORY_META[task.category].label}
-                                </Badge>
-                                {task.custom && (
-                                  <Badge className="bg-[#f4f1e8] text-[9px] text-[#7c6744]">
-                                    yours
-                                  </Badge>
-                                )}
-                                {task.custom && (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setDraftTasks((current) =>
-                                        current.filter((item) => item.id !== task.id),
-                                      )
-                                    }
-                                    className="text-[10px] font-semibold text-clay hover:underline"
-                                  >
-                                    Remove
-                                  </button>
-                                )}
-                              </div>
-                              <div className="mt-2 flex flex-wrap items-center gap-2 text-[10px] text-muted">
-                                <label className="inline-flex items-center gap-1 rounded-lg bg-wash px-2 py-1">
-                                  <Star className="h-3 w-3 fill-[#d3a35d] text-[#d3a35d]" />
-                                  <input
-                                    type="number"
-                                    min={1}
-                                    max={1000}
-                                    value={task.points}
-                                    onChange={(event) =>
-                                      updateTask(task.id, {
-                                        points: Math.max(1, Number(event.target.value) || 1),
-                                      })
-                                    }
-                                    className="w-10 bg-transparent text-center font-semibold text-deep focus:outline-none"
-                                    aria-label={`Points for ${task.title}`}
-                                  />
-                                  pts
-                                </label>
-                                <span className="inline-flex items-center gap-1 rounded-lg bg-wash px-2 py-1">
-                                  <Clock className="h-3 w-3" />
-                                  <input
-                                    type="number"
-                                    min={1}
-                                    max={1440}
-                                    value={task.durationMinutes ?? 10}
-                                    onChange={(event) =>
-                                      updateTask(task.id, {
-                                        durationMinutes: Math.max(
-                                          1,
-                                          Number(event.target.value) || 1,
-                                        ),
-                                      })
-                                    }
-                                    className="w-10 bg-transparent text-center font-semibold text-deep focus:outline-none"
-                                    aria-label={`Minutes for ${task.title}`}
-                                  />
-                                  min
-                                </span>
-                                <FrequencyEditor
-                                  interval={task.interval}
-                                  unit={task.unit}
-                                  onChange={(interval, unit) =>
-                                    updateTask(task.id, { interval, unit })
-                                  }
-                                />
-                              </div>
-                            </div>
-                          </div>
-                        </div>
+                          task={task}
+                          onUpdate={(patch) => updateTask(task.id, patch)}
+                          onRemove={() =>
+                            setDraftTasks((current) =>
+                              current.filter((item) => item.id !== task.id),
+                            )
+                          }
+                        />
                       ))}
                     </div>
                   </section>
@@ -854,96 +1298,223 @@ export function RoomSetupWizard({
 
         {step === 2 && (
           <div className="space-y-5">
-            <div>
-              <h2 className="font-display text-2xl font-medium tracking-[-0.03em] text-deep">
-                Deal the cards.
-              </h2>
-              <p className="mt-1.5 max-w-xl text-[12px] leading-5 text-muted">
-                Adults take turns picking one job at a time. One person can take
-                several, but everyone needs at least one before the deal is
-                done. Leftover cards stay unassigned.
-              </p>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div>
+                <h2 className="font-display text-2xl font-medium tracking-[-0.03em] text-deep">
+                  Deal the cards.
+                </h2>
+                <p className="mt-1.5 max-w-xl text-[12px] leading-5 text-muted">
+                  Draw one card at a time from the deck and deal it to a player.
+                  Skip a card to send it to the bottom of the deck, or leave it
+                  unassigned for later.
+                </p>
+              </div>
+              {kids.length > 0 && (
+                <button
+                  type="button"
+                  onClick={toggleIncludeKids}
+                  aria-pressed={includeKids}
+                  className={cn(
+                    "inline-flex shrink-0 items-center gap-2 rounded-2xl border px-3.5 py-2 text-[11px] font-semibold transition-colors",
+                    includeKids
+                      ? "border-[#d3a35d] bg-[#f6f0e3] text-[#7c6744]"
+                      : "border-line bg-wash text-muted hover:border-seaglass hover:text-deep",
+                  )}
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  {includeKids ? "Kids included in deal" : "Include kids in deal"}
+                </button>
+              )}
             </div>
 
-            {adults.length <= 1 ? (
+            {players.length === 0 ? (
               <div className="rounded-2xl bg-wash p-4">
                 <p className="text-[12px] font-semibold text-deep">
-                  {adults[0]
-                    ? `${adults[0].display_name} is the only adult here, so all ${selectedDraftTasks.length} jobs are theirs to start with.`
-                    : "There are no adult profiles yet. The jobs will be saved unassigned."}
-                </p>
-                <p className="mt-1 text-[11px] text-muted">
-                  You can share them later from the whole-house view.
+                  There are no players yet. All {selectedDraftTasks.length} jobs
+                  will be saved unassigned.
                 </p>
               </div>
             ) : (
-              <div className="rounded-2xl border border-line bg-wash/50 p-4">
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-line bg-wash/50 px-4 py-3">
                   <div className="flex items-center gap-2.5">
-                    <Avatar member={currentAdult ?? adults[0]} size="md" />
+                    {currentPlayer && (
+                      <Avatar member={currentPlayer} size="sm" />
+                    )}
                     <div>
-                      <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
-                        Picking now
+                      <p className="text-[9.5px] font-semibold uppercase tracking-[0.14em] text-muted">
+                        Suggested turn
                       </p>
-                      <p className="text-[13px] font-semibold text-deep">
-                        {currentAdult?.display_name}
+                      <p className="text-[12.5px] font-semibold text-deep">
+                        {currentPlayer?.display_name}
                       </p>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <span className="rounded-full bg-paper px-2.5 py-1 text-[10px] font-semibold text-muted">
-                      {deck.length} card{deck.length === 1 ? "" : "s"} left
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-paper px-3 py-1 text-[10.5px] font-semibold text-deep shadow-sm">
+                      <Layers className="h-3.5 w-3.5 text-teal" />
+                      {deck.length} of {selectedDraftTasks.length} in deck
                     </span>
                     <Button
                       type="button"
                       size="sm"
-                      variant="secondary"
-                      onClick={pass}
-                      disabled={deck.length === 0}
+                      variant="ghost"
+                      onClick={shuffleDeck}
+                      disabled={deck.length < 2}
                     >
-                      Pass
+                      <Shuffle className="h-3.5 w-3.5" />
+                      Shuffle
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={undoLastDeal}
+                      disabled={dealHistory.length === 0}
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      Undo
                     </Button>
                   </div>
                 </div>
-              </div>
-            )}
 
-            {deck.length > 0 && (
-              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                {deck.map((task) => {
-                  const room = roomById.get(task.roomKey);
-                  return (
-                    <button
-                      key={task.id}
-                      type="button"
-                      disabled={!currentAdult || adults.length <= 1}
-                      onClick={() => pick(task.id)}
-                      className="group flex flex-col rounded-2xl border border-line bg-paper p-3 text-left transition-all hover:-translate-y-0.5 hover:border-seaglass hover:shadow-soft disabled:cursor-default disabled:hover:translate-y-0 disabled:hover:border-line disabled:hover:shadow-none"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-muted">
-                          {room ? `${room.emoji} ${room.name}` : "Home"}
-                        </span>
-                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#7c6744]">
-                          <Star className="h-3 w-3 fill-[#d3a35d] text-[#d3a35d]" />
-                          {task.points}
-                        </span>
-                      </div>
-                      <p className="mt-1.5 line-clamp-2 text-[12.5px] font-semibold text-deep">
-                        {task.title}
-                      </p>
-                      <div className="mt-auto flex items-center gap-2 pt-2 text-[9.5px] text-muted">
-                        <span className="inline-flex items-center gap-1">
-                          <Clock className="h-3 w-3" />
-                          {task.durationMinutes ?? 10} min
-                        </span>
-                        <span className="h-0.5 w-0.5 rounded-full bg-seaglass" />
-                        <span>{frequencyLabel(task.interval, task.unit)}</span>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
+                {topCard ? (
+                  <div className="mx-auto max-w-md pt-1">
+                    <div className="relative pb-2.5">
+                      {deck.length > 2 && (
+                        <div
+                          aria-hidden="true"
+                          className="absolute inset-x-4 bottom-0 top-3 rounded-[24px] border border-line bg-wash/80"
+                        />
+                      )}
+                      {deck.length > 1 && (
+                        <div
+                          aria-hidden="true"
+                          className="absolute inset-x-2 bottom-1 top-1.5 rounded-[24px] border border-line bg-paper shadow-sm"
+                        />
+                      )}
+                      {(() => {
+                        const room = roomById.get(topCard.roomKey);
+                        const category = CATEGORY_META[topCard.category];
+                        return (
+                          <div className="relative rounded-[24px] border-2 border-seaglass bg-paper p-5 shadow-soft">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="inline-flex items-center gap-1.5 rounded-full bg-wash px-3 py-1 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-deep">
+                                <span aria-hidden="true">
+                                  {room?.emoji ?? "🏠"}
+                                </span>
+                                {room?.name ?? "Home"}
+                              </span>
+                              <span className="inline-flex items-center gap-1 rounded-full bg-[#f6f0e3] px-2.5 py-1 text-[10.5px] font-semibold text-[#7c6744]">
+                                <Star className="h-3 w-3 fill-[#d3a35d] text-[#d3a35d]" />
+                                {topCard.points} pts
+                              </span>
+                            </div>
+
+                            <div className="my-5 text-center">
+                              <p className="font-display text-2xl font-medium tracking-[-0.02em] text-deep">
+                                {topCard.title}
+                              </p>
+                              <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2 text-[10.5px] text-muted">
+                                <span className="inline-flex items-center gap-1 rounded-full bg-wash px-2.5 py-0.5">
+                                  <span>{category.emoji}</span>
+                                  {category.label}
+                                </span>
+                                <span className="inline-flex items-center gap-1 rounded-full bg-wash px-2.5 py-0.5">
+                                  <Clock className="h-3 w-3" />
+                                  {topCard.durationMinutes ?? 10} min
+                                </span>
+                                <span className="rounded-full bg-wash px-2.5 py-0.5">
+                                  {frequencyLabel(topCard.interval, topCard.unit)}
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="space-y-2 border-t border-line pt-4">
+                              <p className="text-center text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
+                                Deal this card to
+                              </p>
+                              <div className="grid gap-2 sm:grid-cols-2">
+                                {players.map((player) => {
+                                  const isTurn =
+                                    currentPlayer?.id === player.id;
+                                  return (
+                                    <button
+                                      key={player.id}
+                                      type="button"
+                                      onClick={() =>
+                                        dealCardTo(topCard.id, player.id)
+                                      }
+                                      className={cn(
+                                        "flex items-center gap-2.5 rounded-2xl border px-3 py-2.5 text-left transition-all hover:-translate-y-0.5 hover:shadow-sm",
+                                        isTurn
+                                          ? "border-deep bg-deep text-white"
+                                          : "border-line bg-wash/70 text-deep hover:border-seaglass hover:bg-paper",
+                                      )}
+                                    >
+                                      <Avatar member={player} size="sm" />
+                                      <div className="min-w-0 flex-1">
+                                        <p className="truncate text-[12px] font-semibold">
+                                          {player.display_name}
+                                        </p>
+                                        <p
+                                          className={cn(
+                                            "text-[9.5px]",
+                                            isTurn
+                                              ? "text-seaglass"
+                                              : "text-muted",
+                                          )}
+                                        >
+                                          {player.role === "child"
+                                            ? "Kid · "
+                                            : ""}
+                                          {pickedCount(player.id)} card
+                                          {pickedCount(player.id) === 1
+                                            ? ""
+                                            : "s"}
+                                        </p>
+                                      </div>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                              <div className="flex items-center justify-between gap-2 pt-1">
+                                <button
+                                  type="button"
+                                  onClick={() => skipToBottom(topCard.id)}
+                                  disabled={deck.length <= 1}
+                                  className="inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[10.5px] font-medium text-muted transition-colors hover:bg-wash hover:text-deep disabled:opacity-40"
+                                >
+                                  <SkipForward className="h-3.5 w-3.5" />
+                                  Put at bottom
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => leaveUnassigned(topCard.id)}
+                                  className="inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[10.5px] font-medium text-muted transition-colors hover:bg-wash hover:text-deep"
+                                >
+                                  Leave unassigned
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })()}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="rounded-[24px] border border-seaglass bg-[#e7f0ef]/60 p-5 text-center">
+                    <CheckCircle2 className="mx-auto h-7 w-7 text-teal" />
+                    <p className="mt-2 font-display text-xl font-medium text-deep">
+                      All {selectedDraftTasks.length} cards dealt!
+                    </p>
+                    <p className="mt-1 text-[11.5px] text-muted">
+                      Review each player’s hand below, return any card to the
+                      deck, or save your house.
+                    </p>
+                  </div>
+                )}
+              </>
             )}
 
             <div className="flex flex-wrap items-center gap-2">
@@ -952,7 +1523,7 @@ export function RoomSetupWizard({
                 size="sm"
                 variant="secondary"
                 onClick={autoDeal}
-                disabled={adults.length === 0 || deck.length === 0}
+                disabled={players.length === 0 || deck.length === 0}
               >
                 <Shuffle className="h-3.5 w-3.5" />
                 Deal the rest evenly
@@ -961,8 +1532,11 @@ export function RoomSetupWizard({
                 type="button"
                 size="sm"
                 variant="ghost"
-                onClick={() => setAssignments({})}
-                disabled={Object.keys(assignments).length === 0}
+                onClick={resetDeal}
+                disabled={
+                  Object.keys(assignments).length === 0 &&
+                  setAsideIds.length === 0
+                }
               >
                 Reset the deal
               </Button>
@@ -973,35 +1547,45 @@ export function RoomSetupWizard({
                 )}
               >
                 {minimumMet
-                  ? "Everyone has at least one card."
-                  : "Each adult needs at least one card."}
+                  ? "Everyone in the game has at least one card."
+                  : "Each player needs at least one card."}
               </span>
             </div>
 
-            <div className="grid gap-2 sm:grid-cols-2">
-              {adults.map((adult) => {
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              {players.map((player) => {
                 const mine = selectedDraftTasks.filter((task) =>
-                  (assignments[task.id] ?? []).includes(adult.id),
+                  (assignments[task.id] ?? []).includes(player.id),
+                );
+                const totalMinutes = mine.reduce(
+                  (sum, task) => sum + (task.durationMinutes ?? 10),
+                  0,
                 );
                 return (
                   <div
-                    key={adult.id}
+                    key={player.id}
                     className={cn(
-                      "rounded-2xl border p-3",
-                      currentAdult?.id === adult.id
+                      "rounded-2xl border p-3.5",
+                      currentPlayer?.id === player.id && topCard
                         ? "border-deep bg-wash/60"
                         : "border-line bg-paper",
                     )}
                   >
                     <div className="flex items-center gap-2">
-                      <Avatar member={adult} size="sm" />
+                      <Avatar member={player} size="sm" />
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-[12px] font-semibold text-deep">
-                          {adult.display_name}
+                          {player.display_name}
+                          {player.role === "child" && (
+                            <span className="ml-1.5 rounded-full bg-[#f6f0e3] px-1.5 py-0.5 text-[9px] font-semibold text-[#7c6744]">
+                              Kid
+                            </span>
+                          )}
                         </p>
                         <p className="text-[10px] text-muted">
                           {mine.length} card{mine.length === 1 ? "" : "s"} ·{" "}
                           {mine.reduce((sum, task) => sum + task.points, 0)} pts
+                          {mine.length > 0 && ` · ~${totalMinutes} min`}
                         </p>
                       </div>
                       {mine.length > 0 && (
@@ -1009,23 +1593,29 @@ export function RoomSetupWizard({
                       )}
                     </div>
                     {mine.length > 0 ? (
-                      <div className="mt-2 flex flex-wrap gap-1.5">
-                        {mine.map((task) => (
-                          <span
-                            key={task.id}
-                            className="inline-flex items-center gap-1 rounded-lg bg-paper px-2 py-1 text-[9.5px] text-deep shadow-sm"
-                          >
-                            {task.title}
-                            <button
-                              type="button"
-                              onClick={() => returnCard(task.id)}
-                              className="text-muted hover:text-clay"
-                              aria-label={`Return ${task.title}`}
+                      <div className="mt-2.5 flex flex-wrap gap-1.5">
+                        {mine.map((task) => {
+                          const room = roomById.get(task.roomKey);
+                          return (
+                            <span
+                              key={task.id}
+                              className="inline-flex items-center gap-1 rounded-lg border border-line bg-paper px-2 py-1 text-[9.5px] text-deep shadow-sm"
                             >
-                              <X className="h-2.5 w-2.5" />
-                            </button>
-                          </span>
-                        ))}
+                              <span aria-hidden="true">
+                                {room?.emoji ?? "🏠"}
+                              </span>
+                              {task.title}
+                              <button
+                                type="button"
+                                onClick={() => returnCard(task.id)}
+                                className="text-muted hover:text-clay"
+                                aria-label={`Return ${task.title} to deck`}
+                              >
+                                <X className="h-2.5 w-2.5" />
+                              </button>
+                            </span>
+                          );
+                        })}
                       </div>
                     ) : (
                       <p className="mt-2 rounded-lg bg-wash px-2 py-1.5 text-[10px] text-muted">
@@ -1037,13 +1627,41 @@ export function RoomSetupWizard({
               })}
             </div>
 
+            {setAsideIds.length > 0 && (
+              <div className="rounded-2xl border border-line bg-wash/50 p-3">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
+                  Left unassigned ({setAsideIds.length})
+                </p>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {selectedDraftTasks
+                    .filter((task) => setAsideSet.has(task.id))
+                    .map((task) => (
+                      <span
+                        key={task.id}
+                        className="inline-flex items-center gap-1 rounded-lg bg-paper px-2 py-1 text-[9.5px] text-muted shadow-sm"
+                      >
+                        {task.title}
+                        <button
+                          type="button"
+                          onClick={() => returnCard(task.id)}
+                          className="text-muted hover:text-deep"
+                          aria-label={`Return ${task.title} to deck`}
+                        >
+                          <X className="h-2.5 w-2.5" />
+                        </button>
+                      </span>
+                    ))}
+                </div>
+              </div>
+            )}
+
             <div className="rounded-2xl bg-[#f6f0e3] px-4 py-3 text-[11px] text-[#7c6744]">
               <p className="flex items-center gap-1.5 font-semibold">
                 <Sparkles className="h-3.5 w-3.5" />
                 This is a starting point, not a life sentence.
               </p>
               <p className="mt-1 leading-5">
-                The house will show how hot each room is getting. Jobs can move,
+                The house will show which rooms need the most attention. Jobs can move,
                 be split, or be swapped later.
               </p>
             </div>
@@ -1071,8 +1689,8 @@ export function RoomSetupWizard({
               </div>
               {!canFinish && (
                 <p className="text-right text-[10px] text-clay">
-                  {adults.length > 1
-                    ? "Let every adult pick at least one card, or deal the rest evenly."
+                  {players.length > 1
+                    ? "Deal at least one card to each player, or deal the rest evenly."
                     : "Keep at least one job to save."}
                 </p>
               )}

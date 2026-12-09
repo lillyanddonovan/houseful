@@ -296,8 +296,19 @@ export function frequencyFromTask(task: Task): TaskFrequency | null {
   return { interval: task.frequency_interval, unit: task.frequency_unit };
 }
 
-export function frequencyLabel(
-  interval: number | null | undefined,
+/**
+ * Plain-language state of a room or job. Deliberately not "hot"/"warm":
+ * the attention bar carries the urgency, the words just say how it is.
+ */
+export function attentionLabel(score: number, openCount?: number) {
+  if (openCount === 0) return "All caught up";
+  if (score >= 85) return "Needs attention";
+  if (score >= 65) return "Getting due";
+  if (score >= 40) return "Good enough";
+  return "Shiny clean";
+}
+
+export function frequencyLabel(  interval: number | null | undefined,
   unit: FrequencyUnit | null | undefined,
 ) {
   if (!interval || !unit) return "One-off";
@@ -332,11 +343,9 @@ export function formatMinutes(minutes: number) {
 }
 
 function heatFromProgress(progress: number) {
-  if (progress <= 0.5) return 0;
-  if (progress <= 0.8) return Math.round(((progress - 0.5) / 0.3) * 20);
-  if (progress <= 1) return Math.round(20 + ((progress - 0.8) / 0.2) * 20);
-  if (progress <= 1.5) return Math.round(40 + ((progress - 1) / 0.5) * 35);
-  return Math.round(75 + clamp((progress - 1.5) / 1.5, 0, 1) * 25);
+  if (progress <= 0) return 0;
+  if (progress <= 1) return Math.round(progress * 80);
+  return Math.round(80 + clamp((progress - 1) / 0.5, 0, 1) * 20);
 }
 
 function relativeLastDone(value: string | null) {
@@ -375,11 +384,11 @@ export function taskHeat(task: Task, reference = new Date()): TaskHeat {
   const tone =
     score >= 85
       ? "critical"
-      : score >= 70
+      : score >= 65
         ? "hot"
-        : score >= 50
+        : score >= 40
           ? "warm"
-          : score >= 25
+          : score >= 20
             ? "warming"
             : "cool";
 
@@ -387,11 +396,11 @@ export function taskHeat(task: Task, reference = new Date()): TaskHeat {
     score,
     tone,
     label: {
-      cool: "Cool",
-      warming: "Warming",
-      warm: "Warm",
-      hot: "Hot",
-      critical: "Critical",
+      cool: "On track",
+      warming: "Coming due",
+      warm: "Due soon",
+      hot: "Due now",
+      critical: "Overdue",
     }[tone],
     daysOverdue:
       dueIn !== null ? Math.max(0, -dueIn) : cycle && daysSinceLast !== null
@@ -421,7 +430,7 @@ export function roomHeat(tasks: Task[]) {
     return {
       score: 0,
       tone: "cool" as const,
-      label: "Cool",
+      label: "On track",
       hottest: null as Task | null,
     };
   }

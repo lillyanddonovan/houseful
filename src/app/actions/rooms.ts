@@ -51,6 +51,7 @@ const setupTaskSchema = z.object({
   frequencyUnit: z.enum(["day", "week", "month", "year"]).nullable(),
   stage: z.union([z.literal(1), z.literal(2), z.literal(3)]).default(1),
   assigneeIds: z.array(z.string().uuid()).max(30).default([]),
+  lastCompletedAt: z.string().datetime({ offset: true }).nullish(),
 });
 
 const setupRoomSchema = z.object({
@@ -216,6 +217,7 @@ export async function saveRoomSetupAction(
           duration_minutes: task.durationMinutes,
           frequency_interval: task.frequencyInterval,
           frequency_unit: task.frequencyUnit,
+          last_completed_at: task.lastCompletedAt ?? null,
           due_date: today,
           created_by: context.user.id,
         })

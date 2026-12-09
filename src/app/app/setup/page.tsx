@@ -3,7 +3,7 @@ import { ArrowRight, Eye, KeyRound, Sparkles } from "lucide-react";
 import { RoomSetupWizard } from "@/components/room-setup-wizard";
 import { ButtonLink, Card, PageHeader } from "@/components/ui";
 import { requireHousehold } from "@/lib/auth";
-import { getHouseholdRooms } from "@/lib/data";
+import { getHouseholdRooms, getHouseholdTasks } from "@/lib/data";
 import { isAdmin } from "@/lib/permissions";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 
@@ -11,7 +11,10 @@ export const metadata = { title: "Set up your rooms" };
 
 export default async function SetupPage() {
   const { supabase, household, member, members } = await requireHousehold();
-  const rooms = await getHouseholdRooms(supabase, household.id);
+  const [rooms, tasks] = await Promise.all([
+    getHouseholdRooms(supabase, household.id),
+    getHouseholdTasks(supabase, household.id),
+  ]);
   const preview = !isSupabaseConfigured();
   const admin = isAdmin(member);
 
@@ -82,6 +85,7 @@ export default async function SetupPage() {
           household={household}
           members={members}
           rooms={rooms}
+          tasks={tasks}
         />
       )}
 

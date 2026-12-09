@@ -17,6 +17,28 @@ export type CompletePolicy = "everyone" | "assignees" | "admins";
 
 export type FrequencyUnit = "day" | "week" | "month" | "year";
 
+export type FeedFrequency = "daily" | "weekly" | "off";
+
+export type FeedPostKind = "summary" | "share";
+
+export type FeedHeart = {
+  member_id: string;
+};
+
+export type FeedPost = {
+  id: string;
+  household_id: string;
+  member_id: string | null;
+  member: HouseholdMember | null;
+  kind: FeedPostKind;
+  title: string;
+  body: string | null;
+  task_id: string | null;
+  created_by: string | null;
+  created_at: string;
+  hearts: string[];
+};
+
 export type TaskFrequency = {
   interval: number;
   unit: FrequencyUnit;
@@ -52,6 +74,9 @@ export type Household = {
   task_complete_policy: CompletePolicy;
   setup_completed_at: string | null;
   last_reviewed_at: string | null;
+  show_kids_corner: boolean;
+  feed_frequency: FeedFrequency;
+  feed_last_summarised_at: string | null;
   created_at: string;
 };
 
@@ -102,6 +127,11 @@ export type RoomSetupTaskInput = {
   /** 1 = start this week, 2 = next week, 3 = in a fortnight. */
   stage: 1 | 2 | 3;
   assigneeIds: string[];
+  /**
+   * Where the job starts on its rhythm. Back-dating this makes a job arrive
+   * already due without ever setting a manual priority.
+   */
+  lastCompletedAt?: string | null;
 };
 
 export type RoomSetupRoomInput = {

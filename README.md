@@ -10,17 +10,18 @@ Built with Next.js 16 (App Router), TypeScript, Tailwind CSS v4 and Supabase (Au
 
 ## What’s inside
 
-- **My day** — a time-budgeted shortlist plus only the tasks assigned to you, sorted by how warm each job is getting.
-- **Rooms & rhythms** — every job lives in a room. The onboarding wizard suggests rooms and starter jobs, with editable frequencies and durations, and deals them out like Fair Play cards.
+- **Five clear tabs** — Rooms, Calendar, Social, Kids’ corner and Settings. Quick to scan, with detail one tap deeper.
+- **Rooms at a glance** — every space is a row on the home screen, showing its open jobs and a colour-changing attention bar with plain words underneath. Tap a room to see its tasks, when each was last cleaned, its rhythm and its points.
+- **A time-boxed shortlist** — tell the Today card how long you have (15, 30, 45 or 60 minutes) and it picks the jobs that need attention and still fit, with one-tap completion. Worked out on the device, no AI.
+- **Calendar** — a Monday-to-Sunday week that lays out what each day actually asks of you. Jobs are spread under a daily minute cap, overdue work rolls forward, and anything that does not fit moves to a lighter day.
+- **Room setup wizard** — pick rooms as boxes, keep, rename and re-time the suggested starter jobs, then deal them like Fair Play cards. Each job can be given an effort, a rhythm and a current state (dirty to clean), and a room can be duplicated so a second bedroom starts with the same jobs. The wizard stays available from Rooms and House settings after onboarding.
 - **A two-week rhythm** — setup starts with a small set of liveable jobs, then layers in the next stages later. A routine review is prompted about every two months.
-- **Daily shortlist** — pick 15, 30, 45 or 60 minutes and the app greedily fits the warmest jobs that fit. Worked out on the device, with no AI.
-- **Automatic urgency** — priority is never typed in. Heat rises from the days since each job was last done compared with its rhythm. The same math rolls up to a room temperature.
+- **Automatic urgency** — priority is never typed in. Attention rises from the days since each job was last done compared with its rhythm, shown as a colour-changing bar. The same math rolls up to each room.
 - **Recurring tasks** — daily, every X days, weekly, fortnightly, monthly, every X months, or annually. Completing a repeating job keeps the done history and spawns the next occurrence.
-- **The whole house** — the full shared list, grouped by today, coming up and anytime. Search, filter by person or room, and see unassigned work.
 - **Shared ownership** — tasks can be assigned to one person or many. Open load is split evenly across assignees.
 - **Honest credit** — points go to whoever marks a task complete, with completion attribution.
-- **Fair-share insights** — completed points, open load, balance score, a seven-day series, a category breakdown and room temperature.
-- **Kids’ corner** — big chore cards, a star jar and a weekly goal. Kids need no separate login; grown-ups can complete chores on a child’s behalf and the stars still go to the child.
+- **Social feed and leaderboard** — Houseful posts a recap daily or weekly (or not at all), highlighting what each person finished and what needs the most attention. Members can share a finished job, heart each other’s posts, and see a this-week/all-time leaderboard plus a fair-share summary.
+- **Kids’ corner** — big chore cards, a star jar and a weekly goal. Kids need no separate login; grown-ups can complete chores on a child’s behalf and the stars still go to the child. The whole corner can be hidden from settings.
 - **House rules** — admins control who can add, edit and complete tasks. Roles are owner, admin, adult and child.
 - **Easy onboarding** — create a household or join one with a six-character invite code. Sign in with email/password or a magic link.
 - **Preview mode** — with no Supabase credentials, the full app runs on sample data so you can explore every screen before wiring up a backend.
@@ -53,9 +54,10 @@ Without credentials the app opens in **preview mode** and `/app` is fully browsa
 ## Connecting Supabase
 
 1. Create a project at [supabase.com/dashboard](https://supabase.com/dashboard).
-2. In the **SQL Editor**, run both migrations in order:
+2. In the **SQL Editor**, run all three migrations in order:
    - `supabase/migrations/20261207000000_houseful_schema.sql` — tables, triggers, RPCs and Row Level Security policies.
-   - `supabase/migrations/20261208000000_houseful_rooms_rhythm.sql` — rooms, recurring rhythms, derived heat, and setup/review fields.
+   - `supabase/migrations/20261208000000_houseful_rooms_rhythm.sql` — rooms, recurring rhythms, derived attention, and setup/review fields.
+   - `supabase/migrations/20261209000000_houseful_feed.sql` — the house feed, hearts and display preferences.
 3. Copy `.env.example` to `.env.local` and fill in the values from
    **Project Settings → API**:
 
@@ -76,11 +78,12 @@ Email/password works immediately. Magic links need email delivery configured in 
 
 ### Database model
 
-- `households` — one shared house, with task permission policies, an invite code, and setup/review timestamps.
+- `households` — one shared house, with task permission policies, an invite code, setup/review timestamps, feed frequency and a kids’ corner visibility toggle.
 - `household_members` — people in the house. Child profiles can exist without a login (`user_id` is null).
-- `rooms` — the spaces in a home, each with an emoji and sort order. Room temperature is derived, not stored.
+- `rooms` — the spaces in a home, each with an emoji and sort order. Room attention is derived, not stored.
 - `tasks` — title, notes, category, room, points, duration, frequency, status, due date, last-completed timestamp, creator and completer.
 - `task_assignees` — many-to-many between tasks and members.
+- `feed_posts` and `feed_hearts` — recaps, shared wins and the hearts left on them.
 
 Priority is derived from `last_completed_at` (or `created_at` for jobs never done) relative to `frequency_interval`/`frequency_unit`; there is no manual priority column in the UI. RLS keeps every household’s data private. The schema is structured so households can be treated as separate projects later without redesigning the core tables.
 
@@ -103,18 +106,18 @@ Priority is derived from `last_completed_at` (or `created_at` for jobs never don
 ```text
 src/
   app/
-    app/            # authenticated app shell (my day, rooms, house, insights, kids, settings, setup)
-    actions/        # server actions for household, task and room mutations
+    app/            # authenticated app shell (my day, rooms, house, feed, insights, kids, settings, setup)
+    actions/        # server actions for household, task, room and feed mutations
     auth/callback/  # Supabase auth code exchange
     login/          # sign in / sign up / magic link
     onboarding/     # create or join a household
     setup/          # setup guide shown when Supabase is not configured
     page.tsx        # marketing landing page
-  components/       # UI, task workspace, room wizard/planner, shortlist, kids, settings, auth
-  lib/              # auth, data, permissions, demo data, room catalog, utils, constants, types
+  components/       # UI, task workspace, room wizard/planner, calendar, feed, kids, settings, auth
+  lib/              # auth, data, feed, permissions, demo data, room catalog, utils, constants, types
   proxy.ts          # Supabase session refresh
 supabase/
-  migrations/       # base schema plus rooms/rhythms migration
+  migrations/       # base schema, rooms/rhythms and feed/preferences migrations
 ```
 
 ---
@@ -123,6 +126,7 @@ supabase/
 
 - Points are credited to the person who completes a task; a child task completed by an adult credits the child.
 - A shared task’s open points are split evenly across its assignees for load calculations.
-- Heat, room temperature and the daily shortlist are all calculated in the browser from task history — no AI service and no server round-trip.
+- Attention, room pressure and the time-boxed shortlist are all calculated in the browser from task history — no AI service and no server round-trip.
+- Feed recaps are built on the server from completion history when the chosen daily or weekly rhythm has elapsed; there is no AI summary service.
 - Completing a repeating task keeps the completed row for history and spawns the next occurrence with copied assignees.
 - One household per person for now; the schema leaves room for multiple households later.

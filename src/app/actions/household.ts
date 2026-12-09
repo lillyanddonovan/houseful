@@ -43,6 +43,13 @@ const settingsSchema = z.object({
   task_complete_policy: z.enum(["everyone", "assignees", "admins"]),
 });
 
+const displayPreferencesSchema = z.object({
+  show_kids_corner: z
+    .enum(["true", "false"])
+    .transform((value) => value === "true"),
+  feed_frequency: z.enum(["daily", "weekly", "off"]),
+});
+
 const childSchema = z.object({
   displayName: z.string().trim().min(1, "Add their name.").max(60),
   emoji: emojiSchema,
@@ -149,6 +156,36 @@ export async function saveHouseholdSettingsAction(
 
   revalidatePath("/app", "layout");
   return { success: "Household settings saved." };
+}
+
+export async function saveDisplayPreferencesAction(
+  _previousState: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const context = await getActionContext();
+  if ("error" in context) return { error: context.error };
+  if (!isAdmin(context.member)) {
+    return { error: "Only household admins can change these settings." };
+  }
+
+  const parsed = displayPreferencesSchema.safeParse({
+    show_kids_corner: formData.get("show_kids_corner") ?? "true",
+    feed_frequency: formData.get("feed_frequency") ?? "weekly",
+  });
+
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Check your settings." };
+  }
+
+  const { error } = await context.supabase
+    .from("households")
+    .update(parsed.data)
+    .eq("id", context.household.id);
+
+  if (error) return { error: friendlySupabaseError(error.message) };
+
+  revalidatePath("/app", "layout");
+  return { success: "Display settings saved." };
 }
 
 export async function addChildAction(

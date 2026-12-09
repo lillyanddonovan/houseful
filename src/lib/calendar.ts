@@ -1,0 +1,169 @@
+import type { Task } from "@/lib/types";
+import {
+  addDays,
+  daysBetween,
+  effectiveDuration,
+  frequencyDays,
+  sortByHeat,
+  taskHeat,
+  toDateKey,
+} from "@/lib/utils";
+
+export const CALENDAR_CAP_OPTIONS = [30, 60, 90, 120] as const;
+export type CalendarCap = (typeof CALENDAR_CAP_OPTIONS)[number];
+
+export type PlannedTask = {
+  task: Task;
+  minutes: number;
+  /** The day comes from the task's rhythm rather than an explicit due date. */
+  projected: boolean;
+  /** Balancing moved the job off its due day to keep the day under the cap. */
+  moved: boolean;
+};
+
+export type CalendarDay = {
+  key: string;
+  date: Date;
+  weekday: string;
+  dayNumber: string;
+  month: string;
+  isToday: boolean;
+  isPast: boolean;
+  planned: PlannedTask[];
+  completed: Task[];
+  minutes: number;
+  points: number;
+};
+
+export type CalendarPlan = {
+  days: CalendarDay[];
+  totalMinutes: number;
+  totalPoints: number;
+  plannedCount: number;
+  unscheduled: Task[];
+};
+
+const weekdayFormat = new Intl.DateTimeFormat("en-GB", { weekday: "short" });
+const dayFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric" });
+const monthFormat = new Intl.DateTimeFormat("en-GB", { month: "short" });
+
+/**
+ * The day a job is due, derived without any manual priority:
+ * an explicit due date wins, otherwise the rhythm's next occurrence is
+ * projected from the last completion (or creation when it has never been done).
+ */
+export function taskAnchorKey(task: Task): string | null {
+  if (task.due_date) return task.due_date;
+  const cycle = frequencyDays(task.frequency_interval, task.frequency_unit);
+  if (!cycle) return null;
+  const base = task.last_completed_at ?? task.created_at;
+  if (!base) return null;
+  return toDateKey(addDays(new Date(base), Math.round(cycle)));
+}
+
+/**
+ * Lays the open jobs across a Monday-to-Sunday week. Overdue jobs roll onto the
+ * start of the week, and anything that would push a day past the minute cap is
+ * moved to the nearest lighter day. Pure and on-device.
+ */
+export function buildWeekPlan(
+  tasks: Task[],
+  weekStart: Date,
+  dailyCap: number,
+  reference = new Date(),
+): CalendarPlan {
+  const weekStartKey = toDateKey(weekStart);
+  const todayKey = toDateKey(reference);
+
+  const days: CalendarDay[] = Array.from({ length: 7 }, (_, index) => {
+    const date = addDays(weekStart, index);
+    const key = toDateKey(date);
+    return {
+      key,
+      date,
+      weekday: weekdayFormat.format(date),
+      dayNumber: dayFormat.format(date),
+      month: monthFormat.format(date),
+      isToday: key === todayKey,
+      isPast: key < todayKey,
+      planned: [],
+      completed: [],
+      minutes: 0,
+      points: 0,
+    };
+  });
+  const byKey = new Map(days.map((day) => [day.key, day]));
+
+  for (const task of tasks) {
+    if (task.status !== "done" || !task.completed_at) continue;
+    const key = toDateKey(new Date(task.completed_at));
+    byKey.get(key)?.completed.push(task);
+  }
+
+  const open = tasks.filter((task) => task.status !== "done");
+  const ranked = sortByHeat(open);
+  const unscheduled: Task[] = [];
+
+  for (const task of ranked) {
+    const anchorKey = taskAnchorKey(task);
+    if (!anchorKey) {
+      unscheduled.push(task);
+      continue;
+    }
+
+    let anchorIndex: number;
+    if (anchorKey < todayKey) {
+      // Still owed: carry it to today, or to Monday when looking further ahead.
+      const carryKey = weekStartKey > todayKey ? weekStartKey : todayKey;
+      anchorIndex = daysBetween(weekStartKey, carryKey);
+    } else {
+      anchorIndex = daysBetween(weekStartKey, anchorKey);
+    }
+
+    if (anchorIndex < 0 || anchorIndex > 6) continue;
+
+    const minutes = effectiveDuration(task);
+    let target = -1;
+    for (let index = anchorIndex; index < days.length; index += 1) {
+      if (days[index].minutes + minutes <= dailyCap) {
+        target = index;
+        break;
+      }
+    }
+
+    if (target === -1) {
+      // A day is already full and no later day fits: use the lightest day.
+      target = anchorIndex;
+      for (let index = anchorIndex + 1; index < days.length; index += 1) {
+        if (days[index].minutes < days[target].minutes) target = index;
+      }
+    }
+
+    const day = days[target];
+    day.planned.push({
+      task,
+      minutes,
+      projected: !task.due_date,
+      moved: target !== anchorIndex,
+    });
+    day.minutes += minutes;
+    day.points += task.points;
+  }
+
+  for (const day of days) {
+    day.planned.sort(
+      (a, b) => taskHeat(b.task).score - taskHeat(a.task).score,
+    );
+    day.completed.sort((a, b) =>
+      (b.completed_at ?? "").localeCompare(a.completed_at ?? ""),
+    );
+  }
+
+  return {
+    days,
+    totalMinutes: days.reduce((sum, day) => sum + day.minutes, 0),
+    totalPoints: days.reduce((sum, day) => sum + day.points, 0),
+    plannedCount: days.reduce((sum, day) => sum + day.planned.length, 0),
+    unscheduled,
+  };
+}

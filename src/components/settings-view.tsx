@@ -2,14 +2,17 @@
 
 import { useActionState, useState } from "react";
 import {
+  ArrowUpRight,
   Check,
   Copy,
   Crown,
   KeyRound,
+  LayoutGrid,
   Link2,
   Loader2,
   Lock,
   Plus,
+  Rss,
   Settings2,
   Shield,
   Sparkles,
@@ -20,6 +23,7 @@ import {
 import {
   addChildAction,
   removeMemberAction,
+  saveDisplayPreferencesAction,
   saveHouseholdSettingsAction,
   updateMemberRoleAction,
   updateProfileAction,
@@ -28,6 +32,7 @@ import {
   COMPLETE_POLICY_LABELS,
   CREATE_POLICY_LABELS,
   EDIT_POLICY_LABELS,
+  FEED_FREQUENCY_LABELS,
   ROLE_META,
 } from "@/lib/constants";
 import type {
@@ -35,15 +40,17 @@ import type {
   CompletePolicy,
   CreatePolicy,
   EditPolicy,
+  FeedFrequency,
   Household,
   HouseholdMember,
 } from "@/lib/types";
-import { isAdmin } from "@/lib/permissions";
+import { hasChildMember, isAdmin } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import {
   Avatar,
   Badge,
   Button,
+  ButtonLink,
   Card,
   Field,
   inputClass,
@@ -275,6 +282,137 @@ function HouseholdRules({
           <Check className="h-4 w-4" />
         )}
         Save household rules
+      </Button>
+    </form>
+  );
+}
+
+function DisplayPreferences({
+  household,
+  canManage,
+  hasKids,
+  feedReady,
+}: {
+  household: Household;
+  canManage: boolean;
+  hasKids: boolean;
+  feedReady: boolean;
+}) {
+  const [state, formAction, pending] = useActionState(
+    saveDisplayPreferencesAction,
+    null,
+  );
+  const [showKids, setShowKids] = useState(household.show_kids_corner ?? true);
+  const [feedFrequency, setFeedFrequency] = useState<FeedFrequency>(
+    household.feed_frequency ?? "weekly",
+  );
+
+  if (!feedReady) {
+    return (
+      <div className="rounded-2xl border border-line bg-wash px-4 py-3.5">
+        <p className="text-[11.5px] font-semibold text-deep">
+          Display settings need one more database step.
+        </p>
+        <p className="mt-1 text-[10.5px] leading-4 text-muted">
+          Recaps and the kids’ corner switch are stored in the feed migration,
+          which has not been applied to this project yet. Everything else keeps
+          working in the meantime.
+        </p>
+        <ButtonLink href="/setup" variant="secondary" size="sm" className="mt-3">
+          Open the setup guide
+        </ButtonLink>
+      </div>
+    );
+  }
+
+  if (!canManage) {
+    return (
+      <div className="space-y-3 text-[12px]">
+        <div className="flex items-center justify-between gap-3 rounded-xl bg-wash px-3.5 py-2.5">
+          <dt className="text-muted">House feed</dt>
+          <dd className="font-medium text-deep">
+            {FEED_FREQUENCY_LABELS[household.feed_frequency] ?? "Not set up yet"}
+          </dd>
+        </div>
+        <div className="flex items-center justify-between gap-3 rounded-xl bg-wash px-3.5 py-2.5">
+          <dt className="text-muted">Kids’ corner</dt>
+          <dd className="font-medium text-deep">
+            {!hasKids
+              ? "Hidden until a child is added"
+              : household.show_kids_corner
+                ? "Visible"
+                : "Hidden"}
+          </dd>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <form action={formAction} className="space-y-5">
+      <div>
+        <div className="mb-2 flex items-center gap-1.5">
+          <Rss className="h-3.5 w-3.5 text-teal" />
+          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
+            House feed recaps
+          </p>
+        </div>
+        <p className="mb-2 text-[10.5px] leading-4 text-muted">
+          Houseful posts a recap of what everyone finished and what needs
+          attention. Pick how often it appears.
+        </p>
+        <PolicyChoices
+          name="feed_frequency"
+          value={feedFrequency}
+          onChange={setFeedFrequency}
+          labels={FEED_FREQUENCY_LABELS}
+          options={["daily", "weekly", "off"]}
+        />
+      </div>
+
+      <div className="flex items-center justify-between gap-3 rounded-xl border border-line bg-wash px-3.5 py-3">
+        <div>
+          <p className="text-[12px] font-semibold text-deep">Kids’ corner</p>
+          <p className="text-[10.5px] leading-4 text-muted">
+            {hasKids
+              ? "Show the kids’ screen, nav item and home card. Chores and stars stay safe while it is hidden."
+              : "Stays hidden until at least one child profile is added below. Chores and stars stay safe while it is hidden."}
+          </p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={showKids}
+          onClick={() => setShowKids((value) => !value)}
+          className={cn(
+            "relative h-6 w-11 shrink-0 rounded-full transition-colors",
+            showKids ? "bg-teal" : "bg-seaglass/70",
+          )}
+          aria-label="Show kids’ corner"
+        >
+          <span
+            className={cn(
+              "absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-all",
+              showKids ? "left-[22px]" : "left-0.5",
+            )}
+          />
+        </button>
+      </div>
+
+      <input
+        type="hidden"
+        name="show_kids_corner"
+        value={showKids ? "true" : "false"}
+      />
+
+      <InlineMessage state={state} />
+      <Button type="submit" size="sm" disabled={pending}>
+        {pending ? (
+          <Loader2 className="h-4 w-4 animate-spin" />
+        ) : (
+          <Check className="h-4 w-4" />
+        )}
+        Save display settings
       </Button>
     </form>
   );
@@ -531,11 +669,13 @@ export function SettingsView({
   member,
   members,
   origin,
+  feedReady,
 }: {
   household: Household;
   member: HouseholdMember;
   members: HouseholdMember[];
   origin: string;
+  feedReady: boolean;
 }) {
   const admin = isAdmin(member);
   const kids = members.filter((person) => person.role === "child");
@@ -632,6 +772,57 @@ export function SettingsView({
             </div>
           </div>
           <HouseholdRules household={household} canManage={admin} />
+        </Card>
+
+        <Card className="p-5">
+          <div className="mb-4 flex items-center gap-2">
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-mist text-teal">
+              <Rss className="h-4 w-4" />
+            </span>
+            <div>
+              <h2 className="font-display text-xl font-medium tracking-[-0.02em] text-deep">
+                Feed & display
+              </h2>
+              <p className="text-[10.5px] text-muted">
+                Recaps, and what shows up around the app.
+              </p>
+            </div>
+          </div>
+          <DisplayPreferences
+            household={household}
+            canManage={admin}
+            hasKids={hasChildMember(members)}
+            feedReady={feedReady}
+          />
+        </Card>
+
+        <Card className="p-5">
+          <div className="mb-3 flex items-center gap-2">
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-mist text-teal">
+              <LayoutGrid className="h-4 w-4" />
+            </span>
+            <div>
+              <h2 className="font-display text-xl font-medium tracking-[-0.02em] text-deep">
+                Rooms setup
+              </h2>
+              <p className="text-[10.5px] text-muted">
+                Add rooms and layer in more starter jobs.
+              </p>
+            </div>
+          </div>
+          <p className="text-[11.5px] leading-5 text-muted">
+            The setup wizard stays available after onboarding. Use it to map new
+            spaces, rename rooms, and pull in the next wave of suggested jobs.
+          </p>
+          <ButtonLink
+            href="/app/setup"
+            variant="secondary"
+            size="sm"
+            className="mt-3"
+          >
+            Open room setup
+            <ArrowUpRight className="h-3.5 w-3.5" />
+          </ButtonLink>
         </Card>
 
         <Card className="overflow-hidden border-0 bg-deep p-5 text-white">

@@ -1,5 +1,6 @@
 import type { User } from "@supabase/supabase-js";
 import type {
+  FeedPost,
   Household,
   HouseholdMember,
   Room,
@@ -34,6 +35,9 @@ export const DEMO_HOUSEHOLD: Household = {
   task_complete_policy: "assignees",
   setup_completed_at: isoDaysAgo(120, 10),
   last_reviewed_at: isoDaysAgo(12, 10),
+  show_kids_corner: true,
+  feed_frequency: "weekly",
+  feed_last_summarised_at: isoDaysAgo(2, 8),
   created_at: isoDaysAgo(120),
 };
 
@@ -447,3 +451,36 @@ export const DEMO_USER = {
   aud: "authenticated",
   created_at: DEMO_HOUSEHOLD.created_at,
 } as User;
+
+export const DEMO_FEED: FeedPost[] = [
+  {
+    id: "demo-feed-1",
+    household_id: DEMO_HOUSEHOLD.id,
+    member_id: null,
+    member: null,
+    kind: "summary",
+    title: "This week at The Willow House",
+    body:
+      "Lil finished 4 jobs (52 pts), including Reset the kitchen and Fold the laundry.\n" +
+      "Sam finished 3 jobs (38 pts), including Take out the bins and Water the plants.\n" +
+      "Needs the most attention: the bathroom (deep clean is waiting) and the kitchen floor.",
+    task_id: null,
+    created_by: null,
+    created_at: isoDaysAgo(2, 8),
+    hearts: ["demo-member-sam", "demo-member-lil"],
+  },
+  {
+    id: "demo-feed-2",
+    household_id: DEMO_HOUSEHOLD.id,
+    member_id: "demo-member-sam",
+    member:
+      DEMO_MEMBERS.find((member) => member.id === "demo-member-sam") ?? null,
+    kind: "share",
+    title: "Sam finished Take out the bins",
+    body: "Bin day handled before the truck arrived. Small win, big difference.",
+    task_id: "demo-task-5",
+    created_by: "demo-user-sam",
+    created_at: isoDaysAgo(1, 19),
+    hearts: ["demo-member-lil"],
+  },
+];

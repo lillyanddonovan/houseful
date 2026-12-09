@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import {
   ArrowRight,
   Check,
@@ -16,7 +15,7 @@ import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 
 type Intent = "signin" | "signup";
-type Method = "password" | "magic";
+type Method = "password" | "magic" | "reset";
 
 export function LoginForm({
   invite,
@@ -29,7 +28,6 @@ export function LoginForm({
   next: string;
   initialError?: string;
 }) {
-  const router = useRouter();
   const [intent, setIntent] = useState<Intent>(defaultIntent);
   const [method, setMethod] = useState<Method>("password");
   const [email, setEmail] = useState("");
@@ -41,9 +39,9 @@ export function LoginForm({
 
   const nextPath = invite ? `/onboarding?invite=${invite}` : next || "/app";
 
-  const callbackUrl = () => {
+  const callbackUrl = (target = nextPath) => {
     const url = new URL("/auth/callback", window.location.origin);
-    url.searchParams.set("next", nextPath);
+    url.searchParams.set("next", target);
     return url.toString();
   };
 
@@ -61,6 +59,23 @@ export function LoginForm({
     const supabase = createClient();
 
     try {
+      if (method === "reset") {
+        const { error: resetError } = await supabase.auth.resetPasswordForEmail(
+          email.trim(),
+          {
+            redirectTo: callbackUrl("/reset-password"),
+          },
+        );
+        if (resetError) {
+          setError(resetError.message);
+        } else {
+          setSent(
+            "Check your inbox — if an account exists for that email, a password reset link is on its way.",
+          );
+        }
+        return;
+      }
+
       if (method === "magic") {
         const { error: otpError } = await supabase.auth.signInWithOtp({
           email: email.trim(),
@@ -95,8 +110,7 @@ export function LoginForm({
         if (signUpError) {
           setError(signUpError.message);
         } else if (data.session) {
-          router.push(nextPath);
-          router.refresh();
+          window.location.assign(nextPath);
         } else {
           setSent(
             "Almost there — confirm your email address to finish creating your account.",
@@ -116,8 +130,7 @@ export function LoginForm({
             : signInError.message,
         );
       } else {
-        router.push(nextPath);
-        router.refresh();
+        window.location.assign(nextPath);
       }
     } catch {
       setError("Something went wrong. Please try again.");
@@ -139,14 +152,18 @@ export function LoginForm({
             <h1 className="mt-2 font-display text-[2.15rem] font-medium leading-[1.05] tracking-[-0.035em] text-deep">
               {invite
                 ? "Join the house."
-                : intent === "signup"
-                  ? "Make a houseful."
-                  : "Come on in."}
+                : method === "reset"
+                  ? "Reset your password."
+                  : intent === "signup"
+                    ? "Make a houseful."
+                    : "Come on in."}
             </h1>
             <p className="mt-2 text-[12.5px] leading-6 text-muted">
-              {invite
-                ? "Sign in or create an account, then you will join with your invite code."
-                : "Sign in to see what is on your plate and how the house is doing."}
+              {method === "reset"
+                ? "Enter your email address and we will send you a link to choose a new password."
+                : invite
+                  ? "Sign in or create an account, then you will join with your invite code."
+                  : "Sign in to see what is on your plate and how the house is doing."}
             </p>
           </div>
 
@@ -166,6 +183,7 @@ export function LoginForm({
               type="button"
               onClick={() => {
                 setIntent("signin");
+                if (method === "reset") setMethod("password");
                 setError(null);
                 setSent(null);
               }}
@@ -182,6 +200,7 @@ export function LoginForm({
               type="button"
               onClick={() => {
                 setIntent("signup");
+                if (method === "reset") setMethod("password");
                 setError(null);
                 setSent(null);
               }}
@@ -225,25 +244,42 @@ export function LoginForm({
             </Field>
 
             {method === "password" && (
-              <Field
-                label="Password"
-                htmlFor="login-password"
-                hint={intent === "signup" ? "At least 8 characters" : undefined}
-              >
-                <input
-                  id="login-password"
-                  type="password"
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  required
-                  minLength={intent === "signup" ? 8 : undefined}
-                  placeholder="••••••••"
-                  className={inputClass}
-                  autoComplete={
-                    intent === "signup" ? "new-password" : "current-password"
-                  }
-                />
-              </Field>
+              <div className="space-y-1.5">
+                <Field
+                  label="Password"
+                  htmlFor="login-password"
+                  hint={intent === "signup" ? "At least 8 characters" : undefined}
+                >
+                  <input
+                    id="login-password"
+                    type="password"
+                    value={password}
+                    onChange={(event) => setPassword(event.target.value)}
+                    required
+                    minLength={intent === "signup" ? 8 : undefined}
+                    placeholder="••••••••"
+                    className={inputClass}
+                    autoComplete={
+                      intent === "signup" ? "new-password" : "current-password"
+                    }
+                  />
+                </Field>
+                {intent === "signin" && (
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMethod("reset");
+                        setError(null);
+                        setSent(null);
+                      }}
+                      className="text-[11px] font-medium text-teal transition-colors hover:text-deep"
+                    >
+                      Forgot password?
+                    </button>
+                  </div>
+                )}
+              </div>
             )}
 
             {error && (
@@ -271,11 +307,13 @@ export function LoginForm({
               ) : (
                 <ArrowRight className="h-4 w-4" />
               )}
-              {method === "magic"
-                ? "Email me a magic link"
-                : intent === "signup"
-                  ? "Create my account"
-                  : "Sign in"}
+              {method === "reset"
+                ? "Send reset link"
+                : method === "magic"
+                  ? "Email me a magic link"
+                  : intent === "signup"
+                    ? "Create my account"
+                    : "Sign in"}
             </Button>
           </form>
 

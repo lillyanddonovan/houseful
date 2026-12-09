@@ -62,3 +62,14 @@ export function canManageMembers(member: HouseholdMember) {
 export function canManageHousehold(member: HouseholdMember) {
   return isAdmin(member);
 }
+
+export function hasChildMember(members: HouseholdMember[]) {
+  return members.some((person) => person.role === "child");
+}
+
+export function showKidsCorner(
+  household: Household,
+  members: HouseholdMember[],
+) {
+  return household.show_kids_corner !== false && hasChildMember(members);
+}

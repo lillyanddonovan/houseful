@@ -26,7 +26,7 @@ export default async function RoomsPage() {
       <PageHeader
         eyebrow="Rooms & rhythms"
         title="See the whole house, room by room."
-        description="Each room carries its own temperature. Jobs rise as they wait, and the next layer of routines is always ready when the first one settles."
+        description="See which rooms need the most attention. Jobs rise as they wait, and the next layer of routines is always ready when the first one settles."
         action={
           <div className="flex flex-wrap items-center gap-2">
             {hottest && hottest.heat.score > 0 && (
@@ -36,13 +36,13 @@ export default async function RoomsPage() {
                   <span className="font-semibold text-deep">
                     {hottest.room.name}
                   </span>{" "}
-                  is warmest
+                  needs the most attention
                 </span>
               </span>
             )}
             <ButtonLink href="/app/setup" variant="secondary" size="sm">
               <Plus className="h-3.5 w-3.5" />
-              Add more starters
+              Room setup wizard
             </ButtonLink>
           </div>
         }

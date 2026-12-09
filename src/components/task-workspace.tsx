@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import {
   Check,
   Circle,
-  Flame,
   Loader2,
   MapPin,
   Plus,
@@ -20,6 +19,7 @@ import { completeTaskAction } from "@/app/actions/tasks";
 import { Modal } from "@/components/modal";
 import { TaskForm } from "@/components/task-form";
 import {
+  AttentionBar,
   Avatar,
   AvatarStack,
   Badge,
@@ -27,9 +27,10 @@ import {
   EmptyState,
   PointsPill,
   SectionTitle,
+  attentionTone,
   inputClass,
 } from "@/components/ui";
-import { CATEGORY_META, HEAT_META, STATUS_META } from "@/lib/constants";
+import { CATEGORY_META, STATUS_META } from "@/lib/constants";
 import {
   canCompleteTask,
   canCreateTask,
@@ -83,7 +84,7 @@ function TaskRow({
   const due = dueMeta(task);
   const category = CATEGORY_META[task.category];
   const heat = taskHeat(task);
-  const heatMeta = HEAT_META[heat.tone];
+  const heatTone = attentionTone(heat.score);
   const completedBy = task.assignees.find(
     (member) => member.id === task.completed_by,
   );
@@ -160,12 +161,6 @@ function TaskRow({
             >
               {task.title}
             </span>
-            {showHeat && (
-              <Badge className={heatMeta.badge}>
-                <Flame className="h-3 w-3" />
-                {heat.label}
-              </Badge>
-            )}
             {task.status === "in_progress" && !isDone && (
               <Badge className={STATUS_META.in_progress.badge}>In progress</Badge>
             )}
@@ -203,10 +198,10 @@ function TaskRow({
             >
               {due.label}
             </span>
-            {!isDone && heat.score >= 50 && (
+            {!isDone && heat.score >= 40 && (
               <>
                 <span className="h-0.5 w-0.5 rounded-full bg-seaglass" />
-                <span className={heatMeta.text}>{heat.lastDoneLabel}</span>
+                <span className={heatTone.text}>{heat.lastDoneLabel}</span>
               </>
             )}
             {task.assignees.length === 0 && (
@@ -229,6 +224,7 @@ function TaskRow({
               </>
             )}
           </span>
+          {showHeat && <AttentionBar score={heat.score} className="mt-2.5 w-full" />}
         </span>
       </button>
 
@@ -482,8 +478,8 @@ export function TaskWorkspace({
         </p>
         <p className="text-[10px] text-muted/80">
           {view === "mine"
-            ? "Sorted by how warm each job is getting."
-            : "Everything the household can see, hottest first."}
+            ? "Sorted by how much attention each job needs."
+            : "Everything the household can see, most attention first."}
         </p>
       </div>
 

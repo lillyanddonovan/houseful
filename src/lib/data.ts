@@ -1,7 +1,7 @@
-import type { Room, Task } from "@/lib/types";
+import type { FeedPost, Room, Task } from "@/lib/types";
 import type { HouseholdContext } from "@/lib/auth";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
-import { DEMO_ROOMS, DEMO_TASKS } from "@/lib/demo";
+import { DEMO_FEED, DEMO_ROOMS, DEMO_TASKS } from "@/lib/demo";
 
 type RawAssignee = {
   member: Task["assignees"][number] | null;
@@ -25,6 +25,26 @@ function normalizeTask(row: RawTask): Task {
 }
 
 const taskSelect = "*, room:rooms(*), assignees:task_assignees(member:household_members(*))";
+
+/**
+ * The Social tab needs the feed migration. When it has not been applied yet we
+ * want the rest of the house to keep working, so this check is deliberately
+ * forgiving: any failure simply reports "not ready".
+ */
+export async function feedSchemaReady(
+  supabase: HouseholdContext["supabase"],
+  householdId: string,
+): Promise<boolean> {
+  if (!isSupabaseConfigured()) return true;
+
+  const { error } = await supabase
+    .from("feed_posts")
+    .select("id", { count: "exact", head: true })
+    .eq("household_id", householdId)
+    .limit(1);
+
+  return !error;
+}
 
 export async function getHouseholdTasks(
   supabase: HouseholdContext["supabase"],
@@ -82,4 +102,34 @@ export async function getHouseholdRooms(
   }
 
   return (data ?? []) as Room[];
+}
+
+type RawFeedPost = Omit<FeedPost, "member" | "hearts"> & {
+  member?: FeedPost["member"];
+  hearts?: { member_id: string }[] | null;
+};
+
+export async function getHouseholdFeed(
+  supabase: HouseholdContext["supabase"],
+  householdId: string,
+  limit = 40,
+): Promise<FeedPost[]> {
+  if (!isSupabaseConfigured()) return DEMO_FEED;
+
+  const { data, error } = await supabase
+    .from("feed_posts")
+    .select("*, member:household_members(*), hearts:feed_hearts(member_id)")
+    .eq("household_id", householdId)
+    .order("created_at", { ascending: false })
+    .limit(limit);
+
+  if (error) {
+    throw new Error(`Could not load the feed: ${error.message}`);
+  }
+
+  return ((data ?? []) as RawFeedPost[]).map((post) => ({
+    ...post,
+    member: post.member ?? null,
+    hearts: (post.hearts ?? []).map((heart) => heart.member_id),
+  }));
 }

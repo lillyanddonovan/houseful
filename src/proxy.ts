@@ -3,6 +3,13 @@ import { NextResponse, type NextRequest } from "next/server";
 import { isSupabaseConfigured, SUPABASE_KEY, SUPABASE_URL } from "@/lib/supabase/config";
 
 export async function proxy(request: NextRequest) {
+  const url = request.nextUrl;
+  if (url.pathname === "/" && (url.searchParams.has("code") || url.searchParams.has("token_hash"))) {
+    const callback = url.clone();
+    callback.pathname = "/auth/callback";
+    return NextResponse.redirect(callback);
+  }
+
   if (!isSupabaseConfigured()) {
     return NextResponse.next({ request });
   }
@@ -34,5 +41,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/app/:path*", "/onboarding", "/login", "/auth/:path*"],
+  matcher: ["/", "/app/:path*", "/onboarding", "/login", "/reset-password", "/auth/:path*"],
 };

@@ -77,6 +77,7 @@ export function TaskForm({
   currentMember,
   onDone,
   canEdit = true,
+  defaultRoomId,
 }: {
   task?: Task;
   members: HouseholdMember[];
@@ -84,6 +85,7 @@ export function TaskForm({
   currentMember: HouseholdMember;
   onDone: () => void;
   canEdit?: boolean;
+  defaultRoomId?: string;
 }) {
   const isEditing = Boolean(task);
   const action = isEditing ? updateTaskAction : createTaskAction;
@@ -97,7 +99,7 @@ export function TaskForm({
   const [status, setStatus] = useState<"todo" | "in_progress">(
     task?.status === "in_progress" ? "in_progress" : "todo",
   );
-  const [roomId, setRoomId] = useState(task?.room_id ?? "");
+  const [roomId, setRoomId] = useState(task?.room_id ?? defaultRoomId ?? "");
   const [points, setPoints] = useState(task?.points ?? 10);
   const [duration, setDuration] = useState<number | "">(
     task?.duration_minutes ?? "",
