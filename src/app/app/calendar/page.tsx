@@ -13,8 +13,8 @@ export default async function CalendarPage() {
     <div>
       <PageHeader
         eyebrow="Calendar"
-        title="A week that fits real life."
-        description="See what each day actually asks of you. Houseful spreads the jobs that need attention so no day gets overloaded, and rolls anything unfinished forward."
+        title="Today, with the week in reach."
+        description="Start with today’s to-do list, move a job in from the box when you have room, or switch to the week to see how the load is spread."
       />
       <CalendarView tasks={tasks} member={member} />
     </div>

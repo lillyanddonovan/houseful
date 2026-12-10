@@ -1,9 +1,10 @@
+import { LocalGreeting } from "@/components/local-greeting";
 import { RoomsHome } from "@/components/rooms-home";
 import { PageHeader } from "@/components/ui";
 import { requireHousehold } from "@/lib/auth";
 import { getHouseholdRooms, getHouseholdTasks } from "@/lib/data";
 import { showKidsCorner } from "@/lib/permissions";
-import { firstName, greeting } from "@/lib/utils";
+import { greeting } from "@/lib/utils";
 
 export const metadata = { title: "Areas" };
 
@@ -20,7 +21,12 @@ export default async function AppHomePage() {
     <div>
       <PageHeader
         eyebrow={household.name}
-        title={`${greeting()}, ${firstName(member.display_name)}.`}
+        title={
+          <LocalGreeting
+            name={member.display_name}
+            fallback={greeting()}
+          />
+        }
         description="Tap any area to see its tasks, when each one was last cleaned, and what needs attention."
       />
       <RoomsHome

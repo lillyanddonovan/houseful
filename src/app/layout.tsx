@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { DM_Sans, Fraunces } from "next/font/google";
+import { themeInitScript } from "@/lib/theme";
 import "./globals.css";
 
 const dmSans = DM_Sans({
@@ -26,7 +27,10 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#FAFBFA",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#FAFBFA" },
+    { media: "(prefers-color-scheme: dark)", color: "#0D191B" },
+  ],
   width: "device-width",
   initialScale: 1,
 };
@@ -38,8 +42,12 @@ export default function RootLayout({
     <html
       lang="en"
       className={`${dmSans.variable} ${fraunces.variable} h-full`}
+      suppressHydrationWarning
     >
-      <body className="min-h-full bg-canvas text-deep">{children}</body>
+      <body className="min-h-full bg-canvas text-deep">
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+        {children}
+      </body>
     </html>
   );
 }

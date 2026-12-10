@@ -32,8 +32,8 @@ const baseNavItems = [
   },
   {
     href: "/app/feed",
-    label: "Social",
-    shortLabel: "Social",
+    label: "Feed",
+    shortLabel: "Feed",
     icon: Users,
   },
   {
@@ -45,7 +45,7 @@ const baseNavItems = [
   },
   {
     href: "/app/settings",
-    label: "House settings",
+    label: "Settings",
     shortLabel: "Settings",
     icon: Settings2,
   },

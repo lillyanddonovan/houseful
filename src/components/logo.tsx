@@ -1,34 +1,38 @@
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 
-export function HousefulMark({
-  className,
-  inverted = false,
-}: {
-  className?: string;
-  inverted?: boolean;
-}) {
+/**
+ * The house mark is two nested line-drawn houses: the home, and the home
+ * inside it. The brand blue-green stays fixed in both themes so the logo
+ * reads the same everywhere, while the wordmark follows the theme tokens.
+ */
+export function HousefulMark({ className }: { className?: string }) {
   return (
     <span
       className={cn(
         "relative inline-flex h-9 w-9 items-center justify-center overflow-hidden rounded-[13px]",
-        inverted ? "bg-paper text-deep" : "bg-deep text-paper",
         className,
       )}
+      style={{ backgroundColor: "#628B8D" }}
       aria-hidden="true"
     >
-      <svg viewBox="0 0 32 32" className="h-[21px] w-[21px]" fill="none">
+      <svg viewBox="0 0 40 40" className="h-7 w-7" fill="none">
+        {/* Outer house: straight side walls and roof, left open at the base. */}
         <path
-          d="M5.5 15.1 16 6.2l10.5 8.9v9.4a2.1 2.1 0 0 1-2.1 2.1H18v-7.2h-4v7.2H7.6a2.1 2.1 0 0 1-2.1-2.1v-9.4Z"
-          fill="currentColor"
-        />
-        <path
-          d="M22.9 8.1v5.7"
-          stroke={inverted ? "#304B50" : "#FAFBFA"}
-          strokeWidth="1.8"
+          d="M6 33.5V18.1L20 6.5l14 11.6v15.4"
+          stroke="#FAFBFA"
+          strokeWidth="1.7"
           strokeLinecap="round"
+          strokeLinejoin="round"
         />
-        <circle cx="22.9" cy="6.5" r="1.7" fill="#B9D0D0" />
+        {/* The home inside: the same open shape, drawn a little smaller. */}
+        <path
+          d="M11 30.5V19.5L20 12.1l9 7.4v11"
+          stroke="#EAF0F0"
+          strokeWidth="1.35"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
       </svg>
     </span>
   );
@@ -51,12 +55,12 @@ export function Logo({
       className={cn("inline-flex items-center gap-2.5", className)}
       aria-label="Houseful home"
     >
-      <HousefulMark inverted={inverted} />
+      <HousefulMark />
       {!compact && (
         <span
           className={cn(
             "font-display text-[23px] font-semibold leading-none tracking-[-0.045em]",
-            inverted ? "text-paper" : "text-deep",
+            inverted ? "text-white" : "text-deep",
           )}
         >
           houseful<span className="text-teal">.</span>

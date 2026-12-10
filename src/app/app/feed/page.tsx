@@ -12,7 +12,7 @@ import {
 } from "@/lib/data";
 import { ensureFeedSummary } from "@/lib/feed";
 
-export const metadata = { title: "Social" };
+export const metadata = { title: "Feed" };
 
 export default async function FeedPage() {
   const { supabase, household, member, members } = await requireHousehold();
@@ -27,7 +27,7 @@ export default async function FeedPage() {
     return (
       <div>
         <PageHeader
-          eyebrow="Social"
+          eyebrow="Feed"
           title="The small wins, made visible."
           description="Houseful posts a recap on your chosen rhythm and ranks the week. Share a job you are proud of and heart the ones that made you smile."
         />
@@ -102,7 +102,7 @@ export default async function FeedPage() {
   return (
     <div>
       <PageHeader
-        eyebrow="Social"
+        eyebrow="Feed"
         title="The small wins, made visible."
         description="Houseful posts a recap on your chosen rhythm, highlights what everyone finished, and ranks the week. Share a job you are proud of and heart the ones that made you smile."
       />

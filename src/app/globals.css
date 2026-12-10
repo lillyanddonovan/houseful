@@ -7,6 +7,7 @@
   --color-seaglass: #b9d0d0;
   --color-teal: #628b8d;
   --color-deep: #304b50;
+  --color-strong: #304b50;
   --color-ink: #223a3e;
   --color-muted: #6d8587;
   --color-line: #dbe6e5;
@@ -26,6 +27,215 @@
   color-scheme: light;
   --background: var(--color-canvas);
   --foreground: var(--color-deep);
+}
+
+/*
+ * The light palette lives in @theme above. The dark palette only swaps the
+ * token values, so every token-based utility adapts without extra variants.
+ * `deep` becomes a light ink colour; filled surfaces use `solid` instead.
+ */
+[data-theme="dark"] {
+  color-scheme: dark;
+  --color-canvas: #0d191b;
+  --color-paper: #142427;
+  --color-mist: #1d3236;
+  --color-seaglass: #3a6064;
+  --color-teal: #84b8b9;
+  --color-deep: #e9f1f0;
+  --color-strong: #2a4a4f;
+  --color-muted: #9db2b2;
+  --color-line: #2a4043;
+  --color-wash: #182a2d;
+  --color-clay: #d9917c;
+  --color-gold: #e2bd80;
+  --background: var(--color-canvas);
+  --foreground: var(--color-deep);
+}
+
+/* Filled accents stay dark in both themes, even though `deep` turns to ink. */
+[data-theme="dark"] .bg-deep {
+  background-color: var(--color-strong);
+}
+
+[data-theme="dark"] .bg-deep\/5 {
+  background-color: rgba(255, 255, 255, 0.05);
+}
+
+[data-theme="dark"] .bg-deep\/35 {
+  background-color: rgba(255, 255, 255, 0.12);
+}
+
+[data-theme="dark"] .border-deep {
+  border-color: var(--color-strong);
+}
+
+[data-theme="dark"] .ring-deep {
+  --tw-ring-color: var(--color-strong);
+}
+
+/*
+ * A handful of views use hand-picked cream, clay and gold tints. Remap them
+ * once here so the whole app darkens together instead of adding dark: variants
+ * to hundreds of individual elements.
+ */
+[data-theme="dark"] .bg-\[\#f6f0e3\] {
+  background-color: #2a2720;
+}
+
+[data-theme="dark"] .bg-\[\#f7eae5\],
+[data-theme="dark"] .bg-\[\#f7eee8\] {
+  background-color: #33221d;
+}
+
+[data-theme="dark"] .bg-\[\#f5eae6\],
+[data-theme="dark"] .bg-\[\#efdcd5\] {
+  background-color: #33221f;
+}
+
+[data-theme="dark"] .bg-\[\#e7f0ef\],
+[data-theme="dark"] .bg-\[\#e5efee\] {
+  background-color: #1f3335;
+}
+
+[data-theme="dark"] .bg-\[\#eef4f3\],
+[data-theme="dark"] .bg-\[\#eaf0f0\] {
+  background-color: #1c3033;
+}
+
+[data-theme="dark"] .bg-\[\#f1f5f4\] {
+  background-color: #16272a;
+}
+
+[data-theme="dark"] .bg-\[\#e9f0e8\] {
+  background-color: #21332a;
+}
+
+[data-theme="dark"] .bg-\[\#f0d29a\],
+[data-theme="dark"] .bg-\[\#d3a35d\] {
+  background-color: #8a6a38;
+}
+
+[data-theme="dark"] .bg-\[\#c97e4c\] {
+  background-color: #8a5a34;
+}
+
+[data-theme="dark"] .bg-\[\#b85a4a\] {
+  background-color: #8a3f34;
+}
+
+[data-theme="dark"] .bg-\[\#8fb2b1\],
+[data-theme="dark"] .bg-\[\#557d7f\] {
+  background-color: #3f6468;
+}
+
+[data-theme="dark"] .bg-\[\#7c6744\] {
+  background-color: #4a3f2a;
+}
+
+[data-theme="dark"] .bg-\[\#679c7e\] {
+  background-color: #3d6b52;
+}
+
+[data-theme="dark"] .text-\[\#7c6744\] {
+  color: #e7d3a6;
+}
+
+[data-theme="dark"] .text-\[\#d3a35d\],
+[data-theme="dark"] .text-\[\#b8892f\] {
+  color: #e3bd7d;
+}
+
+[data-theme="dark"] .text-\[\#98543f\],
+[data-theme="dark"] .text-\[\#9a5844\],
+[data-theme="dark"] .text-\[\#b86b55\],
+[data-theme="dark"] .text-\[\#a46237\] {
+  color: #e0a08a;
+}
+
+[data-theme="dark"] .text-\[\#9c4537\] {
+  color: #e8a292;
+}
+
+[data-theme="dark"] .text-\[\#3f6668\],
+[data-theme="dark"] .text-\[\#46765b\] {
+  color: #a9cfc9;
+}
+
+[data-theme="dark"] .text-\[\#8a6138\],
+[data-theme="dark"] .text-\[\#9a7339\] {
+  color: #d9bd82;
+}
+
+[data-theme="dark"] .text-\[\#8a7350\] {
+  color: #cbb386;
+}
+
+[data-theme="dark"] .text-\[\#6b7d7e\] {
+  color: #a9bdbe;
+}
+
+[data-theme="dark"] .fill-\[\#d3a35d\] {
+  fill: #e3bd7d;
+}
+
+[data-theme="dark"] .border-\[\#eadfc8\],
+[data-theme="dark"] .border-\[\#e6dcc6\],
+[data-theme="dark"] .border-\[\#e4d3ae\] {
+  border-color: #473d28;
+}
+
+[data-theme="dark"] .border-\[\#d8e4e3\] {
+  border-color: #2f4a4d;
+}
+
+[data-theme="dark"] .border-\[\#d3a35d\] {
+  border-color: #6a5530;
+}
+
+[data-theme="dark"] .border-\[\#e6c9c0\],
+[data-theme="dark"] .border-\[\#e6c9bc\],
+[data-theme="dark"] .border-\[\#e2bfb2\] {
+  border-color: #5a3d34;
+}
+
+/* Glassy sidebar and hover overlays need a quieter white on a dark surface. */
+[data-theme="dark"] .bg-white\/55,
+[data-theme="dark"] .bg-white\/50 {
+  background-color: rgba(255, 255, 255, 0.06);
+}
+
+[data-theme="dark"] .bg-white\/80 {
+  background-color: rgba(255, 255, 255, 0.1);
+}
+
+[data-theme="dark"] .bg-white\/12 {
+  background-color: rgba(255, 255, 255, 0.1);
+}
+
+[data-theme="dark"] .hover\:bg-white\/80:hover {
+  background-color: rgba(255, 255, 255, 0.08);
+}
+
+[data-theme="dark"] .hover\:bg-white:hover,
+[data-theme="dark"] .group:hover .group-hover\:bg-white {
+  background-color: #1f363a;
+}
+
+[data-theme="dark"] .border-white\/70,
+[data-theme="dark"] .border-white\/80 {
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+[data-theme="dark"] .from-\[\#e7efee\] {
+  --tw-gradient-from: #1a2c2f;
+}
+
+[data-theme="dark"] .via-\[\#f4f7f4\] {
+  --tw-gradient-via: #1d3033;
+}
+
+[data-theme="dark"] .to-\[\#f6f0e3\] {
+  --tw-gradient-to: #2a2720;
 }
 
 * {

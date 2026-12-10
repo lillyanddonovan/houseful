@@ -1,0 +1,138 @@
+"use client";
+
+import { useEffect, useSyncExternalStore } from "react";
+import { Check, Monitor, Moon, Sun } from "lucide-react";
+import {
+  THEME_CHOICES,
+  THEME_STORAGE_KEY,
+  type ThemeChoice,
+} from "@/lib/theme";
+import { cn } from "@/lib/utils";
+
+const CHOICE_EVENT = "houseful-theme-change";
+
+const META: Record<
+  ThemeChoice,
+  { label: string; hint: string; icon: typeof Sun }
+> = {
+  light: { label: "Light", hint: "Always bright", icon: Sun },
+  dark: { label: "Dark", hint: "Easy on the eyes", icon: Moon },
+  system: { label: "System", hint: "Follow this device", icon: Monitor },
+};
+
+function applyTheme(choice: ThemeChoice) {
+  const dark =
+    choice === "dark" ||
+    (choice === "system" &&
+      window.matchMedia("(prefers-color-scheme: dark)").matches);
+  const root = document.documentElement;
+  root.setAttribute("data-theme", dark ? "dark" : "light");
+  root.style.colorScheme = dark ? "dark" : "light";
+}
+
+function readChoice(): ThemeChoice {
+  try {
+    const value = window.localStorage.getItem(THEME_STORAGE_KEY);
+    if (value === "light" || value === "dark" || value === "system") {
+      return value;
+    }
+  } catch {
+    // Storage can be blocked; fall through to the system default.
+  }
+  return "system";
+}
+
+function serverChoice(): ThemeChoice {
+  return "system";
+}
+
+function subscribe(onChange: () => void) {
+  window.addEventListener("storage", onChange);
+  window.addEventListener(CHOICE_EVENT, onChange);
+  return () => {
+    window.removeEventListener("storage", onChange);
+    window.removeEventListener(CHOICE_EVENT, onChange);
+  };
+}
+
+export function ThemeControl() {
+  const choice = useSyncExternalStore(subscribe, readChoice, serverChoice);
+
+  // Keep the document in sync with the stored choice (and the OS while on
+  // "system"), while the choice itself stays the single source of truth.
+  useEffect(() => {
+    applyTheme(choice);
+  }, [choice]);
+
+  useEffect(() => {
+    if (choice !== "system") return;
+    const query = window.matchMedia("(prefers-color-scheme: dark)");
+    const onChange = () => applyTheme("system");
+    query.addEventListener("change", onChange);
+    return () => query.removeEventListener("change", onChange);
+  }, [choice]);
+
+  const choose = (next: ThemeChoice) => {
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, next);
+    } catch {
+      // The visible choice still applies for this visit.
+    }
+    applyTheme(next);
+    window.dispatchEvent(new Event(CHOICE_EVENT));
+  };
+
+  return (
+    <div>
+      <div
+        role="radiogroup"
+        aria-label="Colour theme"
+        className="grid grid-cols-3 gap-1.5"
+      >
+        {THEME_CHOICES.map((option) => {
+          const { label, hint, icon: Icon } = META[option];
+          const active = choice === option;
+          return (
+            <button
+              key={option}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              onClick={() => choose(option)}
+              className={cn(
+                "relative flex flex-col items-center gap-1.5 rounded-xl border px-2 py-3 text-center transition-all",
+                active
+                  ? "border-strong bg-strong text-white shadow-soft"
+                  : "border-line bg-paper text-deep hover:border-seaglass hover:bg-wash",
+              )}
+            >
+              <Icon
+                className={cn("h-4 w-4", active ? "text-seaglass" : "text-teal")}
+                strokeWidth={1.8}
+              />
+              <span className="text-[11.5px] font-semibold leading-none">
+                {label}
+              </span>
+              <span
+                className={cn(
+                  "text-[9px] leading-none",
+                  active ? "text-white/55" : "text-muted",
+                )}
+              >
+                {hint}
+              </span>
+              {active && (
+                <span className="absolute right-1.5 top-1.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-white text-strong">
+                  <Check className="h-2.5 w-2.5" strokeWidth={3} />
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+      <p className="mt-2 text-[10px] leading-4 text-muted">
+        Saved on this device, so Houseful opens the same way next time.
+      </p>
+    </div>
+  );
+}

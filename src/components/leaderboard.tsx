@@ -215,6 +215,8 @@ export function FairShareSummary({
   );
   const points = doneThisWeek.reduce((sum, task) => sum + task.points, 0);
 
+  // Rebalancing is a grown-ups-only conversation: children keep their own
+  // chores and are never moved into the fairness shuffle.
   const adults = stats
     .filter((entry) => entry.member.role !== "child")
     .sort(

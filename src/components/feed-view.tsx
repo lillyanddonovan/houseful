@@ -213,7 +213,7 @@ export function FeedView({
           <p className="mt-1.5 text-[11.5px] leading-5 text-muted">
             {feedFrequencyLabel(feedFrequency)}. A recap appears here when the
             rhythm comes around and someone opens the feed. Admins can change
-            this in House settings.
+            this in Settings.
           </p>
         </Card>
       </div>

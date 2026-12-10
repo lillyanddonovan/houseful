@@ -4,7 +4,7 @@ import { PageHeader } from "@/components/ui";
 import { requireHousehold } from "@/lib/auth";
 import { feedSchemaReady } from "@/lib/data";
 
-export const metadata = { title: "House settings" };
+export const metadata = { title: "Settings" };
 
 export default async function SettingsPage() {
   const { supabase, household, member, members } = await requireHousehold();
@@ -23,7 +23,7 @@ export default async function SettingsPage() {
   return (
     <div>
       <PageHeader
-        eyebrow="House settings"
+        eyebrow="Settings"
         title="Make the house work your way."
         description="Your profile, the people who share the load, and the rules that keep things fair. Admins control who can add, edit and complete tasks."
       />

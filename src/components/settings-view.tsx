@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   ArrowUpRight,
   Check,
@@ -11,6 +12,7 @@ import {
   Link2,
   Loader2,
   Lock,
+  Palette,
   Plus,
   Rss,
   Settings2,
@@ -57,6 +59,20 @@ import {
   selectClass,
 } from "@/components/ui";
 import { MemberStylePicker } from "@/components/member-style-picker";
+import { ThemeControl } from "@/components/theme-control";
+
+/**
+ * Server actions already revalidate the app layout, but the browser router
+ * keeps its cached payload until told otherwise. Refreshing on success makes a
+ * saved setting visibly stick without a manual reload.
+ */
+function useRefreshOnSuccess(state: ActionState) {
+  const router = useRouter();
+  const success = state?.success;
+  useEffect(() => {
+    if (success) router.refresh();
+  }, [success, router]);
+}
 
 function InlineMessage({ state }: { state: ActionState }) {
   if (!state?.error && !state?.success) return null;
@@ -79,6 +95,7 @@ function ProfileForm({ member }: { member: HouseholdMember }) {
   const [state, formAction, pending] = useActionState(updateProfileAction, null);
   const [emoji, setEmoji] = useState(member.emoji);
   const [color, setColor] = useState(member.color);
+  useRefreshOnSuccess(state);
 
   return (
     <form action={formAction} className="space-y-4">
@@ -177,6 +194,7 @@ function HouseholdRules({
   const [completePolicy, setCompletePolicy] = useState<CompletePolicy>(
     household.task_complete_policy,
   );
+  useRefreshOnSuccess(state);
 
   if (!canManage) {
     return (
@@ -306,6 +324,7 @@ function DisplayPreferences({
   const [feedFrequency, setFeedFrequency] = useState<FeedFrequency>(
     household.feed_frequency ?? "weekly",
   );
+  useRefreshOnSuccess(state);
 
   if (!feedReady) {
     return (
@@ -512,6 +531,8 @@ function MemberRow({
     removeMemberAction,
     null,
   );
+  useRefreshOnSuccess(state);
+  useRefreshOnSuccess(removeState);
 
   const canEditRole =
     member.role !== "owner" &&
@@ -624,6 +645,7 @@ function AddChildForm() {
   const [state, formAction, pending] = useActionState(addChildAction, null);
   const [emoji, setEmoji] = useState("🌞");
   const [color, setColor] = useState("#C49552");
+  useRefreshOnSuccess(state);
 
   return (
     <form action={formAction} className="space-y-4">
@@ -750,6 +772,23 @@ export function SettingsView({
       </div>
 
       <div className="space-y-5">
+        <Card className="p-5">
+          <div className="mb-4 flex items-center gap-2">
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-mist text-teal">
+              <Palette className="h-4 w-4" />
+            </span>
+            <div>
+              <h2 className="font-display text-xl font-medium tracking-[-0.02em] text-deep">
+                Appearance
+              </h2>
+              <p className="text-[10.5px] text-muted">
+                Light, dark, or whatever this device is doing.
+              </p>
+            </div>
+          </div>
+          <ThemeControl />
+        </Card>
+
         <Card className="p-5">
           <div className="mb-4 flex items-center gap-2">
             <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-mist text-teal">
