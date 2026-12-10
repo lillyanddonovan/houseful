@@ -60,7 +60,7 @@ export default async function FeedPage() {
                 href="/app"
                 className="text-[11px] font-semibold text-teal hover:underline"
               >
-                Back to the rooms
+                Back to the areas
               </Link>
             </div>
           </Card>
@@ -71,7 +71,12 @@ export default async function FeedPage() {
               tasks={tasks}
               currentMemberId={member.id}
             />
-            <FairShareSummary members={members} tasks={tasks} rooms={rooms} />
+            <FairShareSummary
+              members={members}
+              tasks={tasks}
+              rooms={rooms}
+              currentMember={member}
+            />
           </div>
         </div>
       </div>

@@ -5,7 +5,7 @@ import { requireHousehold } from "@/lib/auth";
 import { getHouseholdRooms, getHouseholdTasks } from "@/lib/data";
 import { roomHeat } from "@/lib/utils";
 
-export const metadata = { title: "Rooms & rhythms" };
+export const metadata = { title: "Areas & rhythms" };
 
 export default async function RoomsPage() {
   const { supabase, household, member, members } = await requireHousehold();
@@ -24,9 +24,9 @@ export default async function RoomsPage() {
   return (
     <div>
       <PageHeader
-        eyebrow="Rooms & rhythms"
-        title="See the whole house, room by room."
-        description="See which rooms need the most attention. Jobs rise as they wait, and the next layer of routines is always ready when the first one settles."
+        eyebrow="Areas & rhythms"
+        title="See the whole house, area by area."
+        description="See which areas need the most attention. Jobs rise as they wait, and the next layer of routines is always ready when the first one settles."
         action={
           <div className="flex flex-wrap items-center gap-2">
             {hottest && hottest.heat.score > 0 && (
@@ -42,7 +42,7 @@ export default async function RoomsPage() {
             )}
             <ButtonLink href="/app/setup" variant="secondary" size="sm">
               <Plus className="h-3.5 w-3.5" />
-              Room setup wizard
+              Area setup wizard
             </ButtonLink>
           </div>
         }

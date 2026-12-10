@@ -404,13 +404,13 @@ export default async function InsightsPage() {
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-teal">
-                Rooms needing attention
+                Areas needing attention
               </p>
               <h2 className="mt-1 font-display text-2xl font-medium tracking-[-0.03em] text-deep">
                 Which spaces are asking for attention?
               </h2>
               <p className="mt-1 text-[11px] text-muted">
-                Attention rises as each room’s jobs wait past their rhythm. No manual
+                Attention rises as each area’s jobs wait past their rhythm. No manual
                 priority, just time and cadence.
               </p>
             </div>

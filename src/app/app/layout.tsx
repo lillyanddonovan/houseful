@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowRight, Eye } from "lucide-react";
 import { AppNavigation } from "@/components/app-navigation";
 import { HouseholdNudges } from "@/components/household-nudges";
+import { OfflineBanner } from "@/components/offline-banner";
 import { requireHousehold } from "@/lib/auth";
 import { showKidsCorner } from "@/lib/permissions";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
@@ -26,6 +27,7 @@ export default async function AppLayout({
         showKids={showKidsCorner(household, members)}
       />
       <main className="min-h-dvh min-w-0 flex-1 pb-28 lg:pb-0">
+        <OfflineBanner />
         {preview && (
           <div className="border-b border-[#eadfc8] bg-[#f6f0e3]">
             <div className="mx-auto flex w-full max-w-6xl flex-col gap-2 px-4 py-2.5 text-[11px] text-[#7c6744] sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-9">

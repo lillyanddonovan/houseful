@@ -356,12 +356,118 @@ function relativeLastDone(value: string | null) {
   return `Last done ${days} days ago`;
 }
 
+/*
+ * Seasonal months and a one-cycle snooze are stored as small markers inside
+ * the task notes. That keeps the feature working on the existing database
+ * without a migration, and `cleanNotes` hides the markers everywhere the
+ * notes are shown to a person.
+ */
+const SEASON_MARKER = /\[\[season:([0-9,]*)\]\]/;
+const SNOOZE_MARKER = /\[\[snooze:(\d{4}-\d{2}-\d{2})\]\]/;
+
+export const MONTH_LABELS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+] as const;
+
+export function cleanNotes(notes: string | null | undefined) {
+  if (!notes) return null;
+  const cleaned = notes
+    .replace(SEASON_MARKER, "")
+    .replace(SNOOZE_MARKER, "")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  return cleaned || null;
+}
+
+export function seasonMonths(notes: string | null | undefined) {
+  if (!notes) return [] as number[];
+  const match = notes.match(SEASON_MARKER);
+  if (!match) return [] as number[];
+  return match[1]
+    .split(",")
+    .map((value) => Number(value))
+    .filter((value, index, all) => {
+      return (
+        Number.isInteger(value) &&
+        value >= 1 &&
+        value <= 12 &&
+        all.indexOf(value) === index
+      );
+    })
+    .sort((a, b) => a - b);
+}
+
+export function snoozedUntil(notes: string | null | undefined) {
+  if (!notes) return null;
+  const match = notes.match(SNOOZE_MARKER);
+  return match ? match[1] : null;
+}
+
+export function isSnoozed(task: Task, reference = new Date()) {
+  const until = snoozedUntil(task.notes);
+  return until ? until >= toDateKey(reference) : false;
+}
+
+export function composeTaskNotes(
+  notes: string | null | undefined,
+  meta: { seasonMonths?: number[]; snoozedUntil?: string | null },
+) {
+  const base = cleanNotes(notes) ?? "";
+  const parts: string[] = [];
+  if (meta.seasonMonths && meta.seasonMonths.length > 0) {
+    parts.push(`[[season:${[...meta.seasonMonths].sort((a, b) => a - b).join(",")}]]`);
+  }
+  if (meta.snoozedUntil) {
+    parts.push(`[[snooze:${meta.snoozedUntil}]]`);
+  }
+  return [base, ...parts].filter(Boolean).join("\n\n").trim() || null;
+}
+
+export function seasonalLabel(months: number[]) {
+  if (months.length === 0) return "Seasonal";
+  if (months.length === 12) return "All year";
+  return months.map((month) => MONTH_LABELS[month - 1]).join(" · ");
+}
+
+export function inSeason(task: Task, reference = new Date()) {
+  const months = seasonMonths(task.notes);
+  if (months.length === 0) return true;
+  return months.includes(reference.getMonth() + 1);
+}
+
+
 /**
  * Priority is never typed in by hand. It is derived from how long it has been
  * since the job was last done compared with how often it should happen.
  */
 export function taskHeat(task: Task, reference = new Date()): TaskHeat {
   const today = toDateKey(reference);
+
+  if (isSnoozed(task, reference)) {
+    const until = snoozedUntil(task.notes);
+    return {
+      score: 0,
+      tone: "cool",
+      label: "Snoozed",
+      daysOverdue: 0,
+      lastDoneLabel: until
+        ? `Snoozed until ${formatDate(until, { day: "numeric", month: "short" })}`
+        : "Snoozed",
+    };
+  }
+
   const cycle = frequencyDays(task.frequency_interval, task.frequency_unit);
   const dueIn = task.due_date ? daysBetween(today, task.due_date) : null;
   // A repeating job that has never been done starts its clock when it is
@@ -465,7 +571,9 @@ export function buildShortlist(
   memberId: string,
   availableMinutes: number,
 ): Shortlist {
-  const open = tasks.filter((task) => task.status !== "done");
+  const open = tasks.filter(
+    (task) => task.status !== "done" && !isSnoozed(task) && inSeason(task),
+  );
   const mine = open.filter((task) =>
     task.assignees.some((member) => member.id === memberId),
   );

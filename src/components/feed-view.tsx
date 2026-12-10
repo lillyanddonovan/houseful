@@ -172,7 +172,12 @@ export function FeedView({
           currentMemberId={member.id}
         />
 
-        <FairShareSummary members={members} tasks={tasks} rooms={rooms} />
+        <FairShareSummary
+          members={members}
+          tasks={tasks}
+          rooms={rooms}
+          currentMember={member}
+        />
 
         <Card className="p-4">
           <div className="flex items-center gap-2">

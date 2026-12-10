@@ -7,7 +7,7 @@ import { getHouseholdRooms, getHouseholdTasks } from "@/lib/data";
 import { isAdmin } from "@/lib/permissions";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 
-export const metadata = { title: "Set up your rooms" };
+export const metadata = { title: "Set up your areas" };
 
 export default async function SetupPage() {
   const { supabase, household, member, members } = await requireHousehold();
@@ -21,14 +21,14 @@ export default async function SetupPage() {
   return (
     <div>
       <PageHeader
-        eyebrow="Room setup"
+        eyebrow="Area setup"
         title="Give every job a place to live."
-        description="Walk through the house room by room. Pick the spaces that matter, keep the starter jobs that fit, and deal them out between the adults."
+        description="Walk through the house area by area. Pick the spaces that matter, keep the starter jobs that fit, and deal them out between the adults."
         action={
           <div className="flex flex-wrap items-center gap-2">
-            <ButtonLink href="/app/rooms" variant="secondary" size="sm">
+            <ButtonLink href="/app/areas" variant="secondary" size="sm">
               <Sparkles className="h-3.5 w-3.5" />
-              Rooms & rhythms
+              Areas & rhythms
             </ButtonLink>
             {preview && (
               <span className="inline-flex items-center gap-1.5 rounded-full bg-[#f6f0e3] px-3 py-1.5 text-[10px] font-semibold text-[#7c6744]">
@@ -45,7 +45,7 @@ export default async function SetupPage() {
           <p className="flex items-start gap-2 text-[11.5px] leading-5 text-[#7c6744]">
             <KeyRound className="mt-0.5 h-4 w-4 shrink-0" />
             <span>
-              You are looking at sample rooms and jobs. Saving needs Supabase
+              You are looking at sample areas and jobs. Saving needs Supabase
               connected. The setup guide walks through the two migrations and the
               environment variables.
             </span>
@@ -63,20 +63,20 @@ export default async function SetupPage() {
       {!admin ? (
         <Card className="p-6">
           <p className="font-display text-xl font-medium text-deep">
-            An admin sets up the rooms.
+            An admin sets up the areas.
           </p>
           <p className="mt-2 max-w-xl text-[12px] leading-5 text-muted">
-            Room setup changes the shape of the whole house, so it is kept to the
-            owner and admins. You can still see every room and its jobs on the
-            rooms page.
+            Area setup changes the shape of the whole house, so it is kept to the
+            owner and admins. You can still see every area and its jobs on the
+            areas page.
           </p>
           <ButtonLink
-            href="/app/rooms"
+            href="/app/areas"
             variant="secondary"
             size="sm"
             className="mt-4"
           >
-            See the rooms
+            See the areas
             <ArrowRight className="h-3.5 w-3.5" />
           </ButtonLink>
         </Card>
@@ -92,7 +92,7 @@ export default async function SetupPage() {
       <div className="mt-5 rounded-2xl bg-mist/60 px-4 py-3.5 text-[11px] leading-5 text-muted">
         <span className="font-semibold text-deep">Two weeks, not one night.</span>{" "}
         This first pass adds only the starter jobs. The next stages live on the
-        rooms page, ready to layer in when the first rhythm feels normal. A
+        areas page, ready to layer in when the first rhythm feels normal. A
         routine review is prompted about every two months.
       </div>
     </div>

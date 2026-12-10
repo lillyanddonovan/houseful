@@ -324,8 +324,8 @@ export function RoomsHome({
                         <Link
                           href={
                             task.room_id
-                              ? `/app/rooms/${task.room_id}`
-                              : "/app/rooms/whole-house"
+                              ? `/app/areas/${task.room_id}`
+                              : "/app/areas/whole-house"
                           }
                           className="min-w-0 flex-1 truncate text-[11px] text-white/90 hover:underline"
                         >
@@ -419,8 +419,8 @@ export function RoomsHome({
               )}
             >
               {needingAttention > 0
-                ? `${needingAttention} rooms need attention`
-                : "All rooms on track"}
+                ? `${needingAttention} areas need attention`
+                : "All areas on track"}
             </span>
           </div>
         </div>
@@ -435,9 +435,9 @@ export function RoomsHome({
               value={query}
               autoFocus
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search rooms…"
+              placeholder="Search areas…"
               className={cn(inputClass, "pl-10 pr-10")}
-              aria-label="Search rooms"
+              aria-label="Search areas"
             />
             <button
               type="button"
@@ -456,7 +456,7 @@ export function RoomsHome({
             type="button"
             onClick={() => setSearchOpen(true)}
             className="flex h-11 w-11 items-center justify-center rounded-full bg-teal text-white shadow-soft transition-colors hover:bg-[#557d7f]"
-            aria-label="Search rooms"
+            aria-label="Search areas"
           >
             <Search className="h-4 w-4" />
           </button>
@@ -469,7 +469,7 @@ export function RoomsHome({
               value={sort}
               onChange={(event) => setSort(event.target.value as SortMode)}
               className="bg-transparent text-[11.5px] font-medium text-deep focus:outline-none"
-              aria-label="Sort rooms"
+              aria-label="Sort areas"
             >
               <option value="attention">Needs attention</option>
               <option value="name">A – Z</option>
@@ -478,7 +478,7 @@ export function RoomsHome({
           </label>
           <ButtonLink href="/app/setup" size="sm" className="hidden sm:inline-flex">
             <Plus className="h-3.5 w-3.5" />
-            Add room
+            Add area
           </ButtonLink>
         </div>
       </div>
@@ -486,17 +486,17 @@ export function RoomsHome({
       {roomRows.length === 0 && wholeHouseTasks.length === 0 ? (
         <Card className="p-6">
           <EmptyState
-            title={query ? "No matching rooms" : `Set up ${householdName}`}
+            title={query ? "No matching areas" : `Set up ${householdName}`}
             description={
               query
-                ? "Try another room name or clear your search."
-                : "Pick your rooms and starter chores to see each space at a glance."
+                ? "Try another area name or clear your search."
+                : "Pick your areas and starter chores to see each space at a glance."
             }
             action={
               !query && (
                 <ButtonLink href="/app/setup" size="sm">
                   <Sparkles className="h-3.5 w-3.5" />
-                  Open room setup
+                  Open area setup
                 </ButtonLink>
               )
             }
@@ -507,7 +507,7 @@ export function RoomsHome({
           {roomRows.map(({ room, openCount, heat }) => (
             <RoomRow
               key={room.id}
-              href={`/app/rooms/${room.id}`}
+              href={`/app/areas/${room.id}`}
               emoji={room.emoji}
               name={room.name}
               openCount={openCount}
@@ -517,7 +517,7 @@ export function RoomsHome({
 
           {wholeHouseTasks.length > 0 && !query.trim() && (
             <RoomRow
-              href="/app/rooms/whole-house"
+              href="/app/areas/whole-house"
               emoji="🏠"
               name="Whole house"
               openCount={wholeHouseOpen}
@@ -528,8 +528,8 @@ export function RoomsHome({
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-        <ButtonLink href="/app/rooms" variant="ghost" size="sm">
-          Manage &amp; edit rooms
+        <ButtonLink href="/app/areas" variant="ghost" size="sm">
+          Manage &amp; edit areas
         </ButtonLink>
 
         {showKids && kids.length > 0 && (
@@ -550,7 +550,7 @@ export function RoomsHome({
       <Link
         href="/app/setup"
         className="fixed bottom-24 right-5 z-20 flex h-14 w-14 items-center justify-center rounded-full bg-teal text-white shadow-[0_18px_40px_-14px_rgba(48,75,80,0.65)] transition-transform active:scale-95 sm:hidden"
-        aria-label="Add a room"
+        aria-label="Add an area"
       >
         <Plus className="h-6 w-6" />
       </Link>

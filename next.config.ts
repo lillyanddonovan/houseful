@@ -12,6 +12,20 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  async redirects() {
+    return [
+      {
+        source: "/app/rooms",
+        destination: "/app/areas",
+        permanent: true,
+      },
+      {
+        source: "/app/rooms/:path*",
+        destination: "/app/areas/:path*",
+        permanent: true,
+      },
+    ];
+  },
 };
 
 export default nextConfig;

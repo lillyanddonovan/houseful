@@ -15,8 +15,8 @@ const emojiSchema = z.string().trim().min(1).max(12).default("🏠");
 const roomNameSchema = z
   .string()
   .trim()
-  .min(1, "Give the room a name.")
-  .max(60, "Keep room names under 60 characters.");
+  .min(1, "Give the area a name.")
+  .max(60, "Keep area names under 60 characters.");
 
 function nullableInt(min: number, max: number) {
   return z
@@ -123,14 +123,14 @@ export async function saveRoomSetupAction(
   const context = await getActionContext();
   if ("error" in context) return { error: context.error };
   if (!isAdmin(context.member)) {
-    return { error: "Only household admins can set up rooms." };
+    return { error: "Only household admins can set up areas." };
   }
 
   const payload = parseJson(formData.get("payload"));
   const parsed = setupPayloadSchema.safeParse(payload);
   if (!parsed.success) {
     return {
-      error: parsed.error.issues[0]?.message ?? "Check the room setup.",
+      error: parsed.error.issues[0]?.message ?? "Check the area setup.",
     };
   }
 
@@ -262,7 +262,7 @@ export async function createRoomAction(
   const context = await getActionContext();
   if ("error" in context) return { error: context.error };
   if (!isAdmin(context.member)) {
-    return { error: "Only household admins can add rooms." };
+    return { error: "Only household admins can add areas." };
   }
 
   const parsed = z
@@ -273,7 +273,7 @@ export async function createRoomAction(
     });
 
   if (!parsed.success) {
-    return { error: parsed.error.issues[0]?.message ?? "Check the room." };
+    return { error: parsed.error.issues[0]?.message ?? "Check the area." };
   }
 
   const { data: last } = await context.supabase
@@ -304,7 +304,7 @@ export async function updateRoomAction(
   const context = await getActionContext();
   if ("error" in context) return { error: context.error };
   if (!isAdmin(context.member)) {
-    return { error: "Only household admins can edit rooms." };
+    return { error: "Only household admins can edit areas." };
   }
 
   const roomId = String(formData.get("roomId") ?? "");
@@ -321,7 +321,7 @@ export async function updateRoomAction(
     });
 
   if (!parsed.success) {
-    return { error: parsed.error.issues[0]?.message ?? "Check the room." };
+    return { error: parsed.error.issues[0]?.message ?? "Check the area." };
   }
 
   const { error } = await context.supabase
@@ -333,7 +333,7 @@ export async function updateRoomAction(
   if (error) return { error: friendlySupabaseError(error.message) };
 
   refreshApp();
-  return { success: "Room updated." };
+  return { success: "Area updated." };
 }
 
 export async function deleteRoomAction(
@@ -343,12 +343,12 @@ export async function deleteRoomAction(
   const context = await getActionContext();
   if ("error" in context) return { error: context.error };
   if (!isAdmin(context.member)) {
-    return { error: "Only household admins can remove rooms." };
+    return { error: "Only household admins can remove areas." };
   }
 
   const roomId = String(formData.get("roomId") ?? "");
   if (!z.string().uuid().safeParse(roomId).success) {
-    return { error: "That room could not be found." };
+    return { error: "That area could not be found." };
   }
 
   const { error } = await context.supabase
@@ -360,7 +360,7 @@ export async function deleteRoomAction(
   if (error) return { error: friendlySupabaseError(error.message) };
 
   refreshApp();
-  return { success: "Room removed. Its tasks are still in the house." };
+  return { success: "Area removed. Its jobs are still in the house." };
 }
 
 export async function addSuggestedTaskAction(
@@ -401,7 +401,7 @@ export async function addSuggestedTaskAction(
     .eq("household_id", context.household.id)
     .maybeSingle();
 
-  if (!room) return { error: "Choose a room from this house." };
+  if (!room) return { error: "Choose an area from this house." };
 
   const { error } = await context.supabase.from("tasks").insert({
     household_id: context.household.id,

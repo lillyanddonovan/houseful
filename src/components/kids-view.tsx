@@ -17,6 +17,7 @@ import {
 } from "@/components/ui";
 import { CATEGORY_META } from "@/lib/constants";
 import {
+  cleanNotes,
   cn,
   dueMeta,
   firstName,
@@ -97,9 +98,9 @@ function KidChoreCard({
         >
           {task.title}
         </h3>
-        {task.notes && !isDone && (
+        {cleanNotes(task.notes) && !isDone && (
           <p className="mt-1.5 line-clamp-2 text-[11.5px] leading-5 text-muted">
-            {task.notes}
+            {cleanNotes(task.notes)}
           </p>
         )}
       </div>

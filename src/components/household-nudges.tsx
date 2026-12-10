@@ -13,7 +13,7 @@ export function HouseholdNudges({
 }) {
   const pathname = usePathname();
   const showSetup = !setupComplete && pathname !== "/app/setup";
-  const showReview = reviewDue && pathname !== "/app/rooms";
+  const showReview = reviewDue && pathname !== "/app/areas";
 
   if (!showSetup && !showReview) return null;
 
@@ -29,7 +29,7 @@ export function HouseholdNudges({
           </span>
           <span className="min-w-0 flex-1">
             <span className="block font-semibold">
-              Set up the rooms in your house.
+              Set up the areas in your house.
             </span>
             <span className="block text-[10.5px] text-muted">
               Pick the spaces, keep the starter jobs, and deal the cards between
@@ -41,7 +41,7 @@ export function HouseholdNudges({
       )}
       {showReview && (
         <Link
-          href="/app/rooms"
+          href="/app/areas"
           className="flex items-center gap-3 rounded-2xl border border-[#e4d3ae] bg-[#f6f0e3] px-4 py-3 text-[11.5px] text-[#7c6744] transition-colors hover:border-[#d3a35d]"
         >
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-paper text-[#7c6744]">
@@ -52,7 +52,7 @@ export function HouseholdNudges({
               It has been a couple of months. Time for a rhythm check.
             </span>
             <span className="block text-[10.5px] text-[#8a7350]">
-              Review the rooms, retire what no longer fits, and layer in what is
+              Review the areas, retire what no longer fits, and layer in what is
               missing.
             </span>
           </span>

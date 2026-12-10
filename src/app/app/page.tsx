@@ -5,7 +5,7 @@ import { getHouseholdRooms, getHouseholdTasks } from "@/lib/data";
 import { showKidsCorner } from "@/lib/permissions";
 import { firstName, greeting } from "@/lib/utils";
 
-export const metadata = { title: "Rooms" };
+export const metadata = { title: "Areas" };
 
 export default async function AppHomePage() {
   const { supabase, household, member, members } = await requireHousehold();
@@ -21,7 +21,7 @@ export default async function AppHomePage() {
       <PageHeader
         eyebrow={household.name}
         title={`${greeting()}, ${firstName(member.display_name)}.`}
-        description="Tap any room to see its tasks, when each one was last cleaned, and what needs attention."
+        description="Tap any area to see its tasks, when each one was last cleaned, and what needs attention."
       />
       <RoomsHome
         rooms={rooms}

@@ -3,7 +3,7 @@ import { RoomDetailView } from "@/components/room-detail-view";
 import { requireHousehold } from "@/lib/auth";
 import { getHouseholdRooms, getHouseholdTasks } from "@/lib/data";
 
-export const metadata = { title: "Room tasks" };
+export const metadata = { title: "Area tasks" };
 
 export default async function RoomDetailPage({
   params,

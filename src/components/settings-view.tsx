@@ -334,16 +334,14 @@ function DisplayPreferences({
             {FEED_FREQUENCY_LABELS[household.feed_frequency] ?? "Not set up yet"}
           </dd>
         </div>
-        <div className="flex items-center justify-between gap-3 rounded-xl bg-wash px-3.5 py-2.5">
-          <dt className="text-muted">Kids’ corner</dt>
-          <dd className="font-medium text-deep">
-            {!hasKids
-              ? "Hidden until a child is added"
-              : household.show_kids_corner
-                ? "Visible"
-                : "Hidden"}
-          </dd>
-        </div>
+        {hasKids && (
+          <div className="flex items-center justify-between gap-3 rounded-xl bg-wash px-3.5 py-2.5">
+            <dt className="text-muted">Kids’ corner</dt>
+            <dd className="font-medium text-deep">
+              {household.show_kids_corner ? "Visible" : "Hidden"}
+            </dd>
+          </div>
+        )}
       </div>
     );
   }
@@ -370,34 +368,29 @@ function DisplayPreferences({
         />
       </div>
 
-      <div className="flex items-center justify-between gap-3 rounded-xl border border-line bg-wash px-3.5 py-3">
-        <div>
+      {hasKids && (
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-line bg-wash px-3.5 py-3">
           <p className="text-[12px] font-semibold text-deep">Kids’ corner</p>
-          <p className="text-[10.5px] leading-4 text-muted">
-            {hasKids
-              ? "Show the kids’ screen, nav item and home card. Chores and stars stay safe while it is hidden."
-              : "Stays hidden until at least one child profile is added below. Chores and stars stay safe while it is hidden."}
-          </p>
-        </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={showKids}
-          onClick={() => setShowKids((value) => !value)}
-          className={cn(
-            "relative h-6 w-11 shrink-0 rounded-full transition-colors",
-            showKids ? "bg-teal" : "bg-seaglass/70",
-          )}
-          aria-label="Show kids’ corner"
-        >
-          <span
+          <button
+            type="button"
+            role="switch"
+            aria-checked={showKids}
+            onClick={() => setShowKids((value) => !value)}
             className={cn(
-              "absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-all",
-              showKids ? "left-[22px]" : "left-0.5",
+              "relative h-6 w-11 shrink-0 rounded-full transition-colors",
+              showKids ? "bg-teal" : "bg-seaglass/70",
             )}
-          />
-        </button>
-      </div>
+            aria-label="Show kids’ corner"
+          >
+            <span
+              className={cn(
+                "absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-all",
+                showKids ? "left-[22px]" : "left-0.5",
+              )}
+            />
+          </button>
+        </div>
+      )}
 
       <input
         type="hidden"
@@ -803,16 +796,16 @@ export function SettingsView({
             </span>
             <div>
               <h2 className="font-display text-xl font-medium tracking-[-0.02em] text-deep">
-                Rooms setup
+                Areas setup
               </h2>
               <p className="text-[10.5px] text-muted">
-                Add rooms and layer in more starter jobs.
+                Add areas and layer in more starter jobs.
               </p>
             </div>
           </div>
           <p className="text-[11.5px] leading-5 text-muted">
             The setup wizard stays available after onboarding. Use it to map new
-            spaces, rename rooms, and pull in the next wave of suggested jobs.
+            spaces, rename areas, and pull in the next wave of suggested jobs.
           </p>
           <ButtonLink
             href="/app/setup"
@@ -820,7 +813,7 @@ export function SettingsView({
             size="sm"
             className="mt-3"
           >
-            Open room setup
+            Open area setup
             <ArrowUpRight className="h-3.5 w-3.5" />
           </ButtonLink>
         </Card>

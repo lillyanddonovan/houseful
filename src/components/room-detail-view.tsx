@@ -6,13 +6,20 @@ import {
   ArrowLeft,
   Check,
   Clock,
+  Leaf,
   Loader2,
   Pencil,
   Plus,
   Repeat,
   Star,
+  Sunrise,
 } from "lucide-react";
-import { completeTaskAction } from "@/app/actions/tasks";
+import {
+  completeTaskAction,
+  snoozeTaskAction,
+  unsnoozeTaskAction,
+} from "@/app/actions/tasks";
+import { addSuggestedTaskAction } from "@/app/actions/rooms";
 import { Modal } from "@/components/modal";
 import { TaskForm } from "@/components/task-form";
 import {
@@ -37,11 +44,16 @@ import {
   effectiveDuration,
   formatMinutes,
   attentionLabel,
+  frequencyLabel,
+  isSnoozed,
   roomHeat,
+  seasonMonths,
+  seasonalLabel,
   sortByHeat,
   taskFrequencyLabel,
   taskHeat,
 } from "@/lib/utils";
+import { suggestionForRoomName } from "@/lib/room-catalog";
 
 function completionTarget(task: Task, currentMember: HouseholdMember) {
   if (task.assignees.some((member) => member.id === currentMember.id)) {
@@ -77,6 +89,8 @@ function RoomTaskCard({
   const tone = attentionTone(heat.score);
   const canComplete = canCompleteTask(currentMember, household, task);
   const canEdit = canEditTask(currentMember, household, task, currentMember.user_id ?? "");
+  const snoozed = isSnoozed(task);
+  const months = seasonMonths(task.notes);
 
   const complete = () => {
     setError(null);
@@ -85,6 +99,17 @@ function RoomTaskCard({
         task.id,
         completionTarget(task, currentMember),
       );
+      if (result?.error) setError(result.error);
+      else router.refresh();
+    });
+  };
+
+  const toggleSnooze = () => {
+    setError(null);
+    startTransition(async () => {
+      const result = snoozed
+        ? await unsnoozeTaskAction(task.id)
+        : await snoozeTaskAction(task.id);
       if (result?.error) setError(result.error);
       else router.refresh();
     });
@@ -127,14 +152,25 @@ function RoomTaskCard({
               </p>
               <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-muted">
                 <span>{heat.lastDoneLabel}</span>
-                {task.frequency_interval && task.frequency_unit && (
+                {months.length > 0 ? (
                   <>
                     <span className="h-0.5 w-0.5 rounded-full bg-seaglass" />
                     <span className="inline-flex items-center gap-1">
-                      <Repeat className="h-3 w-3" />
-                      {taskFrequencyLabel(task)}
+                      <Leaf className="h-3 w-3" />
+                      {seasonalLabel(months)}
                     </span>
                   </>
+                ) : (
+                  task.frequency_interval &&
+                  task.frequency_unit && (
+                    <>
+                      <span className="h-0.5 w-0.5 rounded-full bg-seaglass" />
+                      <span className="inline-flex items-center gap-1">
+                        <Repeat className="h-3 w-3" />
+                        {taskFrequencyLabel(task)}
+                      </span>
+                    </>
+                  )
                 )}
                 <span className="h-0.5 w-0.5 rounded-full bg-seaglass" />
                 <span className="inline-flex items-center gap-1">
@@ -143,6 +179,13 @@ function RoomTaskCard({
                 </span>
               </div>
             </div>
+
+            {!isDone && heat.daysOverdue > 0 && (
+              <p className="mt-1.5 text-[10.5px] font-medium text-[#98543f]">
+                {heat.daysOverdue} {heat.daysOverdue === 1 ? "day" : "days"} past
+                its rhythm
+              </p>
+            )}
 
             <div className="flex shrink-0 items-center gap-2">
               <PointsPill points={task.points} />
@@ -168,6 +211,26 @@ function RoomTaskCard({
               <span className={cn("shrink-0 text-[10px] font-semibold", tone.text)}>
                 {attentionLabel(heat.score)}
               </span>
+              {canEdit && (
+                <button
+                  type="button"
+                  onClick={toggleSnooze}
+                  disabled={pending}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-line bg-paper px-2 py-1 text-[9.5px] font-semibold text-muted transition-colors hover:border-seaglass hover:text-deep disabled:opacity-50"
+                  title={
+                    snoozed
+                      ? "Bring this job back now"
+                      : "Skip one cycle without losing its history"
+                  }
+                >
+                  {pending ? (
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                  ) : (
+                    <Sunrise className="h-3 w-3" />
+                  )}
+                  {snoozed ? "Wake it up" : "Not now"}
+                </button>
+              )}
             </div>
           )}
 
@@ -200,11 +263,90 @@ export function RoomDetailView({
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Task | undefined>(undefined);
   const [showCompleted, setShowCompleted] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerPending, setPickerPending] = useState<string | null>(null);
+  const [pickerMessage, setPickerMessage] = useState<string | null>(null);
+  const [pickerRunning, startPicker] = useTransition();
+  const router = useRouter();
 
   const openTasks = sortByHeat(tasks.filter((task) => task.status !== "done"));
   const doneTasks = tasks.filter((task) => task.status === "done");
   const heat = roomHeat(tasks);
   const allowCreate = canCreateTask(currentMember, household);
+
+  const suggestion = room ? suggestionForRoomName(room.name) : null;
+  const existingTitles = new Set(
+    tasks.map((task) => task.title.trim().toLowerCase()),
+  );
+  const pickable = (suggestion?.tasks ?? []).filter(
+    (task) => !existingTitles.has(task.title.trim().toLowerCase()),
+  );
+
+  const groups = [
+    {
+      key: "now",
+      label: "Needs doing now",
+      hint: "Past its rhythm or nearly there.",
+      tasks: openTasks.filter((task) => {
+        const item = taskHeat(task);
+        return item.tone === "critical" || item.daysOverdue > 0;
+      }),
+    },
+    {
+      key: "soon",
+      label: "Coming up",
+      hint: "Warming up, but not urgent yet.",
+      tasks: openTasks.filter((task) => {
+        const item = taskHeat(task);
+        return (
+          item.tone !== "critical" &&
+          item.daysOverdue === 0 &&
+          (item.tone === "hot" || item.tone === "warm")
+        );
+      }),
+    },
+    {
+      key: "later",
+      label: "On the rhythm",
+      hint: "Doing fine for now.",
+      tasks: openTasks.filter((task) => {
+        const item = taskHeat(task);
+        return (
+          item.tone !== "critical" &&
+          item.daysOverdue === 0 &&
+          item.tone !== "hot" &&
+          item.tone !== "warm"
+        );
+      }),
+    },
+  ].filter((group) => group.tasks.length > 0);
+
+  const addSuggestion = (title: string) => {
+    if (!room) return;
+    const item = (suggestion?.tasks ?? []).find((task) => task.title === title);
+    if (!item) return;
+    setPickerPending(title);
+    setPickerMessage(null);
+    startPicker(async () => {
+      const formData = new FormData();
+      formData.set("roomId", room.id);
+      formData.set("title", item.title);
+      formData.set("notes", item.notes ?? "");
+      formData.set("category", item.category);
+      formData.set("points", String(item.points));
+      formData.set("durationMinutes", String(item.durationMinutes));
+      formData.set("frequencyInterval", String(item.interval));
+      formData.set("frequencyUnit", item.unit);
+      const result = await addSuggestedTaskAction(null, formData);
+      setPickerPending(null);
+      if (result?.error) {
+        setPickerMessage(result.error);
+        return;
+      }
+      setPickerMessage(result?.success ?? null);
+      router.refresh();
+    });
+  };
 
   return (
     <div className="space-y-5">
@@ -212,22 +354,53 @@ export function RoomDetailView({
         <div className="flex items-center gap-3">
           <ButtonLink href="/app" variant="ghost" size="sm">
             <ArrowLeft className="h-4 w-4" />
-            Rooms
+            Areas
           </ButtonLink>
         </div>
-        {allowCreate && (
-          <Button
-            type="button"
-            size="sm"
-            onClick={() => {
-              setEditing(undefined);
-              setModalOpen(true);
-            }}
-          >
-            <Plus className="h-3.5 w-3.5" />
-            Add task
-          </Button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {room ? (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                setPickerMessage(null);
+                setPickerOpen(true);
+              }}
+              disabled={pickable.length === 0}
+              title={
+                pickable.length === 0
+                  ? "Every suggested job for this area is already in the house."
+                  : "Pick from the ready-made list for this area"
+              }
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Pick from the list
+              {pickable.length > 0 && (
+                <span className="ml-0.5 rounded-full bg-teal/10 px-1.5 text-[9.5px] text-teal">
+                  {pickable.length}
+                </span>
+              )}
+            </Button>
+          ) : (
+            <ButtonLink href="/app/setup" variant="secondary" size="sm">
+              Choose areas
+            </ButtonLink>
+          )}
+          {allowCreate && (
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => {
+                setEditing(undefined);
+                setModalOpen(true);
+              }}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Add task
+            </Button>
+          )}
+        </div>
       </div>
 
       <Card className="p-5">
@@ -259,23 +432,47 @@ export function RoomDetailView({
       {openTasks.length === 0 ? (
         <Card className="p-6">
           <EmptyState
-            title="Nothing waiting in this room"
-            description="All tasks here are done. Add a new task or check back as rhythms warm up."
+            title="Nothing waiting in this area"
+            description="All tasks here are done. Pick a job from the list or check back as rhythms warm up."
+            action={
+              room && pickable.length > 0 ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => setPickerOpen(true)}
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Pick from the list
+                </Button>
+              ) : undefined
+            }
           />
         </Card>
       ) : (
-        <div className="space-y-2.5">
-          {openTasks.map((task) => (
-            <RoomTaskCard
-              key={task.id}
-              task={task}
-              household={household}
-              currentMember={currentMember}
-              onEdit={() => {
-                setEditing(task);
-                setModalOpen(true);
-              }}
-            />
+        <div className="space-y-4">
+          {groups.map((group) => (
+            <div key={group.key}>
+              <div className="mb-1.5 flex items-baseline justify-between gap-2 px-1">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
+                  {group.label}
+                </p>
+                <p className="text-[9.5px] text-muted">{group.hint}</p>
+              </div>
+              <div className="space-y-2.5">
+                {group.tasks.map((task) => (
+                  <RoomTaskCard
+                    key={task.id}
+                    task={task}
+                    household={household}
+                    currentMember={currentMember}
+                    onEdit={() => {
+                      setEditing(task);
+                      setModalOpen(true);
+                    }}
+                  />
+                ))}
+              </div>
+            </div>
           ))}
         </div>
       )}
@@ -311,6 +508,76 @@ export function RoomDetailView({
       )}
 
       <Modal
+        open={pickerOpen}
+        onClose={() => setPickerOpen(false)}
+        title={`Pick jobs for ${room?.name ?? "this area"}`}
+      >
+        <div className="space-y-3">
+          <p className="text-[11.5px] leading-5 text-muted">
+            Ready-made jobs for this area, with a suggested rhythm, effort and
+            duration. Add the ones that fit — you can rename or tweak any of them
+            later.
+          </p>
+
+          {pickerMessage && (
+            <p className="rounded-xl bg-[#e7f0ef] px-3 py-2 text-[11px] text-[#3f6668]">
+              {pickerMessage}
+            </p>
+          )}
+
+          {pickable.length === 0 ? (
+            <p className="rounded-xl bg-wash px-3 py-2.5 text-[11px] text-muted">
+              Every suggested job for this area is already in the house.
+            </p>
+          ) : (
+            <ul className="max-h-[55vh] space-y-2 overflow-y-auto pr-1">
+              {pickable.map((item) => {
+                const busy = pickerRunning && pickerPending === item.title;
+                return (
+                  <li
+                    key={item.title}
+                    className="flex items-start gap-3 rounded-xl border border-line bg-paper px-3 py-2.5"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[12px] font-semibold leading-4 text-deep">
+                        {item.title}
+                      </p>
+                      <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[9.5px] text-muted">
+                        <span className="inline-flex items-center gap-0.5">
+                          <Clock className="h-2.5 w-2.5" />
+                          {item.durationMinutes}m
+                        </span>
+                        <span className="inline-flex items-center gap-0.5">
+                          <Star className="h-2.5 w-2.5 fill-[#d3a35d] text-[#d3a35d]" />
+                          {item.points}
+                        </span>
+                        <span>{frequencyLabel(item.interval, item.unit)}</span>
+                      </p>
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      className="h-7 shrink-0 px-2 text-[10px]"
+                      disabled={busy}
+                      onClick={() => addSuggestion(item.title)}
+                    >
+                      {busy ? (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      ) : (
+                        <Plus className="h-3 w-3" />
+                      )}
+                      Add
+                    </Button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      </Modal>
+
+      <Modal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
         title={editing ? "Edit task" : `Add task to ${room?.name ?? "Whole house"}`}
@@ -324,6 +591,21 @@ export function RoomDetailView({
           onDone={() => setModalOpen(false)}
         />
       </Modal>
+
+      {allowCreate && !modalOpen && (
+        <button
+          type="button"
+          onClick={() => {
+            setEditing(undefined);
+            setModalOpen(true);
+          }}
+          className="fixed bottom-24 right-5 z-20 flex h-14 w-14 items-center justify-center rounded-full bg-teal text-white shadow-[0_18px_40px_-14px_rgba(48,75,80,0.65)] transition-transform active:scale-95 sm:bottom-8"
+          aria-label="Add a task"
+          title="Add a task"
+        >
+          <Plus className="h-6 w-6" />
+        </button>
+      )}
     </div>
   );
 }

@@ -17,15 +17,22 @@ import {
   Clock,
   GripVertical,
   Loader2,
+  Undo2,
 } from "lucide-react";
-import { rescheduleTaskAction } from "@/app/actions/tasks";
+import {
+  completeTaskAction,
+  rescheduleTaskAction,
+} from "@/app/actions/tasks";
 import { ButtonLink, ProgressBar, attentionTone } from "@/components/ui";
 import { buildWeekPlan } from "@/lib/calendar";
 import { DEFAULT_PLAN_MINUTES, usePlanWindow } from "@/lib/plan-window";
+import { isAdult } from "@/lib/permissions";
 import type { HouseholdMember, Task } from "@/lib/types";
 import {
   addDays,
+  buildShortlist,
   cn,
+  effectiveDuration,
   firstName,
   formatDateTime,
   formatMinutes,
@@ -64,7 +71,14 @@ export function CalendarView({
     fromKey: string;
   } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [lastMove, setLastMove] = useState<{
+    taskId: string;
+    previousDue: string | null;
+    title: string;
+  } | null>(null);
+  const [completingId, setCompletingId] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const [completing, startComplete] = useTransition();
 
   const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pressOrigin = useRef<{ x: number; y: number } | null>(null);
@@ -86,6 +100,42 @@ export function CalendarView({
     [tasks, weekStart, windowMinutes, member.id],
   );
   const weekEnd = addDays(weekStart, 6);
+
+  const fitsToday = useMemo(
+    () => buildShortlist(tasks, member.id, windowMinutes),
+    [tasks, member.id, windowMinutes],
+  );
+
+  const completionTarget = (task: Task) => {
+    if (task.assignees.some((person) => person.id === member.id)) {
+      return member.id;
+    }
+    if (
+      isAdult(member) &&
+      task.assignees.length === 1 &&
+      task.assignees[0].role === "child"
+    ) {
+      return task.assignees[0].id;
+    }
+    return member.id;
+  };
+
+  const complete = (task: Task) => {
+    setCompletingId(task.id);
+    setMessage(null);
+    startComplete(async () => {
+      const result = await completeTaskAction(
+        task.id,
+        completionTarget(task),
+      );
+      setCompletingId(null);
+      if (result?.error) {
+        setMessage(result.error);
+        return;
+      }
+      router.refresh();
+    });
+  };
 
   const clearPress = () => {
     if (pressTimer.current) {
@@ -139,6 +189,28 @@ export function CalendarView({
         return;
       }
       setMessage(null);
+      setLastMove({
+        taskId: task.id,
+        previousDue: task.due_date ?? null,
+        title: task.title,
+      });
+      router.refresh();
+    });
+  };
+
+  const undoMove = () => {
+    if (!lastMove) return;
+    startTransition(async () => {
+      const result = await rescheduleTaskAction(
+        lastMove.taskId,
+        lastMove.previousDue,
+      );
+      if (result?.error) {
+        setMessage(result.error);
+        return;
+      }
+      setLastMove(null);
+      setMessage(null);
       router.refresh();
     });
   };
@@ -191,12 +263,12 @@ export function CalendarView({
         <Link
           href="/app"
           className="inline-flex items-center gap-1.5 rounded-full border border-line bg-paper px-3 py-1.5 text-[10.5px] font-medium text-muted transition-colors hover:border-seaglass hover:text-deep"
-          title="Your daily time budget is set on the Rooms tab"
+          title="Your daily time budget is set on the Areas tab"
         >
           <Clock className="h-3.5 w-3.5 text-teal" />
           Planning {windowMinutes} min a day
           <span className="text-seaglass">·</span>
-          <span className="font-semibold text-teal">Change on Rooms</span>
+          <span className="font-semibold text-teal">Change in Areas</span>
         </Link>
       </div>
 
@@ -240,6 +312,80 @@ export function CalendarView({
         </p>
       )}
 
+      {lastMove && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#d8e4e3] bg-[#eef4f3] px-3.5 py-2.5 text-[11.5px] text-deep">
+          <span className="min-w-0 truncate">
+            Moved <strong className="font-semibold">{lastMove.title}</strong>.
+          </span>
+          <button
+            type="button"
+            onClick={undoMove}
+            disabled={pending}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-paper px-2.5 py-1 text-[10.5px] font-semibold text-teal transition-colors hover:bg-white disabled:opacity-50"
+          >
+            <Undo2 className="h-3 w-3" />
+            Undo move
+          </button>
+        </div>
+      )}
+
+      <div className="rounded-2xl border border-line bg-paper p-3 shadow-soft">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
+            <Clock className="h-3.5 w-3.5 text-teal" />
+            Fits in your {windowMinutes} min today
+          </p>
+          <span className="text-[10px] font-medium text-deep">
+            {fitsToday.selected.length}{" "}
+            {fitsToday.selected.length === 1 ? "job" : "jobs"} ·{" "}
+            {formatMinutes(fitsToday.totalMinutes)}
+            {fitsToday.waiting.length > 0
+              ? ` · ${fitsToday.waiting.length} waiting`
+              : ""}
+          </span>
+        </div>
+        {fitsToday.selected.length === 0 ? (
+          <p className="mt-1.5 text-[10.5px] text-muted">
+            Every open job takes longer than this window. Try a bigger one on the
+            Areas tab, or enjoy the break.
+          </p>
+        ) : (
+          <ul className="mt-2 flex flex-wrap gap-1.5">
+            {fitsToday.selected.map((task) => (
+              <li
+                key={task.id}
+                className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-line bg-wash/70 py-1 pl-2 pr-1 text-[10.5px] text-deep"
+              >
+                <span aria-hidden="true">{task.room?.emoji ?? "🏠"}</span>
+                <button
+                  type="button"
+                  onClick={() => setExpandedId(task.id)}
+                  className="max-w-[11rem] truncate font-medium hover:underline"
+                >
+                  {task.title}
+                </button>
+                <span className="shrink-0 text-[9px] text-muted">
+                  {formatMinutes(effectiveDuration(task))}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => complete(task)}
+                  disabled={completing && completingId === task.id}
+                  className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-teal text-white transition-opacity disabled:opacity-50"
+                  aria-label={`Complete ${task.title}`}
+                >
+                  {completing && completingId === task.id ? (
+                    <Loader2 className="h-2.5 w-2.5 animate-spin" />
+                  ) : (
+                    <Check className="h-2.5 w-2.5" strokeWidth={3} />
+                  )}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
       <div className="-mx-1 flex snap-x gap-2 overflow-x-auto px-1 pb-2 md:mx-0 md:grid md:grid-cols-7 md:gap-2.5 md:overflow-visible md:px-0 md:pb-0">
         {plan.days.map((day) => {
           const ratio = windowMinutes > 0 ? day.minutes / windowMinutes : 0;
@@ -269,8 +415,9 @@ export function CalendarView({
                     "text-[9.5px] font-medium tabular-nums",
                     over ? "text-[#98543f]" : "text-muted",
                   )}
+                  title={`${day.minutes} of ${windowMinutes} minutes planned`}
                 >
-                  {day.minutes > 0 ? formatMinutes(day.minutes) : "—"}
+                  {day.minutes > 0 ? `${day.minutes}/${windowMinutes}m` : "—"}
                 </p>
               </div>
               <p className="font-display text-lg font-medium leading-tight text-deep">
@@ -369,8 +516,8 @@ export function CalendarView({
                             <Link
                               href={
                                 task.room_id
-                                  ? `/app/rooms/${task.room_id}`
-                                  : "/app/rooms/whole-house"
+                                  ? `/app/areas/${task.room_id}`
+                                  : "/app/areas/whole-house"
                               }
                               className="font-semibold text-teal hover:underline"
                             >
@@ -434,10 +581,10 @@ export function CalendarView({
       <div className="flex flex-col gap-2 text-[10.5px] leading-4 text-muted sm:flex-row sm:items-center sm:justify-between">
         <p>
           Tap a job for the details. Hold one and tap a day to move it. Today
-          uses the same time budget as the Rooms tab.
+          uses the same time budget as the Areas tab.
         </p>
-        <ButtonLink href="/app/rooms" variant="ghost" size="sm">
-          See every room
+        <ButtonLink href="/app/areas" variant="ghost" size="sm">
+          See every area
         </ButtonLink>
       </div>
 

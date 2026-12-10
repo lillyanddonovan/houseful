@@ -19,8 +19,8 @@ import type { HouseholdMember } from "@/lib/types";
 const baseNavItems = [
   {
     href: "/app",
-    label: "Rooms",
-    shortLabel: "Rooms",
+    label: "Areas",
+    shortLabel: "Areas",
     icon: House,
     exact: true,
   },
@@ -52,7 +52,7 @@ const baseNavItems = [
 ];
 
 function isActive(pathname: string, href: string, exact?: boolean) {
-  if (href === "/app" && pathname.startsWith("/app/rooms")) return true;
+  if (href === "/app" && pathname.startsWith("/app/areas")) return true;
   return exact ? pathname === href : pathname.startsWith(href);
 }
 
@@ -106,6 +106,7 @@ export function AppNavigation({
               <Link
                 key={item.href}
                 href={item.href}
+                aria-current={active ? "page" : undefined}
                 className={cn(
                   "group flex items-center gap-3 rounded-2xl px-3 py-2.5 text-[13px] font-medium transition-all",
                   active
@@ -184,6 +185,7 @@ export function AppNavigation({
             <Link
               key={item.href}
               href={item.href}
+              aria-current={active ? "page" : undefined}
               className={cn(
                 "flex flex-col items-center gap-1 rounded-2xl py-2 text-[9px] font-semibold transition-all",
                 active

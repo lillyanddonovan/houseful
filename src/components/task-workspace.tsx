@@ -431,15 +431,15 @@ export function TaskWorkspace({
               value={roomFilter}
               onChange={(event) => setRoomFilter(event.target.value)}
               className="h-10 rounded-xl border border-line bg-paper px-3 text-[11px] font-medium text-deep transition-colors hover:border-seaglass focus:border-teal focus:outline-none"
-              aria-label="Filter by room"
+              aria-label="Filter by area"
             >
-              <option value="all">All rooms</option>
+              <option value="all">All areas</option>
               {rooms.map((room) => (
                 <option key={room.id} value={room.id}>
                   {room.emoji} {room.name}
                 </option>
               ))}
-              <option value="none">No room</option>
+              <option value="none">No area</option>
             </select>
           )}
 
@@ -605,7 +605,7 @@ export function TaskWorkspace({
         open={createOpen}
         onClose={() => setCreateOpen(false)}
         title="Add something to the house"
-        description="Give it a room, a rhythm and the people who should see it."
+        description="Give it an area, a rhythm and the people who should see it."
         size="lg"
       >
         <TaskForm

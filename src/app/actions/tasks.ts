@@ -13,6 +13,13 @@ import {
   isAdult,
 } from "@/lib/permissions";
 import type { ActionState } from "@/lib/types";
+import {
+  addDays,
+  composeTaskNotes,
+  frequencyDays,
+  seasonMonths,
+  toDateKey,
+} from "@/lib/utils";
 
 const dueDateSchema = z
   .string()
@@ -187,7 +194,7 @@ export async function createTaskAction(
       parsed.data.room_id,
     ))
   ) {
-    return { error: "Choose a room from this house." };
+    return { error: "Choose an area from this house." };
   }
 
   const assigneeIds = readAssignees(formData);
@@ -265,7 +272,7 @@ export async function updateTaskAction(
       parsed.data.room_id,
     ))
   ) {
-    return { error: "Choose a room from this house." };
+    return { error: "Choose an area from this house." };
   }
 
   const isDone = parsed.data.status === "done";
@@ -352,7 +359,7 @@ export async function deleteTaskAction(
 
 export async function rescheduleTaskAction(
   taskId: string,
-  dateKey: string,
+  dateKey: string | null,
 ): Promise<ActionState> {
   const context = await getActionContext();
   if ("error" in context) return { error: context.error };
@@ -360,7 +367,10 @@ export async function rescheduleTaskAction(
   if (!z.string().uuid().safeParse(taskId).success) {
     return { error: "That task could not be found." };
   }
-  const parsedDate = dueDateSchema.safeParse(dateKey);
+  const parsedDate =
+    dateKey === null
+      ? ({ success: true as const, data: null })
+      : dueDateSchema.safeParse(dateKey);
   if (!parsedDate.success) {
     return { error: "Choose a day inside this week." };
   }
@@ -390,6 +400,130 @@ export async function rescheduleTaskAction(
 
   refreshApp();
   return { success: "Moved." };
+}
+
+export async function snoozeTaskAction(
+  taskId: string,
+): Promise<ActionState> {
+  const context = await getActionContext();
+  if ("error" in context) return { error: context.error };
+
+  if (!z.string().uuid().safeParse(taskId).success) {
+    return { error: "That task could not be found." };
+  }
+
+  const task = await getHouseholdTask(
+    context.supabase,
+    context.household.id,
+    taskId,
+  );
+  if (!task) return { error: "That task could not be found." };
+  if (
+    !canEditTask(context.member, context.household, task, context.user.id)
+  ) {
+    return { error: "You do not have permission to snooze this job." };
+  }
+
+  const cycle = frequencyDays(task.frequency_interval, task.frequency_unit) ?? 7;
+  const until = toDateKey(addDays(new Date(), Math.max(1, Math.round(cycle))));
+  const notes = composeTaskNotes(task.notes, {
+    seasonMonths: seasonMonths(task.notes),
+    snoozedUntil: until,
+  });
+
+  const { error } = await context.supabase
+    .from("tasks")
+    .update({ notes })
+    .eq("id", taskId)
+    .eq("household_id", context.household.id);
+
+  if (error) return { error: friendlySupabaseError(error.message) };
+
+  refreshApp();
+  return { success: "Snoozed for one cycle. It will come back on its own." };
+}
+
+export async function unsnoozeTaskAction(
+  taskId: string,
+): Promise<ActionState> {
+  const context = await getActionContext();
+  if ("error" in context) return { error: context.error };
+
+  if (!z.string().uuid().safeParse(taskId).success) {
+    return { error: "That task could not be found." };
+  }
+
+  const task = await getHouseholdTask(
+    context.supabase,
+    context.household.id,
+    taskId,
+  );
+  if (!task) return { error: "That task could not be found." };
+  if (
+    !canEditTask(context.member, context.household, task, context.user.id)
+  ) {
+    return { error: "You do not have permission to change this job." };
+  }
+
+  const notes = composeTaskNotes(task.notes, {
+    seasonMonths: seasonMonths(task.notes),
+    snoozedUntil: null,
+  });
+
+  const { error } = await context.supabase
+    .from("tasks")
+    .update({ notes })
+    .eq("id", taskId)
+    .eq("household_id", context.household.id);
+
+  if (error) return { error: friendlySupabaseError(error.message) };
+
+  refreshApp();
+  return { success: "Back on the rhythm." };
+}
+
+export async function reassignTaskAction(
+  taskId: string,
+  memberId: string,
+): Promise<ActionState> {
+  const context = await getActionContext();
+  if ("error" in context) return { error: context.error };
+
+  if (
+    !z.string().uuid().safeParse(taskId).success ||
+    !z.string().uuid().safeParse(memberId).success
+  ) {
+    return { error: "That job or person could not be found." };
+  }
+
+  const task = await getHouseholdTask(
+    context.supabase,
+    context.household.id,
+    taskId,
+  );
+  if (!task) return { error: "That task could not be found." };
+  if (
+    !canEditTask(context.member, context.household, task, context.user.id)
+  ) {
+    return { error: "You do not have permission to reassign this job." };
+  }
+
+  const ids = await validAssigneeIds(
+    context.supabase,
+    context.household.id,
+    [memberId],
+  );
+  if (ids.length === 0) return { error: "That person is not in this household." };
+
+  await replaceAssignees(
+    context.supabase,
+    taskId,
+    context.household.id,
+    ids,
+  );
+
+  refreshApp();
+  return { success: "Load rebalanced." };
 }
 
 export async function completeTaskAction(
@@ -442,6 +576,42 @@ export async function completeTaskAction(
     .eq("household_id", context.household.id);
 
   if (error) return { error: friendlySupabaseError(error.message) };
+
+  // Recurring jobs keep their history: this row stays done, and the next
+  // occurrence starts a fresh run so it warms up again on its own rhythm.
+  const cycle = frequencyDays(task.frequency_interval, task.frequency_unit);
+  if (cycle) {
+    const { data: next, error: spawnError } = await context.supabase
+      .from("tasks")
+      .insert({
+        household_id: context.household.id,
+        room_id: task.room_id,
+        title: task.title,
+        notes: composeTaskNotes(task.notes, {
+          seasonMonths: seasonMonths(task.notes),
+        }),
+        category: task.category,
+        priority: task.priority,
+        points: task.points,
+        duration_minutes: task.duration_minutes,
+        frequency_interval: task.frequency_interval,
+        frequency_unit: task.frequency_unit,
+        due_date: null,
+        status: "todo",
+        created_by: context.user.id,
+      })
+      .select("id")
+      .single();
+
+    if (!spawnError && next) {
+      await replaceAssignees(
+        context.supabase,
+        next.id,
+        context.household.id,
+        task.assignees.map((assignee) => assignee.id),
+      );
+    }
+  }
 
   refreshApp();
   return {

@@ -6,6 +6,7 @@ import {
   CalendarDays,
   Check,
   Clock,
+  Leaf,
   Loader2,
   MapPin,
   Plus,
@@ -39,11 +40,18 @@ import type {
 } from "@/lib/types";
 import {
   addDays,
+  cleanNotes,
   cn,
+  composeTaskNotes,
   formatDate,
   frequencyLabel,
+  MONTH_LABELS,
+  seasonMonths,
+  seasonalLabel,
+  snoozedUntil,
   toDateKey,
 } from "@/lib/utils";
+import { suggestTaskTemplate } from "@/lib/room-catalog";
 import {
   Avatar,
   Button,
@@ -93,6 +101,14 @@ export function TaskForm({
   const [actionPending, startAction] = useTransition();
   const [actionMessage, setActionMessage] = useState<string | null>(null);
 
+  const [title, setTitle] = useState(task?.title ?? "");
+  const [notes, setNotes] = useState(cleanNotes(task?.notes) ?? "");
+  const [season, setSeason] = useState<number[]>(() =>
+    seasonMonths(task?.notes),
+  );
+  const [snoozeUntil] = useState<string | null>(() =>
+    snoozedUntil(task?.notes),
+  );
   const [category, setCategory] = useState<TaskCategory>(
     task?.category ?? "cleaning",
   );
@@ -109,6 +125,13 @@ export function TaskForm({
   );
   const [freqUnit, setFreqUnit] = useState<FrequencyUnit | null>(
     task?.frequency_unit ?? null,
+  );
+  const [mode, setMode] = useState<"once" | "repeat" | "seasonal">(
+    seasonMonths(task?.notes).length > 0
+      ? "seasonal"
+      : task?.frequency_interval
+        ? "repeat"
+        : "once",
   );
   const [dueDate, setDueDate] = useState(task?.due_date ?? "");
   const [selectedMembers, setSelectedMembers] = useState<string[]>(
@@ -136,8 +159,43 @@ export function TaskForm({
     setFreqUnit(unit);
   };
 
+  const chooseMode = (next: "once" | "repeat" | "seasonal") => {
+    setMode(next);
+    if (next === "once") setFrequency(null, null);
+    if (next === "repeat" && (!freqInterval || !freqUnit)) {
+      setFrequency(1, "week");
+    }
+    if (next === "seasonal") {
+      setFrequency(1, "year");
+      if (season.length === 0) setSeason([new Date().getMonth() + 1]);
+    }
+  };
+
+  const toggleMonth = (month: number) => {
+    setSeason((current) =>
+      current.includes(month)
+        ? current.filter((value) => value !== month)
+        : [...current, month],
+    );
+  };
+
+  const template = isEditing ? null : suggestTaskTemplate(title);
+  const applyTemplate = () => {
+    if (!template) return;
+    setTitle(template.title);
+    setCategory(template.category);
+    setPoints(template.points);
+    setDuration(template.durationMinutes);
+    setFrequency(template.interval, template.unit);
+    setMode("repeat");
+  };
+
   const today = toDateKey(new Date());
-  const repeating = freqInterval !== null && freqUnit !== null;
+  const isSeasonal = mode === "seasonal";
+  const finalNotes = composeTaskNotes(notes, {
+    seasonMonths: isSeasonal ? season : [],
+    snoozedUntil: snoozeUntil,
+  });
 
   if (!canEdit && task) {
     return (
@@ -147,16 +205,16 @@ export function TaskForm({
             {CATEGORY_META[task.category].label}
           </p>
           <p className="mt-1.5 text-sm leading-6 text-deep">
-            {task.notes || "No notes on this one yet."}
+            {cleanNotes(task.notes) || "No notes on this one yet."}
           </p>
         </div>
         <div className="grid gap-4 text-sm sm:grid-cols-2">
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">
-              Room
+              Area
             </p>
             <p className="mt-1 text-deep">
-              {task.room ? `${task.room.emoji} ${task.room.name}` : "No room"}
+              {task.room ? `${task.room.emoji} ${task.room.name}` : "No area"}
             </p>
           </div>
           <div>
@@ -183,7 +241,9 @@ export function TaskForm({
               Rhythm
             </p>
             <p className="mt-1 text-deep">
-              {frequencyLabel(task.frequency_interval, task.frequency_unit)}
+              {seasonMonths(task.notes).length > 0
+                ? `Seasonal · ${seasonalLabel(seasonMonths(task.notes))}`
+                : frequencyLabel(task.frequency_interval, task.frequency_unit)}
             </p>
           </div>
         </div>
@@ -231,23 +291,42 @@ export function TaskForm({
             name="title"
             required
             maxLength={160}
-            defaultValue={task?.title ?? ""}
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
             placeholder="e.g. Wipe down the kitchen benches"
             className={inputClass}
             autoFocus
           />
+          {template && (
+            <button
+              type="button"
+              onClick={applyTemplate}
+              className="mt-2 flex w-full items-center gap-2 rounded-xl border border-[#d8e4e3] bg-[#eef4f3] px-3 py-2 text-left text-[10.5px] leading-4 text-deep transition-colors hover:border-seaglass"
+            >
+              <Sparkles className="h-3.5 w-3.5 shrink-0 text-teal" />
+              <span className="min-w-0 flex-1">
+                <span className="font-semibold">Use the house template</span>
+                <span className="block text-muted">
+                  {template.durationMinutes} min · {template.points} pts ·{" "}
+                  {frequencyLabel(template.interval, template.unit)}
+                </span>
+              </span>
+              <span className="shrink-0 font-semibold text-teal">Use</span>
+            </button>
+          )}
         </Field>
 
         <Field label="Any notes?" htmlFor="task-notes" hint="Optional">
           <textarea
             id="task-notes"
-            name="notes"
-            maxLength={4000}
-            defaultValue={task?.notes ?? ""}
+            maxLength={3800}
+            value={notes}
+            onChange={(event) => setNotes(event.target.value)}
             placeholder="Anything useful to know before someone starts…"
             className={textareaClass}
           />
         </Field>
+        <input type="hidden" name="notes" value={finalNotes ?? ""} />
       </div>
 
       <div>
@@ -278,7 +357,7 @@ export function TaskForm({
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Room" htmlFor="task-room" hint="Optional">
+        <Field label="Area" htmlFor="task-room" hint="Optional">
           <div className="relative">
             <MapPin className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
             <select
@@ -288,7 +367,7 @@ export function TaskForm({
               onChange={(event) => setRoomId(event.target.value)}
               className={cn(selectClass, "pl-9")}
             >
-              <option value="">No room</option>
+              <option value="">No area</option>
               {rooms.map((room) => (
                 <option key={room.id} value={room.id}>
                   {room.emoji} {room.name}
@@ -439,76 +518,134 @@ export function TaskForm({
         <div className="flex items-center justify-between gap-3">
           <p className="flex items-center gap-1.5 text-[12px] font-semibold uppercase tracking-[0.12em] text-muted">
             <Repeat className="h-3.5 w-3.5" />
-            How often?
+            When does it come round?
           </p>
           <span className="text-[10px] font-medium text-teal">
-            {frequencyLabel(freqInterval, freqUnit)}
+            {isSeasonal ? seasonalLabel(season) : frequencyLabel(freqInterval, freqUnit)}
           </span>
         </div>
-        <div className="mt-2.5 flex flex-wrap gap-1.5">
-          <button
-            type="button"
-            onClick={() => setFrequency(null, null)}
-            className={cn(
-              "rounded-lg px-2.5 py-1.5 text-[10.5px] font-semibold transition-colors",
-              !repeating
-                ? "bg-deep text-white"
-                : "bg-paper text-muted hover:text-deep",
-            )}
-          >
-            One-off
-          </button>
-          {FREQUENCY_PRESETS.map((preset) => {
-            const active =
-              freqInterval === preset.interval && freqUnit === preset.unit;
-            return (
-              <button
-                key={preset.label}
-                type="button"
-                onClick={() => setFrequency(preset.interval, preset.unit)}
-                className={cn(
-                  "rounded-lg px-2.5 py-1.5 text-[10.5px] font-semibold transition-colors",
-                  active
-                    ? "bg-deep text-white"
-                    : "bg-paper text-muted hover:text-deep",
-                )}
+
+        <div className="mt-2.5 grid grid-cols-3 gap-1 rounded-xl border border-line bg-paper p-1">
+          {(
+            [
+              ["once", "One-off"],
+              ["repeat", "Repeats"],
+              ["seasonal", "Seasonal"],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => chooseMode(value)}
+              className={cn(
+                "flex items-center justify-center gap-1 rounded-lg px-2 py-2 text-[11px] font-semibold transition-colors",
+                mode === value
+                  ? "bg-deep text-white shadow-sm"
+                  : "text-muted hover:text-deep",
+              )}
+              aria-pressed={mode === value}
+            >
+              {value === "seasonal" && <Leaf className="h-3 w-3" />}
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {mode === "once" && (
+          <p className="mt-2.5 text-[10.5px] leading-4 text-muted">
+            A single job. Once it is ticked off it leaves the list.
+          </p>
+        )}
+
+        {mode === "repeat" && (
+          <>
+            <div className="mt-2.5 flex flex-wrap gap-1.5">
+              {FREQUENCY_PRESETS.map((preset) => {
+                const active =
+                  freqInterval === preset.interval && freqUnit === preset.unit;
+                return (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => setFrequency(preset.interval, preset.unit)}
+                    className={cn(
+                      "rounded-lg px-2.5 py-1.5 text-[10.5px] font-semibold transition-colors",
+                      active
+                        ? "bg-deep text-white"
+                        : "bg-paper text-muted hover:text-deep",
+                    )}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px] text-muted">
+              <span>Or every</span>
+              <input
+                type="number"
+                min={1}
+                max={365}
+                value={freqInterval ?? 1}
+                onChange={(event) => {
+                  const value = Number(event.target.value);
+                  setFrequency(
+                    Number.isFinite(value) && value > 0 ? value : 1,
+                    freqUnit ?? "week",
+                  );
+                }}
+                className="h-8 w-14 rounded-lg border border-line bg-paper px-2 text-center text-[12px] text-deep focus:border-teal focus:outline-none"
+                aria-label="Repeat interval"
+              />
+              <select
+                value={freqUnit ?? "week"}
+                onChange={(event) =>
+                  setFrequency(freqInterval ?? 1, event.target.value as FrequencyUnit)
+                }
+                className="h-8 rounded-lg border border-line bg-paper px-2 text-[11px] text-deep focus:border-teal focus:outline-none"
+                aria-label="Repeat unit"
               >
-                {preset.label}
-              </button>
-            );
-          })}
-        </div>
-        <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px] text-muted">
-          <span>Or every</span>
-          <input
-            type="number"
-            min={1}
-            max={365}
-            value={freqInterval ?? 1}
-            onChange={(event) => {
-              const value = Number(event.target.value);
-              setFrequency(
-                Number.isFinite(value) && value > 0 ? value : 1,
-                freqUnit ?? "week",
-              );
-            }}
-            className="h-8 w-14 rounded-lg border border-line bg-paper px-2 text-center text-[12px] text-deep focus:border-teal focus:outline-none"
-            aria-label="Repeat interval"
-          />
-          <select
-            value={freqUnit ?? "week"}
-            onChange={(event) =>
-              setFrequency(freqInterval ?? 1, event.target.value as FrequencyUnit)
-            }
-            className="h-8 rounded-lg border border-line bg-paper px-2 text-[11px] text-deep focus:border-teal focus:outline-none"
-            aria-label="Repeat unit"
-          >
-            <option value="day">day(s)</option>
-            <option value="week">week(s)</option>
-            <option value="month">month(s)</option>
-            <option value="year">year(s)</option>
-          </select>
-        </div>
+                <option value="day">day(s)</option>
+                <option value="week">week(s)</option>
+                <option value="month">month(s)</option>
+                <option value="year">year(s)</option>
+              </select>
+            </div>
+          </>
+        )}
+
+        {mode === "seasonal" && (
+          <>
+            <div className="mt-3 grid grid-cols-4 gap-1.5 sm:grid-cols-6">
+              {MONTH_LABELS.map((label, index) => {
+                const month = index + 1;
+                const active = season.includes(month);
+                return (
+                  <button
+                    key={label}
+                    type="button"
+                    onClick={() => toggleMonth(month)}
+                    className={cn(
+                      "rounded-lg border px-1 py-1.5 text-[10.5px] font-semibold transition-colors",
+                      active
+                        ? "border-teal bg-teal text-white"
+                        : "border-line bg-paper text-muted hover:border-seaglass hover:text-deep",
+                    )}
+                    aria-pressed={active}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="mt-2 text-[10.5px] leading-4 text-muted">
+              {season.length === 0
+                ? "Pick at least one month for a seasonal job."
+                : "It only asks for attention during the months you pick."}
+            </p>
+          </>
+        )}
+
         <p className="mt-2 flex items-center gap-1.5 text-[10px] leading-4 text-muted">
           <Sparkles className="h-3 w-3 shrink-0 text-teal" />
           Priority is automatic. It rises with the time since this was last done

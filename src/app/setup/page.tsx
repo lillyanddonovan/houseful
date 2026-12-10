@@ -121,7 +121,7 @@ export default function SetupPage() {
                 supabase/migrations/20261207000000_houseful_schema.sql
               </code>
               <span className="mt-2 block">
-                The second adds rooms, recurring rhythms, automatic attention
+                The second adds areas, recurring rhythms, automatic attention
                 and the setup/review fields:
               </span>
               <code className="mt-2 block rounded bg-wash px-1.5 py-0.5 font-mono text-[11px] text-deep">

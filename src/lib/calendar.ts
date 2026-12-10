@@ -4,6 +4,8 @@ import {
   daysBetween,
   effectiveDuration,
   frequencyDays,
+  inSeason,
+  isSnoozed,
   sortByHeat,
   taskHeat,
   toDateKey,
@@ -98,7 +100,9 @@ export function buildWeekPlan(
     byKey.get(key)?.completed.push(task);
   }
 
-  const open = tasks.filter((task) => task.status !== "done");
+  const open = tasks.filter(
+    (task) => task.status !== "done" && !isSnoozed(task) && inSeason(task, reference),
+  );
   const ranked = sortByHeat(open);
   const unscheduled: Task[] = [];
   const todayIndex = days.findIndex((day) => day.isToday);

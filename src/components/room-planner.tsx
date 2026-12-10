@@ -160,7 +160,7 @@ function RoomCard({
       <div className="mt-3 flex-1 space-y-1.5">
         {top.length === 0 ? (
           <p className="rounded-xl bg-[#e7f0ef] px-3 py-2 text-[10.5px] text-[#3f6668]">
-            Nothing waiting in this room.
+            Nothing waiting in this area.
           </p>
         ) : (
           top.map((task) => {
@@ -185,7 +185,7 @@ function RoomCard({
         )}
         {remaining > 0 && (
           <p className="pl-1 text-[9.5px] text-muted">
-            + {remaining} more in this room
+            + {remaining} more in this area
           </p>
         )}
       </div>
@@ -193,7 +193,7 @@ function RoomCard({
       <div className="mt-3 border-t border-line pt-3">
         {suggestions.length === 0 ? (
           <p className="text-[10px] text-muted">
-            Every suggested job for this room is already in the house.
+            Every suggested job for this area is already in the house.
           </p>
         ) : (
           <>
@@ -371,7 +371,7 @@ export function RoomPlanner({
 
   const submitRoom = (room?: Room) => {
     if (!newRoomName.trim()) {
-      setMessage({ tone: "error", text: "Give the room a name first." });
+      setMessage({ tone: "error", text: "Give the area a name first." });
       return;
     }
     const formData = new FormData();
@@ -402,7 +402,7 @@ export function RoomPlanner({
   const removeRoom = (room: Room) => {
     if (
       !window.confirm(
-        `Remove ${room.name}? Its jobs stay in the house but will not belong to a room.`,
+        `Remove ${room.name}? Its jobs stay in the house but will not belong to an area.`,
       )
     ) {
       return;
@@ -465,7 +465,7 @@ export function RoomPlanner({
                 </p>
                 <p className="mt-1 max-w-2xl text-[11px] leading-5 text-[#8a7350]">
                   It has been a couple of months since the house was set up or
-                  reviewed. Walk the rooms, retire what no longer fits, and layer
+                  reviewed. Walk the areas, retire what no longer fits, and layer
                   in what is missing. Then mark the review done.
                 </p>
               </div>
@@ -490,10 +490,10 @@ export function RoomPlanner({
 
       <div className="flex flex-col gap-3 rounded-2xl bg-wash/70 px-4 py-3.5 text-[11px] text-muted sm:flex-row sm:items-center sm:justify-between">
         <p>
-          <span className="font-semibold text-deep">{rooms.length}</span> rooms
+          <span className="font-semibold text-deep">{rooms.length}</span> areas
           <span className="mx-1.5 text-seaglass">·</span>
           <span className="font-semibold text-deep">{totalOpen}</span> open jobs
-          filed by room
+          filed by area
           {reviewDate && (
             <>
               <span className="mx-1.5 text-seaglass">·</span>
@@ -513,11 +513,11 @@ export function RoomPlanner({
             }}
           >
             <Plus className="h-3.5 w-3.5" />
-            Add a room
+            Add an area
           </Button>
         ) : (
           <span className="text-[10px]">
-            Rooms are managed by the household admins.
+            Areas are managed by the household admins.
           </span>
         )}
       </div>
@@ -525,12 +525,12 @@ export function RoomPlanner({
       {rooms.length === 0 ? (
         <EmptyState
           icon={<Layers className="h-6 w-6" />}
-          title="No rooms mapped yet"
-          description="Set up the rooms in your home to give every job a place to live and a rhythm to follow."
+          title="No areas mapped yet"
+          description="Set up the areas in your home to give every job a place to live and a rhythm to follow."
           action={
             <ButtonLink href="/app/setup" variant="primary">
               <Sparkles className="h-4 w-4" />
-              Set up the rooms
+              Set up the areas
             </ButtonLink>
           }
         />
@@ -555,14 +555,14 @@ export function RoomPlanner({
       <div className="rounded-2xl bg-mist/60 px-4 py-3.5 text-[11px] leading-5 text-muted">
         <span className="font-semibold text-deep">One rhythm at a time.</span>{" "}
         Start with the jobs already here. Layer in the next stage after a week or
-        so, once the first routine feels normal. The heat in each room is worked
+        so, once the first routine feels normal. The heat in each area is worked
         out from when its jobs were last done, so nothing needs a manual priority.
       </div>
 
       <Modal
         open={modalOpen}
         onClose={closeRoomModal}
-        title={editingRoom ? "Edit this room" : "Add a room"}
+        title={editingRoom ? "Edit this area" : "Add an area"}
         description={
           editingRoom
             ? "Rename it or choose a different emoji."
@@ -571,12 +571,12 @@ export function RoomPlanner({
         size="md"
       >
         <div className="space-y-4">
-          <Field label="Room name" htmlFor="room-name">
+          <Field label="Area name" htmlFor="room-name">
             <input
               id="room-name"
               value={newRoomName}
               onChange={(event) => setNewRoomName(event.target.value)}
-              placeholder="e.g. Spare room"
+              placeholder="e.g. Childcare"
               maxLength={60}
               className={inputClass}
               autoFocus
@@ -622,7 +622,7 @@ export function RoomPlanner({
               ) : (
                 <Plus className="h-4 w-4" />
               )}
-              {editingRoom ? "Save room" : "Add room"}
+              {editingRoom ? "Save area" : "Add area"}
             </Button>
           </div>
         </div>

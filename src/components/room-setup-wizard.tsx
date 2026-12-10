@@ -69,7 +69,7 @@ type DraftTask = {
 };
 
 const PREFERRED_ROOMS = ["kitchen", "bathroom", "living-room", "laundry"];
-const STEPS = ["Rooms", "The jobs", "Deal the cards"];
+const STEPS = ["Areas", "The jobs", "Deal the cards"];
 
 function shuffleIds(ids: string[]) {
   const copy = [...ids];
@@ -103,21 +103,19 @@ function tasksForRoom(room: WizardRoom): DraftTask[] {
   if (!room.suggestionKey) return [];
   const suggestion = ROOM_SUGGESTIONS.find((item) => item.key === room.suggestionKey);
   if (!suggestion) return [];
-  return suggestion.tasks
-    .filter((task) => task.stage === 1)
-    .map((task) => ({
-      id: `${room.key}::${task.title}`,
-      roomKey: room.key,
-      title: task.title,
-      notes: task.notes ?? null,
-      category: task.category,
-      points: task.points,
-      durationMinutes: task.durationMinutes,
-      interval: task.interval,
-      unit: task.unit,
-      selected: true,
-      state: 60,
-    }));
+  return suggestion.tasks.map((task) => ({
+    id: `${room.key}::${task.title}`,
+    roomKey: room.key,
+    title: task.title,
+    notes: task.notes ?? null,
+    category: task.category,
+    points: task.points,
+    durationMinutes: task.durationMinutes,
+    interval: task.interval,
+    unit: task.unit,
+    selected: task.stage === 1,
+    state: 50,
+  }));
 }
 
 /**
@@ -558,7 +556,7 @@ export function RoomSetupWizard({
   const addCustomRoom = () => {
     const name = customRoomName.trim();
     if (!name) {
-      setWizardError("Give the room a name first.");
+      setWizardError("Give the area a name first.");
       return;
     }
     if (
@@ -567,7 +565,7 @@ export function RoomSetupWizard({
       ) ||
       existingNames.has(name.toLowerCase())
     ) {
-      setWizardError("That room is already in the house.");
+      setWizardError("That area is already in the house.");
       return;
     }
     setSelectedRooms((current) => [
@@ -587,7 +585,7 @@ export function RoomSetupWizard({
   const addDuplicateRoom = () => {
     const source = rooms.find((room) => room.id === duplicateSource);
     if (!source) {
-      setWizardError("Pick the room you want to copy.");
+      setWizardError("Pick the area you want to copy.");
       return;
     }
     const name = duplicateName.trim() || `${source.name} copy`;
@@ -597,7 +595,7 @@ export function RoomSetupWizard({
       ) ||
       existingNames.has(name.toLowerCase())
     ) {
-      setWizardError("That room is already in the house.");
+      setWizardError("That area is already in the house.");
       return;
     }
     const key = `dup-${Date.now()}`;
@@ -642,7 +640,7 @@ export function RoomSetupWizard({
     setWizardError(null);
     if (step === 0) {
       if (selectedRooms.length === 0) {
-        setWizardError("Choose at least one room to get started.");
+        setWizardError("Choose at least one area to get started.");
         return;
       }
       syncDraftTasks();
@@ -677,7 +675,7 @@ export function RoomSetupWizard({
   const addCustomTask = () => {
     const title = taskTitle.trim();
     if (!title || !taskRoom) {
-      setWizardError("Pick a room and name the job.");
+      setWizardError("Pick an area and name the job.");
       return;
     }
     setDraftTasks((current) => [
@@ -874,7 +872,7 @@ export function RoomSetupWizard({
       <div className="flex flex-col gap-4 border-b border-line px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
         <div>
           <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-teal">
-            Room setup
+            Area setup
           </p>
           <p className="mt-0.5 font-display text-lg font-medium tracking-[-0.02em] text-deep">
             {STEPS[step]}
@@ -905,7 +903,7 @@ export function RoomSetupWizard({
           <div className="space-y-6">
             <div>
               <h2 className="font-display text-2xl font-medium tracking-[-0.03em] text-deep">
-                Which rooms make up your home?
+                Which areas make up your home?
               </h2>
               <p className="mt-1.5 max-w-xl text-[12px] leading-5 text-muted">
                 Pick the spaces you actually look after. The app will suggest
@@ -920,8 +918,8 @@ export function RoomSetupWizard({
                 <span className="font-medium text-deep">
                   {rooms.map((room) => `${room.emoji} ${room.name}`).join(" · ")}
                 </span>
-                . You can add more rooms here, or manage their jobs in{" "}
-                <span className="font-medium text-deep">Rooms</span>.
+                . You can add more areas here, or manage their jobs in{" "}
+                <span className="font-medium text-deep">Areas</span>.
               </div>
             )}
 
@@ -982,8 +980,7 @@ export function RoomSetupWizard({
                           active ? "text-seaglass" : "text-teal",
                         )}
                       >
-                        {suggestion.tasks.filter((task) => task.stage === 1).length}{" "}
-                        starter jobs
+                        {suggestion.tasks.filter((task) => task.stage === 1).length} starters · {suggestion.tasks.length} jobs
                       </span>
                     </span>
                   </button>
@@ -994,12 +991,12 @@ export function RoomSetupWizard({
             <div className="rounded-3xl border border-dashed border-seaglass bg-wash/50 p-4">
               <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
-                  Add a room
+                  Add an area
                 </p>
                 <div className="inline-flex rounded-full border border-line bg-paper p-0.5">
                   {(
                     [
-                      ["new", "New room"],
+                      ["new", "New area"],
                       ["duplicate", "Duplicate existing"],
                     ] as const
                   ).map(([value, label]) => (
@@ -1045,9 +1042,9 @@ export function RoomSetupWizard({
                     <input
                       value={customRoomName}
                       onChange={(event) => setCustomRoomName(event.target.value)}
-                      placeholder="e.g. Spare room"
+                      placeholder="e.g. Childcare"
                       className={cn(inputClass, "h-9 flex-1 sm:w-44")}
-                      aria-label="New room name"
+                      aria-label="New area name"
                     />
                     <Button
                       type="button"
@@ -1075,9 +1072,9 @@ export function RoomSetupWizard({
                         setDuplicateName(source ? `${source.name} copy` : "");
                       }}
                       className={cn(selectClass, "mt-1 h-9 py-0")}
-                      aria-label="Room to copy"
+                      aria-label="Area to copy"
                     >
-                      <option value="">Choose a room to copy</option>
+                      <option value="">Choose an area to copy</option>
                       {rooms.map((room) => (
                         <option key={room.id} value={room.id}>
                           {room.emoji} {room.name}
@@ -1095,7 +1092,7 @@ export function RoomSetupWizard({
                         onChange={(event) => setDuplicateName(event.target.value)}
                         placeholder="e.g. Second bedroom"
                         className={cn(inputClass, "mt-1 h-9")}
-                        aria-label="Name for the copied room"
+                        aria-label="Name for the copied area"
                       />
                     </label>
                     <Button
@@ -1110,7 +1107,7 @@ export function RoomSetupWizard({
                     </Button>
                   </div>
                   <p className="text-[10px] leading-4 text-muted">
-                    Copies every open job in that room, with the same effort,
+                    Copies every open job in that area, with the same effort,
                     timing and rhythm. You can change anything afterwards.
                   </p>
                 </div>
@@ -1120,10 +1117,10 @@ export function RoomSetupWizard({
             {selectedRooms.length > 0 && (
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
-                  Rooms in your setup
+                  Areas in your setup
                 </p>
                 <p className="mt-1 text-[10.5px] text-muted">
-                  Rename any room to match your home — for example “Bedroom” to
+                  Rename any area to match your home — for example “Bedroom” to
                   “Master bedroom”.
                 </p>
                 <div className="mt-2 flex flex-wrap gap-2">
@@ -1161,13 +1158,13 @@ export function RoomSetupWizard({
           <div className="space-y-5">
             <div>
               <h2 className="font-display text-2xl font-medium tracking-[-0.03em] text-deep">
-                Here is the starter set.
+                Pick the jobs to start with.
               </h2>
               <p className="mt-1.5 max-w-xl text-[12px] leading-5 text-muted">
-                Tap a job off if it does not belong, or tap the name to rename
-                it. For the ones you keep, set the effort, how long it takes,
-                how often it comes round, and how clean things are right now.
-                More jobs for each room can be layered in later.
+                Every area has a full list ready to go. A few are pre-selected as
+                starters — tick or untick anything. For the ones you keep, set the
+                effort, how long it takes, how often it comes round, and how clean
+                things are right now. You can always come back here to add more.
               </p>
             </div>
 
@@ -1226,9 +1223,9 @@ export function RoomSetupWizard({
                   value={taskRoom}
                   onChange={(event) => setTaskRoom(event.target.value)}
                   className={cn(selectClass, "h-9 py-0")}
-                  aria-label="Room"
+                  aria-label="Area"
                 >
-                  <option value="">Choose a room</option>
+                  <option value="">Choose an area</option>
                   {selectedRooms.map((room) => (
                     <option key={room.key} value={room.key}>
                       {room.emoji} {room.name}
