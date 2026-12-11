@@ -84,8 +84,8 @@ export function buildFeedSummary({
   const needingAttention = open.slice(0, 3);
   if (needingAttention.length > 0) {
     const labels = needingAttention.map((task) => {
-      const room = task.room ? `${task.room.name}: ` : "";
-      return `${room}${task.title}`;
+      const room = task.room ? ` (${task.room.name})` : "";
+      return `${task.title}${room}`;
     });
     lines.push(`Needs the most attention: ${labels.join("; ")}.`);
   } else {

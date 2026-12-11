@@ -21,17 +21,22 @@ import {
   Undo2,
 } from "lucide-react";
 import {
-  completeTaskAction,
   rescheduleTaskAction,
+  snoozeTaskAction,
 } from "@/app/actions/tasks";
 import { ButtonLink, ProgressBar, attentionTone } from "@/components/ui";
+import { UndoToast } from "@/components/undo-toast";
 import {
   buildWeekPlan,
   taskAnchorKey,
   type PlannedTask,
 } from "@/lib/calendar";
-import { DEFAULT_PLAN_MINUTES, usePlanWindow } from "@/lib/plan-window";
+import {
+  DEFAULT_PLAN_MINUTES,
+  normalizePlanMinutes,
+} from "@/lib/plan-window";
 import { isAdult } from "@/lib/permissions";
+import { useTaskCompletion } from "@/lib/use-task-completion";
 import type { HouseholdMember, Task } from "@/lib/types";
 import {
   addDays,
@@ -93,15 +98,18 @@ function budgetWidth(minutes: number, cap: number) {
 export function CalendarView({
   tasks,
   member,
+  planMinutes,
 }: {
   tasks: Task[];
   member: HouseholdMember;
+  planMinutes: number | null;
 }) {
   const router = useRouter();
   const [mode, setMode] = useState<"day" | "week">("day");
   const [dayOffset, setDayOffset] = useState(0);
   const [weekOffset, setWeekOffset] = useState(0);
-  const windowMinutes = usePlanWindow() ?? DEFAULT_PLAN_MINUTES;
+  // The budget lives on the household, so every device plans the same day.
+  const windowMinutes = normalizePlanMinutes(planMinutes) ?? DEFAULT_PLAN_MINUTES;
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [moving, setMoving] = useState<{
     task: Task;
@@ -113,9 +121,15 @@ export function CalendarView({
     previousDue: string | null;
     title: string;
   } | null>(null);
-  const [completingId, setCompletingId] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
-  const [completing, startComplete] = useTransition();
+  const completion = useTaskCompletion(setMessage);
+
+  // Completed tasks leave the plan immediately; the server catches up behind it.
+  const visibleTasks = useMemo(
+    () =>
+      tasks.filter((task) => !completion.optimisticDone.includes(task.id)),
+    [tasks, completion.optimisticDone],
+  );
 
   const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pressOrigin = useRef<{ x: number; y: number } | null>(null);
@@ -143,8 +157,14 @@ export function CalendarView({
   );
   const plan = useMemo(
     () =>
-      buildWeekPlan(tasks, weekStart, windowMinutes, new Date(), member.id),
-    [tasks, weekStart, windowMinutes, member.id],
+      buildWeekPlan(
+        visibleTasks,
+        weekStart,
+        windowMinutes,
+        new Date(),
+        member.id,
+      ),
+    [visibleTasks, weekStart, windowMinutes, member.id],
   );
   const weekEnd = addDays(weekStart, 6);
   const selectedDay = plan.days.find((day) => day.key === selectedKey) ?? null;
@@ -158,7 +178,7 @@ export function CalendarView({
     if (!selectedDay || remainingMinutes <= 0) return [];
     const planned = new Set(selectedDay.planned.map((entry) => entry.task.id));
     return sortByHeat(
-      tasks.filter(
+      visibleTasks.filter(
         (task) =>
           task.status !== "done" &&
           inSeason(task) &&
@@ -171,11 +191,11 @@ export function CalendarView({
           effectiveDuration(task) <= remainingMinutes,
       ),
     ).slice(0, 3);
-  }, [tasks, selectedDay, selectedKey, remainingMinutes, member.id]);
+  }, [visibleTasks, selectedDay, selectedKey, remainingMinutes, member.id]);
 
   const fitsToday = useMemo(
-    () => buildShortlist(tasks, member.id, windowMinutes),
-    [tasks, member.id, windowMinutes],
+    () => buildShortlist(visibleTasks, member.id, windowMinutes),
+    [visibleTasks, member.id, windowMinutes],
   );
 
   const shift = (delta: number) => {
@@ -203,20 +223,8 @@ export function CalendarView({
   };
 
   const complete = (task: Task) => {
-    setCompletingId(task.id);
     setMessage(null);
-    startComplete(async () => {
-      const result = await completeTaskAction(
-        task.id,
-        completionTarget(task),
-      );
-      setCompletingId(null);
-      if (result?.error) {
-        setMessage(result.error);
-        return;
-      }
-      router.refresh();
-    });
+    completion.complete(task.id, task.title, completionTarget(task));
   };
 
   const clearPress = () => {
@@ -255,22 +263,15 @@ export function CalendarView({
     }
   };
 
-  const moveTo = (dateKey: string) => {
-    if (!moving) return;
-    if (dateKey === moving.fromKey) {
-      setMoving(null);
-      return;
-    }
-    const task = moving.task;
-    setMoving(null);
+  const reschedule = (task: Task, dateKey: string) => {
     setExpandedId(null);
+    setMessage(null);
     startTransition(async () => {
       const result = await rescheduleTaskAction(task.id, dateKey);
       if (result?.error) {
         setMessage(result.error);
         return;
       }
-      setMessage(null);
       setLastMove({
         taskId: task.id,
         previousDue: task.due_date ?? null,
@@ -280,21 +281,35 @@ export function CalendarView({
     });
   };
 
+  const moveTo = (dateKey: string) => {
+    if (!moving) return;
+    if (dateKey === moving.fromKey) {
+      setMoving(null);
+      return;
+    }
+    const task = moving.task;
+    setMoving(null);
+    reschedule(task, dateKey);
+  };
+
   const moveIntoDay = (task: Task) => {
     if (!selectedDay) return;
+    reschedule(task, selectedKey);
+  };
+
+  const moveToTomorrow = (task: Task) => {
+    reschedule(task, toDateKey(addDays(today, 1)));
+  };
+
+  const skipCycle = (task: Task) => {
     setExpandedId(null);
     setMessage(null);
     startTransition(async () => {
-      const result = await rescheduleTaskAction(task.id, selectedKey);
+      const result = await snoozeTaskAction(task.id);
       if (result?.error) {
         setMessage(result.error);
         return;
       }
-      setLastMove({
-        taskId: task.id,
-        previousDue: task.due_date ?? null,
-        title: task.title,
-      });
       router.refresh();
     });
   };
@@ -344,7 +359,7 @@ export function CalendarView({
             Balanced onto this day to keep the week even.
           </p>
         )}
-        <div className="mt-1 flex items-center gap-2">
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1">
           <Link
             href={
               task.room_id
@@ -355,6 +370,22 @@ export function CalendarView({
           >
             Open
           </Link>
+          <button
+            type="button"
+            onClick={() => moveToTomorrow(task)}
+            disabled={pending}
+            className="font-semibold text-teal hover:underline disabled:opacity-50"
+          >
+            Move to tomorrow
+          </button>
+          <button
+            type="button"
+            onClick={() => skipCycle(task)}
+            disabled={pending}
+            className="font-semibold text-teal hover:underline disabled:opacity-50"
+          >
+            Skip one cycle
+          </button>
           {!isDay && (
             <button
               type="button"
@@ -365,7 +396,7 @@ export function CalendarView({
               }}
               className="font-semibold text-teal hover:underline"
             >
-              Move
+              Move to a day…
             </button>
           )}
           <span
@@ -454,7 +485,7 @@ export function CalendarView({
         <Link
           href="/app"
           className="inline-flex items-center gap-1.5 rounded-full border border-line bg-paper px-3 py-1.5 text-[10.5px] font-medium text-muted transition-colors hover:border-seaglass hover:text-deep"
-          title="Your daily time budget is set on the Areas tab"
+          title="Your daily time budget is set on the Areas page"
         >
           <Clock className="h-3.5 w-3.5 text-teal" />
           Planning {windowMinutes} min a day
@@ -491,7 +522,7 @@ export function CalendarView({
         <span>
           {isDay
             ? "Move a job in from the box, or tap one for details"
-            : "Hold a job and push it to another day"}
+            : "Tap a job for details, move or snooze"}
         </span>
       </div>
 
@@ -664,7 +695,6 @@ export function CalendarView({
                   const mine = task.assignees.some(
                     (person) => person.id === member.id,
                   );
-                  const done = completing && completingId === task.id;
                   return (
                     <div key={task.id}>
                       <div
@@ -679,15 +709,10 @@ export function CalendarView({
                         <button
                           type="button"
                           onClick={() => complete(task)}
-                          disabled={done}
-                          className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-teal text-white transition-opacity disabled:opacity-50"
+                          className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-teal text-white transition-opacity"
                           aria-label={`Complete ${task.title}`}
                         >
-                          {done ? (
-                            <Loader2 className="h-2.5 w-2.5 animate-spin" />
-                          ) : (
-                            <Check className="h-2.5 w-2.5" strokeWidth={3} />
-                          )}
+                          <Check className="h-2.5 w-2.5" strokeWidth={3} />
                         </button>
                         <button
                           type="button"
@@ -750,7 +775,7 @@ export function CalendarView({
             {fitsToday.selected.length === 0 ? (
               <p className="mt-1.5 text-[10.5px] text-muted">
                 Every open job takes longer than this window. Try a bigger one on
-                the Areas tab, or enjoy the break.
+                the Areas page, or enjoy the break.
               </p>
             ) : (
               <ul className="mt-2 flex flex-wrap gap-1.5">
@@ -773,15 +798,10 @@ export function CalendarView({
                     <button
                       type="button"
                       onClick={() => complete(task)}
-                      disabled={completing && completingId === task.id}
-                      className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-teal text-white transition-opacity disabled:opacity-50"
+                      className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-teal text-white transition-opacity"
                       aria-label={`Complete ${task.title}`}
                     >
-                      {completing && completingId === task.id ? (
-                        <Loader2 className="h-2.5 w-2.5 animate-spin" />
-                      ) : (
-                        <Check className="h-2.5 w-2.5" strokeWidth={3} />
-                      )}
+                      <Check className="h-2.5 w-2.5" strokeWidth={3} />
                     </button>
                   </li>
                 ))}
@@ -934,7 +954,7 @@ export function CalendarView({
         <p>
           {isDay
             ? "The day’s list is your to-do list. Move a job in from the box, tap it for details, or switch to Week to see the whole rhythm."
-            : "Tap a job for the details. Hold one and tap a day to move it. Today uses the same time budget as the Areas tab."}
+            : "Tap a job for details, or use its move and skip controls. Today uses the same time budget."}
         </p>
         <ButtonLink href="/app/areas" variant="ghost" size="sm">
           See every area
@@ -947,6 +967,15 @@ export function CalendarView({
           {plan.unscheduled.length === 1 ? "job has" : "jobs have"} no rhythm or
           due date yet.
         </p>
+      )}
+
+      {completion.undo && (
+        <UndoToast
+          title={completion.undo.title}
+          pending={completion.pending}
+          onUndo={completion.undoLast}
+          onDismiss={completion.dismissUndo}
+        />
       )}
     </div>
   );

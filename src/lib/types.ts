@@ -77,6 +77,8 @@ export type Household = {
   show_kids_corner: boolean;
   feed_frequency: FeedFrequency;
   feed_last_summarised_at: string | null;
+  /** Daily housework budget in minutes. null means "plan the whole day". */
+  plan_minutes: number | null;
   created_at: string;
 };
 

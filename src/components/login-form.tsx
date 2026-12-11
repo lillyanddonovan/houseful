@@ -373,8 +373,8 @@ export function LoginForm({
             A home runs on a hundred small things. Now everyone can see them.
           </h2>
           <p className="mt-4 text-[13px] leading-6 text-white/60">
-            Houseful turns the mental load into a shared list: who owns it, what
-            it is worth, and how the work is really spread.
+            Houseful turns the everyday work into a shared list: who owns it,
+            what it is worth, and how the work is really spread.
           </p>
         </div>
 

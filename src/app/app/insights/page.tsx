@@ -278,7 +278,7 @@ export default async function InsightsPage() {
               <div>
                 <p className="text-[12px] font-semibold text-deep">
                   {pulse.balanceScore >= 80
-                    ? "The load is sitting well."
+                    ? "The work is spread evenly."
                     : pulse.balanceScore >= 55
                       ? "A little uneven, but visible."
                       : "One person is carrying a lot."}
@@ -499,9 +499,10 @@ export default async function InsightsPage() {
               </p>
               <p className="mt-1.5 text-[11px] leading-5 text-muted">
                 A task’s points go to whoever marks it complete. Shared tasks
-                count evenly toward each assignee’s open load. The aim is not a
-                perfect score, but a house where the work is easier to see,
-                talk about, and redistribute.
+                count evenly toward each assignee’s open load. Fair is whatever
+                works for your household, so the aim is not a perfect score but
+                a home where the work is easier to see, talk about, and share
+                out.
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
                 <Badge className="bg-paper text-deep">

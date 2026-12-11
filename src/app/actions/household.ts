@@ -51,6 +51,14 @@ const displayPreferencesSchema = z.object({
   feed_frequency: z.enum(["daily", "weekly", "off"]),
 });
 
+const planMinutesSchema = z.union([
+  z.literal(15),
+  z.literal(30),
+  z.literal(45),
+  z.literal(60),
+  z.null(),
+]);
+
 const childSchema = z.object({
   displayName: z.string().trim().min(1, "Add their name.").max(60),
   emoji: emojiSchema,
@@ -273,6 +281,41 @@ export async function saveDisplayPreferencesAction(
   revalidatePath("/app/settings");
   revalidatePath("/app/feed");
   return { success: "Display settings saved." };
+}
+
+/**
+ * The daily time budget is a shared household preference. Storing it in the
+ * household record means a plan chosen on a phone is the same plan a laptop
+ * sees, and it survives cleared browser storage.
+ */
+export async function savePlanWindowAction(
+  minutes: number | null,
+): Promise<ActionState> {
+  const context = await getActionContext();
+  if ("error" in context) return { error: context.error };
+
+  const parsed = planMinutesSchema.safeParse(minutes);
+  if (!parsed.success) {
+    return { error: "Choose a time budget from the list." };
+  }
+
+  const { error } = await context.supabase.rpc("set_plan_minutes", {
+    p_minutes: parsed.data,
+  });
+
+  if (error) {
+    if (error.code === "42883" || error.code === "42703") {
+      return {
+        error:
+          "The daily time budget needs the daily-rhythm database migration applied first.",
+      };
+    }
+    return { error: friendlySupabaseError(error.message) };
+  }
+
+  revalidatePath("/app", "layout");
+  revalidatePath("/app/calendar");
+  return { success: "Daily time budget saved." };
 }
 
 export async function addChildAction(

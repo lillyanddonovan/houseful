@@ -8,15 +8,15 @@ import {
   CalendarDays,
   Check,
   ChevronRight,
-  Loader2,
   Plus,
   Search,
   Star,
   X,
 } from "lucide-react";
-import { completeTaskAction } from "@/app/actions/tasks";
+import { savePlanWindowAction } from "@/app/actions/household";
 import { InvitePrompt } from "@/components/invite-prompt";
 import { QuickStart } from "@/components/quick-start";
+import { UndoToast } from "@/components/undo-toast";
 import {
   AttentionBar,
   Avatar,
@@ -29,9 +29,9 @@ import {
 import { buildWeekPlan } from "@/lib/calendar";
 import {
   PLAN_WINDOW_OPTIONS,
-  usePlanWindow,
-  writePlanWindow,
+  normalizePlanMinutes,
 } from "@/lib/plan-window";
+import { useTaskCompletion } from "@/lib/use-task-completion";
 import { canCompleteTask, isAdult } from "@/lib/permissions";
 import type { Household, HouseholdMember, Room, Task } from "@/lib/types";
 import {
@@ -138,16 +138,30 @@ export function RoomsHome({
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [sort, setSort] = useState<SortMode>("attention");
-  // The time budget lives here. The Calendar reads the same value, so choosing
-  // "I have 30m" on this card also decides how much the week plans per day.
-  const windowMinutes = usePlanWindow();
-  const [pending, startTransition] = useTransition();
-  const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [savingWindow, startWindowSave] = useTransition();
+  // Show the chosen budget immediately, then let the household record catch up.
+  const [optimisticWindow, setOptimisticWindow] = useState<
+    number | null | undefined
+  >(undefined);
+  const windowMinutes =
+    optimisticWindow === undefined
+      ? normalizePlanMinutes(household.plan_minutes)
+      : optimisticWindow;
+  const completion = useTaskCompletion(setMessage);
 
   const chooseWindow = (minutes: number | null) => {
     setMessage(null);
-    writePlanWindow(minutes);
+    setOptimisticWindow(minutes);
+    startWindowSave(async () => {
+      const result = await savePlanWindowAction(minutes);
+      if (result?.error) {
+        setOptimisticWindow(undefined);
+        setMessage(result.error);
+        return;
+      }
+      router.refresh();
+    });
   };
 
   const weekStart = useMemo(() => startOfWeek(), []);
@@ -172,9 +186,10 @@ export function RoomsHome({
 
   const today = useMemo(
     () =>
-      buildWeekPlan(tasks, weekStart, 60).days.find((day) => day.isToday) ??
-      null,
-    [tasks, weekStart],
+      buildWeekPlan(tasks, weekStart, windowMinutes ?? 24 * 60).days.find(
+        (day) => day.isToday,
+      ) ?? null,
+    [tasks, weekStart, windowMinutes],
   );
 
   const shortlist = useMemo(
@@ -182,6 +197,23 @@ export function RoomsHome({
       windowMinutes ? buildShortlist(tasks, member.id, windowMinutes) : null,
     [tasks, member.id, windowMinutes],
   );
+
+  // The Today card is the first to-do list people see, so completions are
+  // optimistic: the row leaves the list immediately and an Undo toast appears.
+  const focusTasks = useMemo(() => {
+    const planned = shortlist
+      ? shortlist.selected
+      : (today?.planned.map((entry) => entry.task) ?? []);
+    return planned.filter(
+      (task) => !completion.optimisticDone.includes(task.id),
+    );
+  }, [shortlist, today, completion.optimisticDone]);
+
+  const focusMinutes = focusTasks.reduce(
+    (sum, task) => sum + effectiveDuration(task),
+    0,
+  );
+  const focusPoints = focusTasks.reduce((sum, task) => sum + task.points, 0);
 
   const roomRows = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -216,24 +248,11 @@ export function RoomsHome({
     ({ openCount, heat }) => openCount > 0 && heat.score >= 65,
   ).length;
 
-  const todayJobs = today?.planned.length ?? 0;
   const hasAreas = rooms.length > 0 || wholeHouseTasks.length > 0;
 
   const complete = (task: Task) => {
-    setBusyTaskId(task.id);
     setMessage(null);
-    startTransition(async () => {
-      const result = await completeTaskAction(
-        task.id,
-        completionTarget(task, member),
-      );
-      setBusyTaskId(null);
-      if (result?.error) {
-        setMessage(result.error);
-        return;
-      }
-      router.refresh();
-    });
+    completion.complete(task.id, task.title, completionTarget(task, member));
   };
 
   return (
@@ -244,20 +263,16 @@ export function RoomsHome({
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
               <p className="text-[9.5px] font-semibold uppercase tracking-[0.18em] text-seaglass">
-                {shortlist ? `Fits in ${windowMinutes} min` : "Today"}
+                {shortlist ? `Fits in ${windowMinutes} min` : "Today’s list"}
               </p>
               <p className="mt-1 font-display text-lg font-medium leading-tight tracking-[-0.02em]">
-                {shortlist
-                  ? shortlist.selected.length === 0
+                {focusTasks.length > 0
+                  ? `${focusTasks.length} ${
+                      focusTasks.length === 1 ? "job" : "jobs"
+                    } · ${formatMinutes(focusMinutes)}`
+                  : shortlist
                     ? `Nothing fits in ${windowMinutes} minutes.`
-                    : `${shortlist.selected.length} ${
-                        shortlist.selected.length === 1 ? "job" : "jobs"
-                      } · ${formatMinutes(shortlist.totalMinutes)}`
-                  : todayJobs === 0
-                    ? "Nothing due — the house is resting."
-                    : `${todayJobs} ${todayJobs === 1 ? "job" : "jobs"} · ${formatMinutes(
-                        today?.minutes ?? 0,
-                      )}`}
+                    : "Nothing due — the house is resting."}
               </p>
             </div>
             <ButtonLink
@@ -275,8 +290,9 @@ export function RoomsHome({
             <button
               type="button"
               onClick={() => chooseWindow(null)}
+              disabled={savingWindow}
               className={cn(
-                "rounded-full px-2.5 py-1 text-[10px] font-semibold transition-colors",
+                "rounded-full px-2.5 py-1 text-[10px] font-semibold transition-colors disabled:opacity-60",
                 windowMinutes === null
                   ? "bg-white text-deep"
                   : "bg-white/10 text-white/70 hover:text-white",
@@ -291,8 +307,9 @@ export function RoomsHome({
                 key={minutes}
                 type="button"
                 onClick={() => chooseWindow(minutes)}
+                disabled={savingWindow}
                 className={cn(
-                  "rounded-full px-2.5 py-1 text-[10px] font-semibold transition-colors",
+                  "rounded-full px-2.5 py-1 text-[10px] font-semibold transition-colors disabled:opacity-60",
                   windowMinutes === minutes
                     ? "bg-white text-deep"
                     : "bg-white/10 text-white/70 hover:text-white",
@@ -305,97 +322,81 @@ export function RoomsHome({
           </div>
           <p className="mt-1.5 text-[9px] text-white/45">
             {windowMinutes === null
-              ? "The Calendar plans the same days as this card."
-              : `The Calendar plans ${windowMinutes} min a day too.`}
+              ? "No cap set — the whole day is in view."
+              : `The whole house plans ${windowMinutes} min a day.`}
           </p>
 
-          {shortlist ? (
-            <div className="mt-3">
-              {shortlist.selected.length === 0 ? (
-                <p className="rounded-xl bg-white/10 px-3 py-2.5 text-[10.5px] leading-4 text-white/70">
-                  Every open job takes longer than {windowMinutes} minutes. Try a
-                  bigger window, or enjoy the break.
-                </p>
-              ) : (
-                <ul className="space-y-1.5">
-                  {shortlist.selected.map((task) => {
-                    const canComplete = canCompleteTask(member, household, task);
-                    return (
-                      <li
-                        key={task.id}
-                        className="flex items-center gap-2 rounded-xl bg-white/10 px-2 py-1.5"
-                      >
-                        <span className="text-[13px]" aria-hidden="true">
-                          {task.room?.emoji ?? "🏠"}
-                        </span>
-                        <Link
-                          href={
-                            task.room_id
-                              ? `/app/areas/${task.room_id}`
-                              : "/app/areas/whole-house"
-                          }
-                          className="min-w-0 flex-1 truncate text-[11px] text-white/90 hover:underline"
-                        >
-                          {task.title}
-                        </Link>
-                        <span className="shrink-0 text-[9.5px] text-white/55">
-                          {formatMinutes(effectiveDuration(task))} · {task.points}p
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => complete(task)}
-                          disabled={
-                            !canComplete ||
-                            (pending && busyTaskId === task.id)
-                          }
-                          className="shrink-0 rounded-lg bg-white px-2 py-1 text-[9.5px] font-semibold text-deep transition-opacity disabled:opacity-40"
-                        >
-                          {pending && busyTaskId === task.id ? (
-                            <Loader2 className="h-3 w-3 animate-spin" />
-                          ) : (
-                            <Check className="h-3 w-3" strokeWidth={3} />
-                          )}
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-
-              <p className="mt-2 text-[9.5px] text-white/55">
-                {formatPoints(shortlist.totalPoints)} pts available
-                {shortlist.waiting.length > 0
-                  ? ` · ${shortlist.waiting.length} more waiting for a longer window`
-                  : ""}
-              </p>
-            </div>
+          {focusTasks.length === 0 ? (
+            <p className="mt-3 rounded-xl bg-white/10 px-3 py-2.5 text-[10.5px] leading-4 text-white/70">
+              {shortlist
+                ? `Every open job takes longer than ${windowMinutes} minutes. Try a bigger window, or enjoy the break.`
+                : "Nothing due today. Move something in from the Calendar, or enjoy the break."}
+            </p>
           ) : (
-            <>
-              {todayJobs > 0 && (
-                <div className="mt-3 flex flex-wrap gap-1.5">
-                  {today?.planned.slice(0, 4).map(({ task }) => (
-                    <span
-                      key={task.id}
-                      className="inline-flex max-w-full items-center gap-1 rounded-full bg-white/10 px-2.5 py-1 text-[10px] text-white/90"
+            <ul className="mt-3 space-y-1.5">
+              {focusTasks.map((task) => {
+                const canComplete = canCompleteTask(member, household, task);
+                return (
+                  <li
+                    key={task.id}
+                    className="flex items-center gap-2 rounded-xl bg-white/10 px-2 py-1.5"
+                  >
+                    <span className="text-[13px]" aria-hidden="true">
+                      {task.room?.emoji ?? "🏠"}
+                    </span>
+                    <Link
+                      href={
+                        task.room_id
+                          ? `/app/areas/${task.room_id}`
+                          : "/app/areas/whole-house"
+                      }
+                      className="min-w-0 flex-1 truncate text-[11px] text-white/90 hover:underline"
                     >
-                      <span aria-hidden="true">{task.room?.emoji ?? "🏠"}</span>
-                      <span className="truncate">{task.title}</span>
+                      {task.title}
+                    </Link>
+                    <span className="shrink-0 text-[9.5px] text-white/55">
+                      {formatMinutes(effectiveDuration(task))} · {task.points}p
                     </span>
-                  ))}
-                  {(today?.planned.length ?? 0) > 4 && (
-                    <span className="inline-flex items-center rounded-full bg-white/10 px-2.5 py-1 text-[10px] text-white/70">
-                      +{(today?.planned.length ?? 0) - 4} more
-                    </span>
-                  )}
-                </div>
-              )}
-              <p className="mt-2.5 text-[10px] text-seaglass">
-                {today && today.completed.length > 0
-                  ? `${today.completed.length} finished today`
-                  : "Nothing finished yet today"}
-              </p>
-            </>
+                    <button
+                      type="button"
+                      onClick={() => complete(task)}
+                      disabled={!canComplete}
+                      aria-label={
+                        canComplete
+                          ? `Complete ${task.title}`
+                          : `${task.title} cannot be completed by you`
+                      }
+                      className="shrink-0 rounded-lg bg-white px-2 py-1 text-deep transition-opacity disabled:opacity-40"
+                    >
+                      <Check className="h-3 w-3" strokeWidth={3} />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
           )}
+
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[9.5px] text-white/55">
+              {formatPoints(focusPoints)} pts on today’s list
+              {shortlist && shortlist.waiting.length > 0
+                ? ` · ${shortlist.waiting.length} more waiting for a longer window`
+                : ""}
+            </p>
+            <Link
+              href="/app/calendar"
+              className="inline-flex items-center gap-1 text-[9.5px] font-semibold text-seaglass hover:text-white"
+            >
+              <CalendarDays className="h-3 w-3" />
+              Move or snooze
+            </Link>
+          </div>
+
+          <p className="mt-2 text-[10px] text-seaglass">
+            {today && today.completed.length > 0
+              ? `${today.completed.length} finished today`
+              : "Nothing finished yet today"}
+          </p>
 
           {message && (
             <p className="mt-2 rounded-lg bg-white/10 px-2.5 py-1.5 text-[10px] text-[#ffd9cf]">
@@ -563,6 +564,15 @@ export function RoomsHome({
         >
           <Plus className="h-6 w-6" />
         </Link>
+      )}
+
+      {completion.undo && (
+        <UndoToast
+          title={completion.undo.title}
+          pending={completion.pending}
+          onUndo={completion.undoLast}
+          onDismiss={completion.dismissUndo}
+        />
       )}
     </div>
   );

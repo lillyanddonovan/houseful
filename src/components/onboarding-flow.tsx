@@ -78,12 +78,12 @@ export function OnboardingFlow({
             One home, shared well
           </p>
           <h1 className="mt-3 font-display text-[clamp(2.4rem,3.4vw,3.4rem)] font-medium leading-[1.02] tracking-[-0.04em] text-balance">
-            The invisible load, made visible.
+            The work of a home, out in the open.
           </h1>
           <p className="mt-4 text-[13px] leading-6 text-white/65">
             Create a household or join the one you already belong to. Then
-            everyone can see the work, claim it, and get credit for keeping the
-            home running.
+            everyone can see the work, take a fair share, and get credit for
+            keeping the home running.
           </p>
 
           <div className="mt-8 space-y-3">

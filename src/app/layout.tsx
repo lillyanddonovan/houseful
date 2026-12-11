@@ -21,7 +21,7 @@ export const metadata: Metadata = {
     template: "%s · Houseful",
   },
   description:
-    "Houseful makes the invisible work of running a home visible, shareable and a little more fair.",
+    "Houseful keeps the everyday work of running a home in one shared place: who owns it, what it is worth, and how the work is really spread.",
   applicationName: "Houseful",
   keywords: ["household tasks", "chores", "family organizer", "fair share"],
 };

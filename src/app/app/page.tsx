@@ -29,7 +29,7 @@ export default async function AppHomePage() {
             fallback={greeting(timeZone)}
           />
         }
-        description="Tap any area to see its tasks, when each one was last cleaned, and what needs attention."
+        description="Start with today’s jobs and the time you have, then tap an area to check what needs attention."
       />
       <RoomsHome
         rooms={rooms}

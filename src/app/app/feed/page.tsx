@@ -31,7 +31,7 @@ export default async function FeedPage() {
         <PageHeader
           eyebrow="Feed"
           title="The small wins, made visible."
-          description="Houseful posts a recap on your chosen rhythm and ranks the week. Share a job you are proud of and heart the ones that made you smile."
+          description="Houseful posts a recap on your chosen rhythm and shows how the week is spread. Share a job you are proud of and heart the ones that made you smile."
         />
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,0.65fr)]">
           <Card className="p-6">
@@ -44,14 +44,14 @@ export default async function FeedPage() {
             <p className="mt-1.5 max-w-lg text-[12px] leading-5 text-muted">
               Everything else in the house is working. The feed, hearts and
               display settings need one more database file added to Supabase —
-              the third migration:
+              the feed migration:
             </p>
             <code className="mt-2 block w-fit rounded bg-wash px-2 py-1 font-mono text-[11px] text-deep">
               supabase/migrations/20261209000000_houseful_feed.sql
             </code>
             <p className="mt-2 max-w-lg text-[11px] leading-5 text-muted">
-              Until then, the leaderboard and the fair-share summary below are
-              still live, and nothing is lost.
+              Until then, the contribution list and the fair-share summary below
+              are still live, and nothing is lost.
             </p>
             <div className="mt-4 flex flex-wrap items-center gap-2">
               <ButtonLink href="/setup" size="sm">
@@ -108,7 +108,7 @@ export default async function FeedPage() {
       <PageHeader
         eyebrow="Feed"
         title="The small wins, made visible."
-        description="Houseful posts a recap on your chosen rhythm, highlights what everyone finished, and ranks the week. Share a job you are proud of and heart the ones that made you smile."
+        description="Houseful posts a recap on your chosen rhythm, highlights what everyone finished, and shows how the week is spread. Share a job you are proud of and heart the ones that made you smile."
       />
       <FeedView
         posts={posts}

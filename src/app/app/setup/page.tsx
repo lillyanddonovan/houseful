@@ -25,12 +25,12 @@ export default async function SetupPage() {
       <PageHeader
         eyebrow="Area setup"
         title="Give every job a place to live."
-        description="Walk through the house area by area. Pick the spaces that matter, keep the starter jobs that fit, and deal them out between the adults."
+        description="Walk through the house area by area. Pick the spaces that matter, keep the starter jobs that fit, and share them out across the household."
         action={
           <div className="flex flex-wrap items-center gap-2">
             <ButtonLink href="/app/areas" variant="secondary" size="sm">
               <Sparkles className="h-3.5 w-3.5" />
-              Areas & rhythms
+              Areas
             </ButtonLink>
             {preview && (
               <span className="inline-flex items-center gap-1.5 rounded-full bg-[#f6f0e3] px-3 py-1.5 text-[10px] font-semibold text-[#7c6744]">
@@ -48,7 +48,7 @@ export default async function SetupPage() {
             <KeyRound className="mt-0.5 h-4 w-4 shrink-0" />
             <span>
               You are looking at sample areas and jobs. Saving needs Supabase
-              connected. The setup guide walks through the two migrations and the
+              connected. The setup guide walks through the migrations and the
               environment variables.
             </span>
           </p>

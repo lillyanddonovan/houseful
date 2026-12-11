@@ -33,8 +33,8 @@ export function OfflineBanner() {
         <WifiOff className="h-3.5 w-3.5 shrink-0" />
         <span>
           <strong className="font-semibold">You&rsquo;re offline.</strong> What is
-          already on screen is still readable; new changes will sync when you
-          reconnect.
+          already on screen is still readable, but new changes won’t save until
+          you reconnect.
         </span>
       </p>
     </div>

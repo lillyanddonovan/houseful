@@ -41,7 +41,7 @@ export function HouseholdNudges({
             </span>
             <span className="block text-[10.5px] text-muted">
               {hasAreas
-                ? "Pick the spaces, keep the starter jobs, and deal the cards between the adults."
+                ? "Pick the spaces, keep the starter jobs, and share them out across the household."
                 : "Add three small jobs due today, then tick them off. It takes a minute."}
             </span>
           </span>

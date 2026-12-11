@@ -136,7 +136,7 @@ export function AppNavigation({
               Small things, shared.
             </p>
             <p className="mt-1 text-[11px] leading-4 text-muted">
-              The invisible load gets lighter when everyone can see it.
+              A fair share begins with everyone seeing the work.
             </p>
           </div>
           <div className="flex items-center gap-3 rounded-2xl border border-white/80 bg-white/55 p-2.5">

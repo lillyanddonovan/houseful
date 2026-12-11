@@ -178,9 +178,10 @@ export default function LandingPage() {
                 , in one calm place.
               </h1>
               <p className="mt-6 max-w-md text-[14px] leading-7 text-muted text-pretty">
-                Houseful makes the invisible work of a household visible: who
-                owns it, what it is worth, and how the load is really shared.
-                Tasks, points, and a little friendly competition.
+                Houseful puts the everyday work of a household in one shared
+                place: who owns it, what it is worth, and how the work is
+                really spread. Tasks, points, and a fairer share of the small
+                things.
               </p>
               <div className="mt-7 flex flex-col gap-2.5 sm:flex-row">
                 <ButtonLink href={primaryHref} size="lg">
@@ -279,7 +280,7 @@ export default function LandingPage() {
                       </span>
                     </p>
                     <p className="mt-1 text-[9px] text-muted">
-                      load is sitting well
+                      work is spread well
                     </p>
                   </div>
                 </div>
@@ -361,7 +362,7 @@ export default function LandingPage() {
 
         <Section
           eyebrow="Fair share"
-          title="See the load before it becomes a feeling."
+          title="See how the work is spread, before it starts to feel uneven."
           description="A gentle read on who is carrying what this week: completed points, open load, and the categories where the work sits. Not a scoreboard to win — a conversation to have."
           className="px-4 pb-16 sm:px-6 sm:pb-24"
         >
@@ -580,7 +581,7 @@ export default function LandingPage() {
                 step: "03",
                 icon: <Heart className="h-5 w-5" />,
                 title: "Share the load",
-                body: "Check off what you do, watch the fairness insight, and rebalance before it gets heavy.",
+                body: "Tick off what you do, watch the fairness insight, and rebalance before it gets heavy.",
               },
             ].map((item) => (
               <div
@@ -622,7 +623,7 @@ export default function LandingPage() {
                 A calmer house starts here
               </span>
               <h2 className="mt-4 font-display text-[clamp(2rem,4vw,3rem)] font-medium leading-[1.04] tracking-[-0.04em] text-balance">
-                Put the invisible work on the table.
+                Put the everyday work on the table.
               </h2>
               <p className="mt-3 text-[13px] leading-6 text-white/65">
                 One shared household, every task in the open, and a fairer split

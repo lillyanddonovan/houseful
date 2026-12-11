@@ -106,7 +106,7 @@ export function Leaderboard({
       <div className="flex items-center justify-between gap-2">
         <div>
           <h2 className="font-display text-lg font-medium tracking-[-0.02em] text-deep">
-            Leaderboard
+            Contribution
           </h2>
           <p className="text-[10px] text-muted">
             Points go to whoever finishes the job.

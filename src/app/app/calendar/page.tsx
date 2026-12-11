@@ -16,7 +16,11 @@ export default async function CalendarPage() {
         title="Today, with the week in reach."
         description="Start with today’s to-do list, move a job in from the box when you have room, or switch to the week to see how the load is spread."
       />
-      <CalendarView tasks={tasks} member={member} />
+      <CalendarView
+        tasks={tasks}
+        member={member}
+        planMinutes={household.plan_minutes}
+      />
     </div>
   );
 }
