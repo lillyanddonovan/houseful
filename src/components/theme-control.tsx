@@ -11,6 +11,17 @@ import { cn } from "@/lib/utils";
 
 const CHOICE_EVENT = "houseful-theme-change";
 
+/**
+ * Some browsers refuse localStorage (private windows, embedded webviews, site
+ * data blockers). Keep the choice in memory for the rest of this visit so the
+ * selected option does not spring back to "System" after it is clicked.
+ */
+let sessionChoice: ThemeChoice | null = null;
+
+function rememberChoice(next: ThemeChoice | null) {
+  sessionChoice = next;
+}
+
 const META: Record<
   ThemeChoice,
   { label: string; hint: string; icon: typeof Sun }
@@ -31,13 +42,14 @@ function applyTheme(choice: ThemeChoice) {
 }
 
 function readChoice(): ThemeChoice {
+  if (sessionChoice) return sessionChoice;
   try {
     const value = window.localStorage.getItem(THEME_STORAGE_KEY);
     if (value === "light" || value === "dark" || value === "system") {
       return value;
     }
   } catch {
-    // Storage can be blocked; fall through to the system default.
+    // Storage can be blocked; fall through to the in-memory choice.
   }
   return "system";
 }
@@ -47,10 +59,16 @@ function serverChoice(): ThemeChoice {
 }
 
 function subscribe(onChange: () => void) {
-  window.addEventListener("storage", onChange);
+  const onStorage = () => {
+    // Another tab changed the saved choice; let storage become the source of
+    // truth again.
+    rememberChoice(null);
+    onChange();
+  };
+  window.addEventListener("storage", onStorage);
   window.addEventListener(CHOICE_EVENT, onChange);
   return () => {
-    window.removeEventListener("storage", onChange);
+    window.removeEventListener("storage", onStorage);
     window.removeEventListener(CHOICE_EVENT, onChange);
   };
 }
@@ -73,10 +91,11 @@ export function ThemeControl() {
   }, [choice]);
 
   const choose = (next: ThemeChoice) => {
+    rememberChoice(next);
     try {
       window.localStorage.setItem(THEME_STORAGE_KEY, next);
     } catch {
-      // The visible choice still applies for this visit.
+      // The in-memory choice still applies for the rest of this visit.
     }
     applyTheme(next);
     window.dispatchEvent(new Event(CHOICE_EVENT));

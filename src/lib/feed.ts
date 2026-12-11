@@ -191,7 +191,8 @@ export async function ensureFeedShares(
       task.completed_by ?? task.assignees[0]?.id ?? null;
     if (!creditedId) continue;
 
-    const name = membersById.get(creditedId)?.display_name ?? "Someone";
+    const credited = membersById.get(creditedId);
+    const name = credited?.display_name ?? "Someone";
     await supabase.from("feed_posts").insert({
       household_id: householdId,
       member_id: creditedId,
@@ -201,7 +202,9 @@ export async function ensureFeedShares(
         ? `${task.room.emoji} ${task.room.name} · ${task.points} pts`
         : `${task.points} pts`,
       task_id: task.id,
-      created_by: null,
+      // Credit the person who finished it so they can remove the post if they
+      // later choose to keep the job off the feed.
+      created_by: credited?.user_id ?? null,
       // Keep backfilled wins in the order they actually happened instead of
       // stacking every old completion at the top of today's feed.
       created_at: task.completed_at,

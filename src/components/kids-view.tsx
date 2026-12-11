@@ -219,7 +219,7 @@ export function KidsView({
       <EmptyState
         icon={<Sparkles className="h-6 w-6" />}
         title="No little helpers yet"
-        description="Add a child profile in house settings to give them their own playful chore screen, star points and a sense of helping out."
+        description="Add a child profile in Settings to give them their own playful chore screen, star points and a sense of helping out."
         action={
           <ButtonLink href="/app/settings" variant="primary">
             Add a kid profile

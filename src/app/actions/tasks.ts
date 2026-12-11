@@ -313,7 +313,20 @@ export async function updateTaskAction(
     readAssignees(formData),
   );
 
+  // Turning sharing off also takes an existing win off the feed. The delete is
+  // best-effort: a member who cannot remove it still keeps the job private on
+  // every future completion.
+  if (!shareToFeed(parsed.data.notes)) {
+    await context.supabase
+      .from("feed_posts")
+      .delete()
+      .eq("household_id", context.household.id)
+      .eq("task_id", taskId)
+      .eq("kind", "share");
+  }
+
   refreshApp();
+  revalidatePath("/app/feed");
   return { success: "Task updated." };
 }
 

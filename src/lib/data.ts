@@ -27,7 +27,7 @@ function normalizeTask(row: RawTask): Task {
 const taskSelect = "*, room:rooms(*), assignees:task_assignees(member:household_members(*))";
 
 /**
- * The Social tab needs the feed migration. When it has not been applied yet we
+ * The Feed tab needs the feed migration. When it has not been applied yet we
  * want the rest of the house to keep working, so this check is deliberately
  * forgiving: any failure simply reports "not ready".
  */
