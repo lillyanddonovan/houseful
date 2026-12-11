@@ -54,10 +54,11 @@ Without credentials the app opens in **preview mode** and `/app` is fully browsa
 ## Connecting Supabase
 
 1. Create a project at [supabase.com/dashboard](https://supabase.com/dashboard).
-2. In the **SQL Editor**, run all three migrations in order:
+2. In the **SQL Editor**, run all four migrations in order:
    - `supabase/migrations/20261207000000_houseful_schema.sql` — tables, triggers, RPCs and Row Level Security policies.
    - `supabase/migrations/20261208000000_houseful_rooms_rhythm.sql` — rooms, recurring rhythms, derived attention, and setup/review fields.
    - `supabase/migrations/20261209000000_houseful_feed.sql` — the house feed, hearts and display preferences.
+   - `supabase/migrations/20261210000000_houseful_events.sql` — lightweight household events and the activation funnel.
 3. Copy `.env.example` to `.env.local` and fill in the values from
    **Project Settings → API**:
 
@@ -84,8 +85,19 @@ Email/password works immediately. Magic links need email delivery configured in 
 - `tasks` — title, notes, category, room, points, duration, frequency, status, due date, last-completed timestamp, creator and completer.
 - `task_assignees` — many-to-many between tasks and members.
 - `feed_posts` and `feed_hearts` — recaps, shared wins and the hearts left on them.
+- `events` — small, append-only product events used to measure activation. Written through the signed-in Supabase client, never a service-role key.
 
 Priority is derived from `last_completed_at` (or `created_at` for jobs never done) relative to `frequency_interval`/`frequency_unit`; there is no manual priority column in the UI. RLS keeps every household’s data private. The schema is structured so households can be treated as separate projects later without redesigning the core tables.
+
+### Measuring activation
+
+The north-star for the first-run work is **the share of households that complete at least three jobs in their first seven days**. The events migration includes a ready-to-run funnel query in its comments:
+
+- cohort: households created in the last 28 days
+- activation: completed tasks with `completed_at` inside the household’s first seven days
+- output: households, `activated_1_job`, `activated_3_jobs` and the percentage
+
+Events are best-effort. If the events migration has not been applied yet, the app keeps working and simply drops the event.
 
 ---
 
@@ -114,10 +126,10 @@ src/
     setup/          # setup guide shown when Supabase is not configured
     page.tsx        # marketing landing page
   components/       # UI, task workspace, room wizard/planner, calendar, feed, kids, settings, auth
-  lib/              # auth, data, feed, permissions, demo data, room catalog, utils, constants, types
+  lib/              # auth, data, analytics, quick-start, feed, permissions, demo data, room catalog, utils, constants, types
   proxy.ts          # Supabase session refresh
 supabase/
-  migrations/       # base schema, rooms/rhythms and feed/preferences migrations
+  migrations/       # base schema, rooms/rhythms, feed/preferences and events migrations
 ```
 
 ---

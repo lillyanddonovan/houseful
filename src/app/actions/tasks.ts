@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getActionContext, friendlySupabaseError } from "@/lib/action-context";
+import { recordEvent } from "@/lib/analytics";
 import { getHouseholdTask } from "@/lib/data";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -658,6 +659,30 @@ export async function completeTaskAction(
     } catch {
       // Feed is optional.
     }
+  }
+
+  // Activation is measured in completed jobs, not opened screens. Recurring
+  // jobs leave their finished row in history, so this lifetime count stays
+  // stable enough for the first/third-job milestones.
+  const { count: doneCount } = await context.supabase
+    .from("tasks")
+    .select("id", { count: "exact", head: true })
+    .eq("household_id", context.household.id)
+    .eq("status", "done");
+
+  await recordEvent(context, "task_completed", {
+    task_id: task.id,
+    room_id: task.room_id,
+    points: task.points,
+    recurring: Boolean(cycle),
+    on_behalf: target.id !== context.member.id,
+  });
+
+  if ((doneCount ?? 0) === 1) {
+    await recordEvent(context, "first_task_completed", { task_id: task.id });
+  }
+  if ((doneCount ?? 0) === 3) {
+    await recordEvent(context, "third_task_completed", { task_id: task.id });
   }
 
   refreshApp();

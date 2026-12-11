@@ -7,6 +7,7 @@ import {
   friendlySupabaseError,
   getActionContext,
 } from "@/lib/action-context";
+import { recordEvent } from "@/lib/analytics";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { isAdmin } from "@/lib/permissions";
@@ -76,7 +77,7 @@ export async function createHouseholdAction(
   }
 
   const supabase = await createClient();
-  const { error } = await supabase.rpc("create_household", {
+  const { data: householdId, error } = await supabase.rpc("create_household", {
     p_name: parsed.data.householdName,
     p_display_name: parsed.data.displayName,
     p_emoji: parsed.data.emoji,
@@ -87,8 +88,32 @@ export async function createHouseholdAction(
     return { error: friendlySupabaseError(error.message) };
   }
 
+  if (householdId) {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    const { data: membership } = user
+      ? await supabase
+          .from("household_members")
+          .select("id")
+          .eq("user_id", user.id)
+          .maybeSingle()
+      : { data: null };
+
+    await recordEvent(
+      {
+        supabase,
+        household: { id: householdId as string },
+        member: membership ? { id: membership.id as string } : null,
+      },
+      "household_created",
+    );
+  }
+
   revalidatePath("/app", "layout");
-  redirect("/app/setup");
+  // The house opens on the first three jobs, not a long setup wizard. The
+  // wizard stays at /app/setup as an optional, resumable path.
+  redirect("/app");
 }
 
 export async function joinHouseholdAction(
@@ -111,7 +136,7 @@ export async function joinHouseholdAction(
   }
 
   const supabase = await createClient();
-  const { error } = await supabase.rpc("join_household", {
+  const { data: householdId, error } = await supabase.rpc("join_household", {
     p_code: parsed.data.inviteCode,
     p_display_name: parsed.data.displayName,
     p_emoji: parsed.data.emoji,
@@ -120,6 +145,41 @@ export async function joinHouseholdAction(
 
   if (error) {
     return { error: friendlySupabaseError(error.message) };
+  }
+
+  if (householdId) {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    const [{ data: membership }, { count: memberCount }] = await Promise.all([
+      user
+        ? supabase
+            .from("household_members")
+            .select("id")
+            .eq("user_id", user.id)
+            .maybeSingle()
+        : Promise.resolve({ data: null }),
+      supabase
+        .from("household_members")
+        .select("id", { count: "exact", head: true })
+        .eq("household_id", householdId),
+    ]);
+
+    const scope = {
+      supabase,
+      household: { id: householdId as string },
+      member: membership ? { id: membership.id as string } : null,
+    };
+
+    await recordEvent(scope, "household_joined");
+
+    // The second person is the moment a task list becomes a household. Record
+    // it once; funnel queries still dedupe by household.
+    if ((memberCount ?? 0) === 2) {
+      await recordEvent(scope, "second_member_joined", {
+        member_count: memberCount,
+      });
+    }
   }
 
   revalidatePath("/app", "layout");
@@ -245,6 +305,18 @@ export async function addChildAction(
   });
 
   if (error) return { error: friendlySupabaseError(error.message) };
+
+  const { count: memberCount } = await context.supabase
+    .from("household_members")
+    .select("id", { count: "exact", head: true })
+    .eq("household_id", context.household.id);
+
+  if ((memberCount ?? 0) === 2) {
+    await recordEvent(context, "second_member_joined", {
+      member_count: memberCount,
+      source: "child_profile",
+    });
+  }
 
   revalidatePath("/app", "layout");
   return { success: `${parsed.data.displayName} now has a kid profile.` };

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { friendlySupabaseError, getActionContext } from "@/lib/action-context";
+import { recordEvent } from "@/lib/analytics";
 import { canCreateTask, isAdmin } from "@/lib/permissions";
 import { createClient } from "@/lib/supabase/server";
 import { toDateKey } from "@/lib/utils";
@@ -250,6 +251,14 @@ export async function saveRoomSetupAction(
   if (householdError) {
     return { error: friendlySupabaseError(householdError.message) };
   }
+
+  await recordEvent(context, "setup_completed", {
+    room_count: setup.rooms.length,
+    task_count: setup.rooms.reduce(
+      (sum, room) => sum + room.tasks.length,
+      0,
+    ),
+  });
 
   refreshApp();
   redirect("/app");

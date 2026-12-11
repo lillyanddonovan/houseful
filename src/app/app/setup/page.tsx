@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ArrowRight, Eye, KeyRound, Sparkles } from "lucide-react";
+import { PageTracker } from "@/components/page-tracker";
 import { RoomSetupWizard } from "@/components/room-setup-wizard";
 import { ButtonLink, Card, PageHeader } from "@/components/ui";
 import { requireHousehold } from "@/lib/auth";
@@ -20,6 +21,7 @@ export default async function SetupPage() {
 
   return (
     <div>
+      <PageTracker event="setup_started" />
       <PageHeader
         eyebrow="Area setup"
         title="Give every job a place to live."

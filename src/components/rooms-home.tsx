@@ -11,11 +11,12 @@ import {
   Loader2,
   Plus,
   Search,
-  Sparkles,
   Star,
   X,
 } from "lucide-react";
 import { completeTaskAction } from "@/app/actions/tasks";
+import { InvitePrompt } from "@/components/invite-prompt";
+import { QuickStart } from "@/components/quick-start";
 import {
   AttentionBar,
   Avatar,
@@ -120,6 +121,8 @@ export function RoomsHome({
   kids,
   showKids,
   householdName,
+  memberCount,
+  inviteCode,
 }: {
   rooms: Room[];
   tasks: Task[];
@@ -128,6 +131,8 @@ export function RoomsHome({
   kids: HouseholdMember[];
   showKids: boolean;
   householdName: string;
+  memberCount: number;
+  inviteCode: string;
 }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
@@ -212,6 +217,7 @@ export function RoomsHome({
   ).length;
 
   const todayJobs = today?.planned.length ?? 0;
+  const hasAreas = rooms.length > 0 || wholeHouseTasks.length > 0;
 
   const complete = (task: Task) => {
     setBusyTaskId(task.id);
@@ -232,6 +238,7 @@ export function RoomsHome({
 
   return (
     <div className="space-y-5">
+      {hasAreas && (
       <div className="grid items-start gap-2.5 sm:grid-cols-2">
         <div className="rounded-2xl bg-deep p-4 text-white shadow-soft">
           <div className="flex items-start justify-between gap-2">
@@ -425,7 +432,13 @@ export function RoomsHome({
           </div>
         </div>
       </div>
+      )}
 
+      {memberCount <= 1 && (
+        <InvitePrompt inviteCode={inviteCode} householdName={householdName} />
+      )}
+
+      {hasAreas && (
       <div className="flex items-center justify-between gap-2">
         {searchOpen ? (
           <div className="relative flex-1">
@@ -482,26 +495,19 @@ export function RoomsHome({
           </ButtonLink>
         </div>
       </div>
+      )}
 
       {roomRows.length === 0 && wholeHouseTasks.length === 0 ? (
-        <Card className="p-6">
-          <EmptyState
-            title={query ? "No matching areas" : `Set up ${householdName}`}
-            description={
-              query
-                ? "Try another area name or clear your search."
-                : "Pick your areas and starter chores to see each space at a glance."
-            }
-            action={
-              !query && (
-                <ButtonLink href="/app/setup" size="sm">
-                  <Sparkles className="h-3.5 w-3.5" />
-                  Open area setup
-                </ButtonLink>
-              )
-            }
-          />
-        </Card>
+        query ? (
+          <Card className="p-6">
+            <EmptyState
+              title="No matching areas"
+              description="Try another area name or clear your search."
+            />
+          </Card>
+        ) : (
+          <QuickStart householdName={householdName} />
+        )
       ) : (
         <div className="space-y-2.5 pb-16 sm:pb-0">
           {roomRows.map(({ room, openCount, heat }) => (
@@ -528,9 +534,11 @@ export function RoomsHome({
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-        <ButtonLink href="/app/areas" variant="ghost" size="sm">
-          Manage &amp; edit areas
-        </ButtonLink>
+        {hasAreas && (
+          <ButtonLink href="/app/areas" variant="ghost" size="sm">
+            Manage &amp; edit areas
+          </ButtonLink>
+        )}
 
         {showKids && kids.length > 0 && (
           <Link
@@ -547,13 +555,15 @@ export function RoomsHome({
         )}
       </div>
 
-      <Link
-        href="/app/setup"
-        className="fixed bottom-24 right-5 z-20 flex h-14 w-14 items-center justify-center rounded-full bg-teal text-white shadow-[0_18px_40px_-14px_rgba(48,75,80,0.65)] transition-transform active:scale-95 sm:hidden"
-        aria-label="Add an area"
-      >
-        <Plus className="h-6 w-6" />
-      </Link>
+      {hasAreas && (
+        <Link
+          href="/app/setup"
+          className="fixed bottom-24 right-5 z-20 flex h-14 w-14 items-center justify-center rounded-full bg-teal text-white shadow-[0_18px_40px_-14px_rgba(48,75,80,0.65)] transition-transform active:scale-95 sm:hidden"
+          aria-label="Add an area"
+        >
+          <Plus className="h-6 w-6" />
+        </Link>
+      )}
     </div>
   );
 }

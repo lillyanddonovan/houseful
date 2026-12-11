@@ -3,6 +3,7 @@ import { ArrowRight, Eye } from "lucide-react";
 import { AppNavigation } from "@/components/app-navigation";
 import { HouseholdNudges } from "@/components/household-nudges";
 import { OfflineBanner } from "@/components/offline-banner";
+import { PageTracker } from "@/components/page-tracker";
 import { requireHousehold } from "@/lib/auth";
 import { showKidsCorner } from "@/lib/permissions";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
@@ -15,11 +16,21 @@ export default async function AppLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const { household, member, members } = await requireHousehold();
+  const { supabase, household, member, members } = await requireHousehold();
   const preview = !isSupabaseConfigured();
+
+  let hasAreas = true;
+  if (!preview && !household.setup_completed_at) {
+    const { count } = await supabase
+      .from("rooms")
+      .select("id", { count: "exact", head: true })
+      .eq("household_id", household.id);
+    hasAreas = (count ?? 0) > 0;
+  }
 
   return (
     <div className="min-h-dvh bg-canvas lg:flex">
+      <PageTracker event="app_opened" />
       <AppNavigation
         householdName={household.name}
         member={member}
@@ -53,6 +64,7 @@ export default async function AppLayout({
           <HouseholdNudges
             setupComplete={Boolean(household.setup_completed_at)}
             reviewDue={routineReviewDue(household)}
+            hasAreas={hasAreas}
           />
           {children}
         </div>

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowRight, Database } from "lucide-react";
 import { FeedView } from "@/components/feed-view";
 import { FairShareSummary, Leaderboard } from "@/components/leaderboard";
+import { PageTracker } from "@/components/page-tracker";
 import { ButtonLink, Card, PageHeader } from "@/components/ui";
 import { requireHousehold } from "@/lib/auth";
 import {
@@ -26,6 +27,7 @@ export default async function FeedPage() {
   if (!feedReady) {
     return (
       <div>
+        <PageTracker event="feed_opened" />
         <PageHeader
           eyebrow="Feed"
           title="The small wins, made visible."
@@ -102,6 +104,7 @@ export default async function FeedPage() {
 
   return (
     <div>
+      <PageTracker event="feed_opened" />
       <PageHeader
         eyebrow="Feed"
         title="The small wins, made visible."

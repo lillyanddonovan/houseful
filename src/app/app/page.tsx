@@ -39,6 +39,8 @@ export default async function AppHomePage() {
         kids={kids}
         showKids={showKidsCorner(household, members)}
         householdName={household.name}
+        memberCount={members.length}
+        inviteCode={household.invite_code}
       />
     </div>
   );
