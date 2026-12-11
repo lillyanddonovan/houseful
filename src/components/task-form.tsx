@@ -12,6 +12,7 @@ import {
   Plus,
   Repeat,
   RotateCcw,
+  Share2,
   Sparkles,
   Star,
   Trash2,
@@ -48,6 +49,7 @@ import {
   MONTH_LABELS,
   seasonMonths,
   seasonalLabel,
+  shareToFeed as taskSharesToFeed,
   snoozedUntil,
   toDateKey,
 } from "@/lib/utils";
@@ -108,6 +110,9 @@ export function TaskForm({
   );
   const [snoozeUntil] = useState<string | null>(() =>
     snoozedUntil(task?.notes),
+  );
+  const [shareOnFeed, setShareOnFeed] = useState(() =>
+    task ? taskSharesToFeed(task.notes) : true,
   );
   const [category, setCategory] = useState<TaskCategory>(
     task?.category ?? "cleaning",
@@ -195,6 +200,7 @@ export function TaskForm({
   const finalNotes = composeTaskNotes(notes, {
     seasonMonths: isSeasonal ? season : [],
     snoozedUntil: snoozeUntil,
+    shareToFeed: shareOnFeed,
   });
 
   if (!canEdit && task) {
@@ -244,6 +250,17 @@ export function TaskForm({
               {seasonMonths(task.notes).length > 0
                 ? `Seasonal · ${seasonalLabel(seasonMonths(task.notes))}`
                 : frequencyLabel(task.frequency_interval, task.frequency_unit)}
+            </p>
+          </div>
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">
+              Feed
+            </p>
+            <p className="mt-1 flex items-center gap-1.5 text-deep">
+              <Share2 className="h-4 w-4 text-teal" />
+              {taskSharesToFeed(task.notes)
+                ? "Finishing it shares a win"
+                : "Kept off the feed"}
             </p>
           </div>
         </div>
@@ -327,6 +344,26 @@ export function TaskForm({
           />
         </Field>
         <input type="hidden" name="notes" value={finalNotes ?? ""} />
+
+        <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-line bg-paper p-3.5">
+          <input
+            type="checkbox"
+            checked={shareOnFeed}
+            onChange={(event) => setShareOnFeed(event.target.checked)}
+            className="mt-0.5 h-4 w-4 shrink-0 accent-[#2f625f]"
+          />
+          <span className="min-w-0">
+            <span className="flex items-center gap-1.5 text-[12px] font-semibold text-deep">
+              <Share2 className="h-3.5 w-3.5 text-teal" />
+              Share this win on the Feed
+            </span>
+            <span className="mt-0.5 block text-[10.5px] leading-4 text-muted">
+              When someone finishes this job, it appears on the Feed. Turn this
+              off for private jobs or routine upkeep you would rather keep
+              quiet.
+            </span>
+          </span>
+        </label>
       </div>
 
       <div>

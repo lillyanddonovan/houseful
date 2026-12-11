@@ -1,7 +1,7 @@
 import type { Household, HouseholdMember, Task } from "@/lib/types";
 import type { HouseholdContext } from "@/lib/auth";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
-import { sortByHeat, taskHeat } from "@/lib/utils";
+import { shareToFeed, sortByHeat, taskHeat } from "@/lib/utils";
 
 const DAY_MS = 86_400_000;
 
@@ -132,6 +132,81 @@ export async function ensureFeedSummary(
   if (error) return;
 
   await supabase.rpc("mark_feed_summarised");
+}
+
+/**
+ * Makes sure finished jobs show up on the feed. The completion action writes a
+ * share post immediately, but older completions (and jobs finished while the
+ * feed migration was not applied yet) need a backfill. Only recent jobs that
+ * have not opted out are added, and a database error leaves the rest of the
+ * feed untouched.
+ */
+export async function ensureFeedShares(
+  supabase: HouseholdContext["supabase"],
+  householdId: string,
+  tasks: Task[],
+  members: HouseholdMember[],
+) {
+  if (!isSupabaseConfigured() || !supabase) return;
+
+  const done = tasks
+    .filter(
+      (task) =>
+        task.status === "done" &&
+        Boolean(task.completed_at) &&
+        shareToFeed(task.notes),
+    )
+    .sort(
+      (a, b) =>
+        new Date(b.completed_at ?? 0).getTime() -
+        new Date(a.completed_at ?? 0).getTime(),
+    )
+    .slice(0, 20);
+
+  if (done.length === 0) return;
+
+  const { data: existing, error } = await supabase
+    .from("feed_posts")
+    .select("task_id")
+    .eq("household_id", householdId)
+    .eq("kind", "share")
+    .in(
+      "task_id",
+      done.map((task) => task.id),
+    );
+
+  if (error) return;
+
+  const shared = new Set(
+    (existing ?? [])
+      .map((row) => row.task_id as string | null)
+      .filter((taskId): taskId is string => Boolean(taskId)),
+  );
+  const membersById = new Map(members.map((member) => [member.id, member]));
+
+  for (const task of done) {
+    if (shared.has(task.id)) continue;
+
+    const creditedId =
+      task.completed_by ?? task.assignees[0]?.id ?? null;
+    if (!creditedId) continue;
+
+    const name = membersById.get(creditedId)?.display_name ?? "Someone";
+    await supabase.from("feed_posts").insert({
+      household_id: householdId,
+      member_id: creditedId,
+      kind: "share",
+      title: `${name} finished ${task.title}`,
+      body: task.room
+        ? `${task.room.emoji} ${task.room.name} · ${task.points} pts`
+        : `${task.points} pts`,
+      task_id: task.id,
+      created_by: null,
+      // Keep backfilled wins in the order they actually happened instead of
+      // stacking every old completion at the top of today's feed.
+      created_at: task.completed_at,
+    });
+  }
 }
 
 /** A tiny helper for the feed cards: who a post belongs to. */

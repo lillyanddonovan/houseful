@@ -10,7 +10,7 @@ import {
   getHouseholdRooms,
   getHouseholdTasks,
 } from "@/lib/data";
-import { ensureFeedSummary } from "@/lib/feed";
+import { ensureFeedShares, ensureFeedSummary } from "@/lib/feed";
 
 export const metadata = { title: "Feed" };
 
@@ -84,6 +84,7 @@ export default async function FeedPage() {
   }
 
   await ensureFeedSummary(supabase, household, members, tasks);
+  await ensureFeedShares(supabase, household.id, tasks, members);
 
   const posts = await getHouseholdFeed(supabase, household.id);
   const sharedTaskIds = new Set(

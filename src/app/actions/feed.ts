@@ -11,6 +11,7 @@ const uuidSchema = z.string().uuid();
 
 export async function toggleHeartAction(
   postId: string,
+  liked?: boolean,
 ): Promise<ActionState> {
   const context = await getActionContext();
   if ("error" in context) return { error: context.error };
@@ -34,14 +35,18 @@ export async function toggleHeartAction(
     .eq("member_id", context.member.id)
     .maybeSingle();
 
-  if (existing) {
+  // The button sends the state it wants, so a double tap or a stale page can
+  // never accidentally undo a like that was already saved.
+  const shouldLike = liked ?? !existing;
+
+  if (!shouldLike && existing) {
     const { error } = await context.supabase
       .from("feed_hearts")
       .delete()
       .eq("post_id", postId)
       .eq("member_id", context.member.id);
     if (error) return { error: friendlySupabaseError(error.message) };
-  } else {
+  } else if (shouldLike && !existing) {
     const { error } = await context.supabase.from("feed_hearts").insert({
       post_id: postId,
       member_id: context.member.id,

@@ -357,13 +357,14 @@ function relativeLastDone(value: string | null) {
 }
 
 /*
- * Seasonal months and a one-cycle snooze are stored as small markers inside
- * the task notes. That keeps the feature working on the existing database
- * without a migration, and `cleanNotes` hides the markers everywhere the
- * notes are shown to a person.
+ * Seasonal months, a one-cycle snooze and a feed-sharing preference are stored
+ * as small markers inside task notes. That keeps the features working on the
+ * existing database without a migration, and `cleanNotes` hides the markers
+ * everywhere the notes are shown to a person.
  */
 const SEASON_MARKER = /\[\[season:([0-9,]*)\]\]/;
 const SNOOZE_MARKER = /\[\[snooze:(\d{4}-\d{2}-\d{2})\]\]/;
+const FEED_MARKER = /\[\[feed:(on|off)\]\]/;
 
 export const MONTH_LABELS = [
   "Jan",
@@ -385,10 +386,17 @@ export function cleanNotes(notes: string | null | undefined) {
   const cleaned = notes
     .replace(SEASON_MARKER, "")
     .replace(SNOOZE_MARKER, "")
+    .replace(FEED_MARKER, "")
     .replace(/[ \t]+\n/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
   return cleaned || null;
+}
+
+export function shareToFeed(notes: string | null | undefined) {
+  if (!notes) return true;
+  const match = notes.match(FEED_MARKER);
+  return match ? match[1] !== "off" : true;
 }
 
 export function seasonMonths(notes: string | null | undefined) {
@@ -422,7 +430,11 @@ export function isSnoozed(task: Task, reference = new Date()) {
 
 export function composeTaskNotes(
   notes: string | null | undefined,
-  meta: { seasonMonths?: number[]; snoozedUntil?: string | null },
+  meta: {
+    seasonMonths?: number[];
+    snoozedUntil?: string | null;
+    shareToFeed?: boolean;
+  },
 ) {
   const base = cleanNotes(notes) ?? "";
   const parts: string[] = [];
@@ -431,6 +443,9 @@ export function composeTaskNotes(
   }
   if (meta.snoozedUntil) {
     parts.push(`[[snooze:${meta.snoozedUntil}]]`);
+  }
+  if (meta.shareToFeed === false) {
+    parts.push("[[feed:off]]");
   }
   return [base, ...parts].filter(Boolean).join("\n\n").trim() || null;
 }
@@ -618,8 +633,25 @@ export function safeNextPath(value: string | null | undefined) {
   return value;
 }
 
-export function greeting() {
-  const hour = new Date().getHours();
+export function greeting(timeZone?: string | null) {
+  let hour = new Date().getHours();
+
+  // Vercel sends the visitor's timezone on the request, which keeps the very
+  // first server paint close to their local clock before hydration corrects it.
+  if (timeZone) {
+    try {
+      const parts = new Intl.DateTimeFormat("en-GB", {
+        timeZone,
+        hour: "2-digit",
+        hourCycle: "h23",
+      }).formatToParts(new Date());
+      const value = Number(parts.find((part) => part.type === "hour")?.value);
+      if (Number.isFinite(value)) hour = value;
+    } catch {
+      // Fall back to the server clock for an unknown timezone.
+    }
+  }
+
   if (hour < 12) return "Good morning";
   if (hour < 18) return "Good afternoon";
   return "Good evening";

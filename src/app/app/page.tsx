@@ -1,3 +1,4 @@
+import { headers } from "next/headers";
 import { LocalGreeting } from "@/components/local-greeting";
 import { RoomsHome } from "@/components/rooms-home";
 import { PageHeader } from "@/components/ui";
@@ -16,6 +17,7 @@ export default async function AppHomePage() {
   ]);
 
   const kids = members.filter((person) => person.role === "child");
+  const timeZone = (await headers()).get("x-vercel-ip-timezone");
 
   return (
     <div>
@@ -24,7 +26,7 @@ export default async function AppHomePage() {
         title={
           <LocalGreeting
             name={member.display_name}
-            fallback={greeting()}
+            fallback={greeting(timeZone)}
           />
         }
         description="Tap any area to see its tasks, when each one was last cleaned, and what needs attention."

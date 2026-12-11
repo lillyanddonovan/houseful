@@ -18,6 +18,7 @@ import {
   composeTaskNotes,
   frequencyDays,
   seasonMonths,
+  shareToFeed,
   toDateKey,
 } from "@/lib/utils";
 
@@ -429,6 +430,7 @@ export async function snoozeTaskAction(
   const notes = composeTaskNotes(task.notes, {
     seasonMonths: seasonMonths(task.notes),
     snoozedUntil: until,
+    shareToFeed: shareToFeed(task.notes),
   });
 
   const { error } = await context.supabase
@@ -468,6 +470,7 @@ export async function unsnoozeTaskAction(
   const notes = composeTaskNotes(task.notes, {
     seasonMonths: seasonMonths(task.notes),
     snoozedUntil: null,
+    shareToFeed: shareToFeed(task.notes),
   });
 
   const { error } = await context.supabase
@@ -589,6 +592,7 @@ export async function completeTaskAction(
         title: task.title,
         notes: composeTaskNotes(task.notes, {
           seasonMonths: seasonMonths(task.notes),
+          shareToFeed: shareToFeed(task.notes),
         }),
         category: task.category,
         priority: task.priority,
@@ -613,7 +617,38 @@ export async function completeTaskAction(
     }
   }
 
+  // Completed jobs can land on the Feed automatically. The marker lives in
+  // notes so it works without a schema change; failures are ignored so a
+  // missing feed table never blocks completing a job.
+  if (shareToFeed(task.notes)) {
+    try {
+      const { data: existing } = await context.supabase
+        .from("feed_posts")
+        .select("id")
+        .eq("household_id", context.household.id)
+        .eq("task_id", taskId)
+        .eq("kind", "share")
+        .maybeSingle();
+      if (!existing) {
+        await context.supabase.from("feed_posts").insert({
+          household_id: context.household.id,
+          member_id: target.id,
+          kind: "share",
+          title: `${target.display_name} finished ${task.title}`,
+          body: task.room
+            ? `${task.room.emoji} ${task.room.name} · ${task.points} pts`
+            : `${task.points} pts`,
+          task_id: task.id,
+          created_by: context.user.id,
+        });
+      }
+    } catch {
+      // Feed is optional.
+    }
+  }
+
   refreshApp();
+  revalidatePath("/app/feed");
   return {
     success:
       target.id === context.member.id

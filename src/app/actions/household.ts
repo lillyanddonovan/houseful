@@ -147,14 +147,23 @@ export async function saveHouseholdSettingsAction(
     return { error: parsed.error.issues[0]?.message ?? "Check your settings." };
   }
 
-  const { error } = await context.supabase
+  const { data: saved, error } = await context.supabase
     .from("households")
     .update(parsed.data)
-    .eq("id", context.household.id);
+    .eq("id", context.household.id)
+    .select("id")
+    .maybeSingle();
 
   if (error) return { error: friendlySupabaseError(error.message) };
+  if (!saved) {
+    return {
+      error:
+        "Those settings could not be saved. Please sign in again as a household admin.",
+    };
+  }
 
   revalidatePath("/app", "layout");
+  revalidatePath("/app/settings");
   return { success: "Household settings saved." };
 }
 
@@ -177,14 +186,32 @@ export async function saveDisplayPreferencesAction(
     return { error: parsed.error.issues[0]?.message ?? "Check your settings." };
   }
 
-  const { error } = await context.supabase
+  const { data: saved, error } = await context.supabase
     .from("households")
     .update(parsed.data)
-    .eq("id", context.household.id);
+    .eq("id", context.household.id)
+    .select("id")
+    .maybeSingle();
 
-  if (error) return { error: friendlySupabaseError(error.message) };
+  if (error) {
+    if (error.code === "42703" || error.message.includes("does not exist")) {
+      return {
+        error:
+          "Feed and display settings need the feed database migration applied first.",
+      };
+    }
+    return { error: friendlySupabaseError(error.message) };
+  }
+  if (!saved) {
+    return {
+      error:
+        "Those settings could not be saved. Please sign in again as a household admin.",
+    };
+  }
 
   revalidatePath("/app", "layout");
+  revalidatePath("/app/settings");
+  revalidatePath("/app/feed");
   return { success: "Display settings saved." };
 }
 

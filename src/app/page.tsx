@@ -219,7 +219,7 @@ export default function LandingPage() {
                       My day
                     </p>
                     <p className="mt-0.5 font-display text-xl font-medium text-deep">
-                      Good morning, Lil.
+                      Welcome home, Lil.
                     </p>
                   </div>
                   <AvatarStack members={paletteMembers} size="sm" />

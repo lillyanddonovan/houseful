@@ -1,6 +1,6 @@
 "use client";
 
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Heart, Loader2, Rss, Share2, Sparkles } from "lucide-react";
 import { shareTaskAction, toggleHeartAction } from "@/app/actions/feed";
@@ -25,12 +25,36 @@ function FeedPostCard({
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const hearted = post.hearts.includes(member.id);
+  const [hearts, setHearts] = useState(post.hearts);
+  const [heartError, setHeartError] = useState<string | null>(null);
+  const hearted = hearts.includes(member.id);
 
   const heart = () => {
+    if (pending) return;
+
+    // Update the heart straight away so a slow round trip never looks like the
+    // like was lost. If the save fails, put the previous state back.
+    const previous = hearts;
+    setHearts(
+      hearted
+        ? hearts.filter((memberId) => memberId !== member.id)
+        : [...hearts, member.id],
+    );
+    setHeartError(null);
+
     startTransition(async () => {
-      await toggleHeartAction(post.id);
-      router.refresh();
+      try {
+        const result = await toggleHeartAction(post.id, !hearted);
+        if (result?.error) {
+          setHearts(previous);
+          setHeartError(result.error);
+          return;
+        }
+        router.refresh();
+      } catch {
+        setHearts(previous);
+        setHeartError("Could not save that like. Try again.");
+      }
     });
   };
 
@@ -88,9 +112,14 @@ function FeedPostCard({
                   className={cn("h-3 w-3", hearted && "fill-current")}
                 />
               )}
-              {post.hearts.length}
+              {hearts.length}
             </button>
           </div>
+          {heartError && (
+            <p role="status" className="mt-1.5 text-[10px] text-[#98543f]">
+              {heartError}
+            </p>
+          )}
         </div>
       </div>
     </Card>
