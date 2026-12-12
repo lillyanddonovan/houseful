@@ -46,6 +46,30 @@ export async function feedSchemaReady(
   return !error;
 }
 
+/**
+ * The display settings gained auto-post columns in the newest migration. The
+ * rest of the display form should keep working before that migration lands,
+ * so check the columns themselves rather than treating the whole form as
+ * unavailable.
+ */
+export async function displayPreferencesReady(
+  supabase: HouseholdContext["supabase"],
+  householdId: string,
+): Promise<boolean> {
+  if (!isSupabaseConfigured()) return true;
+
+  const { error } = await supabase
+    .from("households")
+    .select("feed_autopost, feed_autopost_hour, feed_last_autopost_at", {
+      count: "exact",
+      head: true,
+    })
+    .eq("id", householdId)
+    .limit(1);
+
+  return !error;
+}
+
 export async function getHouseholdTasks(
   supabase: HouseholdContext["supabase"],
   householdId: string,

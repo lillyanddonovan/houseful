@@ -224,7 +224,13 @@ function TaskRow({
               </>
             )}
           </span>
-          {showHeat && <AttentionBar score={heat.score} className="mt-2.5 w-full" />}
+          {showHeat && (
+            <AttentionBar
+              score={heat.score}
+              className="mt-2.5 w-full"
+              label={`${task.title} due progress`}
+            />
+          )}
         </span>
       </button>
 
@@ -476,7 +482,7 @@ export function TaskWorkspace({
             </>
           )}
         </p>
-        <p className="text-[10px] text-muted/80">
+        <p className="text-[10px] text-muted">
           {view === "mine"
             ? "Sorted by how much attention each job needs."
             : "Everything the household can see, most attention first."}

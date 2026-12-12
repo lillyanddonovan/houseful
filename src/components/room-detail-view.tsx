@@ -207,7 +207,11 @@ function RoomTaskCard({
 
           {!isDone && (
             <div className="mt-3 flex items-center gap-2.5">
-              <AttentionBar score={heat.score} className="flex-1" />
+              <AttentionBar
+                score={heat.score}
+                className="flex-1"
+                label={`${task.title} due progress`}
+              />
               <span className={cn("shrink-0 text-[10px] font-semibold", tone.text)}>
                 {attentionLabel(heat.score)}
               </span>
@@ -420,7 +424,11 @@ export function RoomDetailView({
             </div>
           </div>
           <div className="w-full sm:w-48">
-            <AttentionBar score={heat.score} className="w-full" />
+            <AttentionBar
+              score={heat.score}
+              className="w-full"
+              label={`${room?.name ?? "Whole house"} attention`}
+            />
             <p className="mt-1 text-right text-[10.5px] font-semibold text-muted">
               <Star className="mr-1 inline h-3 w-3 fill-[#d3a35d] text-[#d3a35d]" />
               {openTasks.reduce((sum, task) => sum + task.points, 0)} pts open

@@ -110,7 +110,7 @@ function KidChoreCard({
           className={cn(
             "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold",
             due.overdue && !isDone
-              ? "bg-[#f7eae5] text-[#9a5844]"
+              ? "bg-[#f7eae5] text-[#8e4a37]"
               : "bg-[#f6f0e3] text-[#7c6744]",
           )}
         >
@@ -274,7 +274,7 @@ export function KidsView({
                 <span
                   className={cn(
                     "block text-[10px]",
-                    active ? "text-white/60" : "text-muted",
+                    active ? "text-white/80" : "text-muted",
                   )}
                 >
                   {stats.total} stars all-time
@@ -315,11 +315,11 @@ export function KidsView({
               </p>
               <p className="mt-1 font-display text-3xl font-medium leading-none tracking-[-0.03em]">
                 {selectedStats.total}
-                <span className="ml-1.5 text-sm font-sans font-medium text-white/55">
+                <span className="ml-1.5 text-sm font-sans font-medium text-white/80">
                   stars
                 </span>
               </p>
-              <p className="mt-1 text-[11px] text-white/60">
+              <p className="mt-1 text-[11px] text-white/80">
                 {selectedStats.count} {selectedStats.count === 1 ? "chore" : "chores"} finished
                 so far
               </p>
@@ -327,7 +327,7 @@ export function KidsView({
           </div>
 
           <div className="w-full max-w-xs rounded-2xl bg-white/10 p-4 backdrop-blur-sm">
-            <div className="flex items-center justify-between text-[10px] text-white/70">
+            <div className="flex items-center justify-between text-[10px] text-white/80">
               <span className="inline-flex items-center gap-1.5 font-semibold uppercase tracking-[0.12em]">
                 <Trophy className="h-3.5 w-3.5 text-[#f0d29a]" />
                 This week
@@ -341,7 +341,7 @@ export function KidsView({
               value={goalProgress}
               max={100}
             />
-            <p className="mt-2 text-[10.5px] leading-4 text-white/65">
+            <p className="mt-2 text-[10.5px] leading-4 text-white/80">
               {goalProgress >= 100
                 ? "Star goal smashed. Very proud of you."
                 : `${formatPoints(STAR_GOAL - selectedStats.week)} more stars to fill the jar this week.`}
@@ -357,8 +357,8 @@ export function KidsView({
             title="No jobs here right now"
             description={`Nothing is assigned to ${firstName(selectedKid.display_name)} at the moment. Add a chore from the house list to get them started.`}
             action={
-              <ButtonLink href="/app/household" variant="secondary">
-                Go to the house list
+              <ButtonLink href="/app/areas" variant="secondary">
+                Go to the areas
               </ButtonLink>
             }
           />

@@ -318,7 +318,7 @@ export function CalendarView({
             : " · not done yet"}
         </p>
         {moved && (
-          <p className="text-teal/80">
+          <p className="text-teal">
             Balanced onto this day to keep the week even.
           </p>
         )}
@@ -570,6 +570,7 @@ export function CalendarView({
             <ProgressBar
               value={budgetWidth(selectedDay.minutes, windowMinutes)}
               className="mt-2 h-1.5"
+              label="Minutes planned for the selected day"
               barClassName={
                 selectedDay.minutes > 0
                   ? attentionTone(
@@ -773,6 +774,7 @@ export function CalendarView({
                   <ProgressBar
                     value={Math.min(100, ratio * 100)}
                     className="mt-1 h-1"
+                    label={`Minutes planned on day ${day.dayNumber}`}
                     barClassName={day.minutes > 0 ? tone.bar : undefined}
                   />
 

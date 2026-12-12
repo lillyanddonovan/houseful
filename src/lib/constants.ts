@@ -60,7 +60,7 @@ export const CATEGORY_META: Record<
     label: "Other",
     emoji: "✨",
     tint: "bg-[#edf1f1]",
-    text: "text-[#607879]",
+    text: "text-[#526a6c]",
   },
 };
 
@@ -102,7 +102,7 @@ export const PRIORITY_META: Record<
 > = {
   low: {
     label: "Light",
-    badge: "bg-[#f0f4f3] text-[#6d8587]",
+    badge: "bg-[#f0f4f3] text-[#566d6f]",
     dot: "bg-[#b9d0d0]",
   },
   medium: {
@@ -112,7 +112,7 @@ export const PRIORITY_META: Record<
   },
   high: {
     label: "Priority",
-    badge: "bg-[#f5eae6] text-[#9a5844]",
+    badge: "bg-[#f5eae6] text-[#8e4a37]",
     dot: "bg-[#b86b55]",
   },
 };

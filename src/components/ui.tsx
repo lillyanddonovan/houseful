@@ -15,7 +15,7 @@ const variants: Record<Variant, string> = {
     "border border-line bg-paper text-deep shadow-soft hover:border-seaglass hover:bg-wash active:translate-y-px",
   soft: "bg-mist text-deep hover:bg-seaglass/60 active:translate-y-px",
   ghost: "text-muted hover:bg-mist hover:text-deep",
-  danger: "bg-[#f5eae6] text-[#9a5844] hover:bg-[#efdcd5]",
+  danger: "bg-[#f5eae6] text-[#8e4a37] hover:bg-[#efdcd5]",
   accent: "bg-teal text-white shadow-soft hover:bg-[#557d7f] active:translate-y-px",
 };
 
@@ -216,15 +216,18 @@ export function ProgressBar({
   value,
   className,
   barClassName,
+  label = "Progress",
 }: {
   value: number;
   className?: string;
   barClassName?: string;
+  label?: string;
 }) {
   return (
     <div
       className={cn("h-2 overflow-hidden rounded-full bg-mist", className)}
       role="progressbar"
+      aria-label={label}
       aria-valuenow={Math.round(value)}
       aria-valuemin={0}
       aria-valuemax={100}
@@ -242,8 +245,8 @@ export function ProgressBar({
 
 const ATTENTION_TONES = [
   { min: 85, bar: "bg-[#b85a4a]", text: "text-[#9c4537]" },
-  { min: 65, bar: "bg-[#c97e4c]", text: "text-[#a46237]" },
-  { min: 40, bar: "bg-[#d3a35d]", text: "text-[#9a7339]" },
+  { min: 65, bar: "bg-[#c97e4c]", text: "text-[#9c523e]" },
+  { min: 40, bar: "bg-[#d3a35d]", text: "text-[#7e5c2c]" },
   { min: 0, bar: "bg-[#679c7e]", text: "text-[#46765b]" },
 ];
 
@@ -255,10 +258,12 @@ export function AttentionBar({
   score,
   className,
   showValue = false,
+  label = "How due this is",
 }: {
   score: number;
   className?: string;
   showValue?: boolean;
+  label?: string;
 }) {
   const tone = attentionTone(score);
   const clamped = Math.max(0, Math.min(100, score));
@@ -271,7 +276,7 @@ export function AttentionBar({
         aria-valuenow={Math.round(clamped)}
         aria-valuemin={0}
         aria-valuemax={100}
-        aria-label="How due this is"
+        aria-label={label}
         title={`Due progress: ${Math.round(clamped)}%`}
       >
         <div
@@ -417,7 +422,7 @@ export function Field({
         >
           {label}
         </label>
-        {hint && <span className="text-[11px] text-muted/80">{hint}</span>}
+        {hint && <span className="text-[11px] text-muted">{hint}</span>}
       </div>
       {children}
     </div>
@@ -425,10 +430,10 @@ export function Field({
 }
 
 export const inputClass =
-  "h-11 w-full rounded-xl border border-line bg-paper px-3.5 text-sm text-deep placeholder:text-muted/60 transition-colors hover:border-seaglass focus:border-teal focus:outline-none";
+  "h-11 w-full rounded-xl border border-line bg-paper px-3.5 text-sm text-deep placeholder:text-muted transition-colors hover:border-seaglass focus:border-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal/40 focus-visible:ring-offset-1";
 
 export const textareaClass =
-  "min-h-24 w-full resize-y rounded-xl border border-line bg-paper px-3.5 py-3 text-sm leading-6 text-deep placeholder:text-muted/60 transition-colors hover:border-seaglass focus:border-teal focus:outline-none";
+  "min-h-24 w-full resize-y rounded-xl border border-line bg-paper px-3.5 py-3 text-sm leading-6 text-deep placeholder:text-muted transition-colors hover:border-seaglass focus:border-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal/40 focus-visible:ring-offset-1";
 
 export const selectClass =
-  "h-11 w-full appearance-none rounded-xl border border-line bg-paper px-3.5 text-sm text-deep transition-colors hover:border-seaglass focus:border-teal focus:outline-none";
+  "h-11 w-full appearance-none rounded-xl border border-line bg-paper px-3.5 text-sm text-deep transition-colors hover:border-seaglass focus:border-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal/40 focus-visible:ring-offset-1";

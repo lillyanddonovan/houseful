@@ -113,6 +113,12 @@ export default function LandingPage() {
   const primaryHref = configured ? "/login?mode=signup" : "/setup";
   return (
     <div className="min-h-dvh bg-canvas">
+      <a
+        href="#main-content"
+        className="sr-only z-[60] rounded-xl bg-deep px-4 py-2.5 text-sm font-semibold text-white focus:not-sr-only focus:fixed focus:left-4 focus:top-4"
+      >
+        Skip to main content
+      </a>
       <header className="sticky top-0 z-40 border-b border-line/60 bg-canvas/85 backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
           <Logo href="/" />
@@ -141,7 +147,7 @@ export default function LandingPage() {
         </div>
       </header>
 
-      <main>
+      <main id="main-content" tabIndex={-1} className="outline-none">
         <section className="relative overflow-hidden">
           <div
             className="pointer-events-none absolute -right-32 -top-24 h-[26rem] w-[26rem] rounded-full bg-mist blur-3xl"
@@ -261,7 +267,7 @@ export default function LandingPage() {
                     </p>
                     <p className="mt-1 font-display text-2xl font-medium">
                       45{" "}
-                      <span className="font-sans text-[10px] text-white/55">
+                      <span className="font-sans text-[10px] text-white/80">
                         pts
                       </span>
                     </p>
@@ -418,7 +424,7 @@ export default function LandingPage() {
                     <p className="font-display text-xl font-medium">
                       82 / 100
                     </p>
-                    <p className="mt-1 text-[11px] leading-5 text-white/60">
+                    <p className="mt-1 text-[11px] leading-5 text-white/80">
                       A balance score built from completed points and current
                       open load across the adults in the house.
                     </p>
@@ -466,12 +472,12 @@ export default function LandingPage() {
               </p>
               <p className="mt-2 font-display text-4xl font-medium leading-none tracking-[-0.04em]">
                 120
-                <span className="ml-1.5 text-sm font-sans text-white/55">
+                <span className="ml-1.5 text-sm font-sans text-white/80">
                   stars
                 </span>
               </p>
               <div className="mt-5 rounded-2xl bg-white/10 p-4">
-                <div className="flex items-center justify-between text-[10px] text-white/70">
+                <div className="flex items-center justify-between text-[10px] text-white/80">
                   <span className="inline-flex items-center gap-1.5 font-semibold uppercase tracking-[0.12em]">
                     <Star className="h-3.5 w-3.5 fill-[#f0d29a] text-[#f0d29a]" />
                     This week
@@ -481,7 +487,7 @@ export default function LandingPage() {
                 <div className="mt-2.5 h-2.5 overflow-hidden rounded-full bg-white/15">
                   <div className="h-full w-[70%] rounded-full bg-[#f0d29a]" />
                 </div>
-                <p className="mt-2 text-[10.5px] text-white/65">
+                <p className="mt-2 text-[10.5px] text-white/80">
                   18 more stars to fill the jar.
                 </p>
               </div>
@@ -625,7 +631,7 @@ export default function LandingPage() {
               <h2 className="mt-4 font-display text-[clamp(2rem,4vw,3rem)] font-medium leading-[1.04] tracking-[-0.04em] text-balance">
                 Put the everyday work on the table.
               </h2>
-              <p className="mt-3 text-[13px] leading-6 text-white/65">
+              <p className="mt-3 text-[13px] leading-6 text-white/80">
                 One shared household, every task in the open, and a fairer split
                 of the small things that keep home running.
               </p>
@@ -633,7 +639,7 @@ export default function LandingPage() {
                 <ButtonLink
                   href={primaryHref}
                   size="lg"
-                  className="bg-paper text-deep hover:bg-white"
+                  className="bg-paper text-deep hover:bg-white hover:text-ink"
                 >
                   {configured ? "Start your household" : "Connect Supabase"}
                   <ArrowRight className="h-4 w-4" />
@@ -672,7 +678,7 @@ export default function LandingPage() {
             <a href="#how" className="transition-colors hover:text-deep">
               How it works
             </a>
-            <span className="text-muted/60">
+            <span className="text-muted">
               © {new Date().getFullYear()} Houseful
             </span>
           </div>

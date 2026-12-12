@@ -49,8 +49,8 @@ const displayPreferencesSchema = z.object({
     .enum(["true", "false"])
     .transform((value) => value === "true"),
   feed_frequency: z.enum(["daily", "weekly", "off"]),
-  feed_autopost: z.enum(["instant", "daily", "off"]),
-  feed_autopost_hour: z.coerce.number().int().min(0).max(23),
+  feed_autopost: z.enum(["instant", "daily", "off"]).optional(),
+  feed_autopost_hour: z.coerce.number().int().min(0).max(23).optional(),
 });
 
 const planMinutesSchema = z.union([
@@ -70,6 +70,20 @@ const childSchema = z.object({
   emoji: emojiSchema,
   color: colorSchema,
 });
+
+/**
+ * PostgREST reports unknown columns and functions with a few different codes
+ * and messages depending on the client version. Treat them all as "the
+ * migration has not been applied yet" so the older settings can still save.
+ */
+function isMissingSchemaError(error: { code?: string; message: string }) {
+  return (
+    error.code === "42703" ||
+    error.code === "PGRST202" ||
+    error.code === "PGRST204" ||
+    /does not exist|could not find the .*(column|function)/i.test(error.message)
+  );
+}
 
 export async function createHouseholdAction(
   _previousState: ActionState,
@@ -254,17 +268,30 @@ export async function saveDisplayPreferencesAction(
   const parsed = displayPreferencesSchema.safeParse({
     show_kids_corner: formData.get("show_kids_corner") ?? "true",
     feed_frequency: formData.get("feed_frequency") ?? "weekly",
-    feed_autopost: formData.get("feed_autopost") ?? "instant",
-    feed_autopost_hour: formData.get("feed_autopost_hour") ?? 18,
+    feed_autopost: formData.get("feed_autopost") ?? undefined,
+    feed_autopost_hour: formData.get("feed_autopost_hour") ?? undefined,
   });
 
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Check your settings." };
   }
 
+  // The auto-post controls are hidden until their migration is applied, so
+  // only include those fields when the form actually sent them.
+  const update = {
+    show_kids_corner: parsed.data.show_kids_corner,
+    feed_frequency: parsed.data.feed_frequency,
+    ...(parsed.data.feed_autopost
+      ? {
+          feed_autopost: parsed.data.feed_autopost,
+          feed_autopost_hour: parsed.data.feed_autopost_hour ?? 18,
+        }
+      : {}),
+  };
+
   const { data: saved, error } = await context.supabase
     .from("households")
-    .update(parsed.data)
+    .update(update)
     .eq("id", context.household.id)
     .select("id")
     .maybeSingle();
@@ -272,7 +299,7 @@ export async function saveDisplayPreferencesAction(
   if (error) {
     // Keep the older display settings usable until the auto-post migration is
     // applied: save the parts the database already understands.
-    if (error.code === "42703" || error.message.includes("does not exist")) {
+    if (isMissingSchemaError(error)) {
       const { data: fallbackSaved, error: fallbackError } = await context.supabase
         .from("households")
         .update({
@@ -347,11 +374,7 @@ export async function resetHouseholdAction(
   const { error } = await context.supabase.rpc("reset_household");
 
   if (error) {
-    if (
-      error.code === "42883" ||
-      error.code === "42703" ||
-      error.message.includes("does not exist")
-    ) {
+    if (error.code === "42883" || isMissingSchemaError(error)) {
       return {
         error:
           "Starting fresh needs the latest database migration applied first.",

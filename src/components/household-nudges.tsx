@@ -60,7 +60,7 @@ export function HouseholdNudges({
             <span className="block font-semibold">
               It has been a couple of months. Time for a rhythm check.
             </span>
-            <span className="block text-[10.5px] text-[#8a7350]">
+            <span className="block text-[10.5px] text-[#7c6744]">
               Review the areas, retire what no longer fits, and layer in what is
               missing.
             </span>

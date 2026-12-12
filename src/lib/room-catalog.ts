@@ -52,7 +52,7 @@ export const STAGE_META = {
   3: {
     label: "Every now and then",
     description: "Deep cleans and less frequent jobs. No rush.",
-    tone: "bg-[#eef1f1] text-[#607879]",
+    tone: "bg-[#eef1f1] text-[#526a6c]",
   },
 } as const;
 

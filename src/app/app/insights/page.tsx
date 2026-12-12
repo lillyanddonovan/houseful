@@ -80,7 +80,7 @@ function MetricCard({
       <p
         className={
           tone === "dark"
-            ? "mt-1.5 text-[10px] text-white/55"
+            ? "mt-1.5 text-[10px] text-white/80"
             : "mt-1.5 text-[10px] text-muted"
         }
       >
@@ -122,6 +122,7 @@ function ContributionRow({
             value={maxPoints ? (entry.completedPoints / maxPoints) * 100 : 0}
             className="h-1.5 flex-1"
             barClassName={isYou ? "bg-deep" : "bg-teal"}
+            label={`${firstName(entry.member.display_name)} completed points`}
           />
           <span className="w-16 shrink-0 text-right text-[9px] text-muted">
             {entry.completedCount} done
@@ -174,9 +175,9 @@ export default async function InsightsPage() {
         title="The shape of your home."
         description="Not a scoreboard for winning. A clear look at who is carrying what, so the load can stay shared."
         action={
-          <ButtonLink href="/app/household" variant="secondary" size="sm">
+          <ButtonLink href="/app/areas" variant="secondary" size="sm">
             <Users className="h-3.5 w-3.5" />
-            View the house
+            View the areas
           </ButtonLink>
         }
       />
@@ -391,6 +392,7 @@ export default async function InsightsPage() {
                     value={share}
                     className="mt-1.5 h-1.5"
                     barClassName="bg-[#8fb2b1]"
+                    label={`${meta.label} share of open jobs`}
                   />
                 </div>
               );
@@ -415,7 +417,7 @@ export default async function InsightsPage() {
               </p>
             </div>
             <Badge className="shrink-0 bg-mist text-deep">
-              <Flame className="h-3 w-3 text-[#b86b55]" />
+              <Flame className="h-3 w-3 text-clay" />
               {roomRows.filter((row) => row.heat.score >= 50).length} need attention
             </Badge>
           </div>
@@ -435,13 +437,18 @@ export default async function InsightsPage() {
                       </span>
                     </span>
                     <span className="inline-flex w-16 shrink-0 items-center">
-                      <AttentionBar score={heat.score} className="w-full" />
+                      <AttentionBar
+                        score={heat.score}
+                        className="w-full"
+                        label={`${room.name} attention`}
+                      />
                     </span>
                   </div>
                   <ProgressBar
                     value={heat.score}
                     className="mt-2.5 h-1.5"
                     barClassName={tone.bar}
+                    label={`${room.name} attention`}
                   />
                   <div className="mt-1.5 flex items-center justify-between gap-2 text-[9.5px] text-muted">
                     <span className="truncate">
@@ -482,6 +489,7 @@ export default async function InsightsPage() {
                     value={(entry.openLoad / maxLoad) * 100}
                     className="mt-1.5 h-1.5"
                     barClassName="bg-teal"
+                    label={`${firstName(entry.member.display_name)} open workload`}
                   />
                 </div>
               ))}
@@ -521,11 +529,10 @@ export default async function InsightsPage() {
 
       <div className="mt-8 flex flex-col items-start justify-between gap-3 rounded-2xl bg-mist/60 px-4 py-3.5 text-[11px] text-muted sm:flex-row sm:items-center">
         <p>
-          Want to rebalance? The whole-house view is the quickest place to
-          reassign.
+          Want to rebalance? Head to the areas to reassign jobs.
         </p>
-        <ButtonLink href="/app/household" variant="ghost" size="sm">
-          Rebalance the list
+        <ButtonLink href="/app/areas" variant="ghost" size="sm">
+          Rebalance in the areas
           <ArrowUpRight className="h-3.5 w-3.5" />
         </ButtonLink>
       </div>

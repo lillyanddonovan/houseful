@@ -100,7 +100,7 @@ function FeedPostCard({
               className={cn(
                 "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10.5px] font-semibold transition-colors",
                 hearted
-                  ? "border-[#e2bfb2] bg-[#f5eae6] text-[#9a5844]"
+                  ? "border-[#e2bfb2] bg-[#f5eae6] text-[#8e4a37]"
                   : "border-line bg-paper text-muted hover:border-seaglass hover:text-deep",
               )}
               aria-pressed={hearted}

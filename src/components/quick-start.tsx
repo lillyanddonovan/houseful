@@ -46,11 +46,11 @@ export function QuickStart({ householdName }: { householdName: string }) {
           <h2 className="mt-2 font-display text-2xl font-medium leading-tight tracking-[-0.03em]">
             Start {householdName} with three jobs.
           </h2>
-          <p className="mt-2 text-[12.5px] leading-6 text-white/65">
+          <p className="mt-2 text-[12.5px] leading-6 text-white/80">
             We will set up three small areas and put one job in each, all due
             today. Tick them off and the house is already moving.
           </p>
-          <div className="mt-4 flex flex-wrap items-center gap-2 text-[10.5px] text-white/70">
+          <div className="mt-4 flex flex-wrap items-center gap-2 text-[10.5px] text-white/80">
             <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-1">
               <Check className="h-3 w-3" strokeWidth={3} />
               3 areas

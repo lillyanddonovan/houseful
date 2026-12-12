@@ -42,14 +42,14 @@ function RankBadge({ rank }: { rank: number }) {
   }
   if (rank === 2) {
     return (
-      <span className="flex h-6 w-6 items-center justify-center rounded-full bg-mist text-[#6b7d7e]">
+      <span className="flex h-6 w-6 items-center justify-center rounded-full bg-mist text-muted">
         <Medal className="h-3.5 w-3.5" />
       </span>
     );
   }
   if (rank === 3) {
     return (
-      <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#f5eae6] text-[#9a5844]">
+      <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#f5eae6] text-[#8e4a37]">
         <Medal className="h-3.5 w-3.5" />
       </span>
     );
@@ -168,6 +168,7 @@ export function Leaderboard({
                   <ProgressBar
                     value={(points / best) * 100}
                     className="h-1 flex-1"
+                    label={`${member.display_name} contribution`}
                   />
                   <span className="shrink-0 text-[9px] text-muted">
                     {count} {count === 1 ? "job" : "jobs"}
@@ -313,7 +314,11 @@ export function FairShareSummary({
       </div>
 
       <div className="mt-2.5">
-        <ProgressBar value={balance} className="h-1.5" />
+        <ProgressBar
+          value={balance}
+          className="h-1.5"
+          label="Fair share balance"
+        />
         <p className="mt-1.5 text-[9.5px] leading-4 text-muted">
           Balance compares completed points and open load across the adults.
         </p>
@@ -404,7 +409,11 @@ export function FairShareSummary({
                   {room.name}
                 </span>
                 <span className="inline-flex w-12 shrink-0 items-center">
-                  <AttentionBar score={heat.score} className="w-full" />
+                  <AttentionBar
+                    score={heat.score}
+                    className="w-full"
+                    label={`${room.name} attention`}
+                  />
                 </span>
               </li>
             ))}

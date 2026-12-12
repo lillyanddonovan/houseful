@@ -80,7 +80,7 @@ export function OnboardingFlow({
           <h1 className="mt-3 font-display text-[clamp(2.4rem,3.4vw,3.4rem)] font-medium leading-[1.02] tracking-[-0.04em] text-balance">
             The work of a home, out in the open.
           </h1>
-          <p className="mt-4 text-[13px] leading-6 text-white/65">
+          <p className="mt-4 text-[13px] leading-6 text-white/80">
             Create a household or join the one you already belong to. Then
             everyone can see the work, take a fair share, and get credit for
             keeping the home running.
@@ -96,7 +96,7 @@ export function OnboardingFlow({
                 <span className="flex h-5 w-5 items-center justify-center rounded-full bg-white/10 text-seaglass">
                   <Check className="h-3 w-3" strokeWidth={3} />
                 </span>
-                <span className="text-white/75">{line}</span>
+                <span className="text-white/80">{line}</span>
               </div>
             ))}
           </div>
@@ -113,7 +113,7 @@ export function OnboardingFlow({
               </span>
             ))}
           </div>
-          <p className="text-[11px] leading-4 text-white/60">
+          <p className="text-[11px] leading-4 text-white/80">
             Made for the people you live with.
           </p>
         </div>

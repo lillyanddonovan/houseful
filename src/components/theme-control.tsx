@@ -135,7 +135,7 @@ export function ThemeControl() {
               <span
                 className={cn(
                   "text-[9px] leading-none",
-                  active ? "text-white/55" : "text-muted",
+                  active ? "text-white/80" : "text-muted",
                 )}
               >
                 {hint}

@@ -111,7 +111,7 @@ function RoomRow({
 
       <div className="flex shrink-0 items-center gap-2">
         <div className="w-24 text-right sm:w-32">
-          <AttentionBar score={score} />
+          <AttentionBar score={score} label={`${name} attention`} />
           <p className={cn("mt-1 truncate text-[10.5px] font-medium", tone.text)}>
             {attentionLabel(score, openCount)}
           </p>
@@ -304,7 +304,7 @@ export function RoomsHome({
           </div>
 
           <div className="mt-4 flex flex-wrap items-center gap-1.5">
-            <span className="mr-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-secondary-ink/70">
+            <span className="mr-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-secondary-ink">
               Time you have
             </span>
             {PLAN_WINDOW_OPTIONS.map((minutes) => (
@@ -325,7 +325,7 @@ export function RoomsHome({
               </button>
             ))}
           </div>
-          <p className="mt-1.5 text-[10px] text-secondary-ink/70">
+          <p className="mt-1.5 text-[10px] text-secondary-ink">
             The whole house plans {windowMinutes} min a day.
           </p>
 
@@ -394,7 +394,7 @@ export function RoomsHome({
           )}
 
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-            <p className="text-[10px] text-secondary-ink/80">
+            <p className="text-[10px] text-secondary-ink">
               {formatPoints(focusPoints)} pts on today’s list
               {urgentWaiting.length > 0
                 ? ` · ${urgentWaiting.length} more urgent waiting for a longer window`
@@ -409,7 +409,7 @@ export function RoomsHome({
             </Link>
           </div>
 
-          <p className="mt-1.5 text-[10px] text-secondary-ink/70">
+          <p className="mt-1.5 text-[10px] text-secondary-ink">
             {today && today.completed.length > 0
               ? `${today.completed.length} finished today`
               : "Nothing finished yet today"}

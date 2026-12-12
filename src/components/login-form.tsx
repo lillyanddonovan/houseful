@@ -347,7 +347,7 @@ export function LoginForm({
             )}
           </div>
 
-          <p className="mt-8 text-center text-[10.5px] leading-5 text-muted/80">
+          <p className="mt-8 text-center text-[10.5px] leading-5 text-muted">
             By continuing you agree to keep the house kind. No spam, ever.
           </p>
         </div>
@@ -372,7 +372,7 @@ export function LoginForm({
           <h2 className="font-display text-[clamp(2.2rem,3vw,3.2rem)] font-medium leading-[1.03] tracking-[-0.04em] text-balance">
             A home runs on a hundred small things. Now everyone can see them.
           </h2>
-          <p className="mt-4 text-[13px] leading-6 text-white/60">
+          <p className="mt-4 text-[13px] leading-6 text-white/80">
             Houseful turns the everyday work into a shared list: who owns it,
             what it is worth, and how the work is really spread.
           </p>
@@ -390,7 +390,7 @@ export function LoginForm({
               className="rounded-2xl border border-white/10 bg-white/5 p-3.5"
             >
               <p className="text-[11.5px] font-semibold">{item.title}</p>
-              <p className="mt-1 text-[10.5px] leading-4 text-white/55">
+              <p className="mt-1 text-[10.5px] leading-4 text-white/80">
                 {item.body}
               </p>
             </div>

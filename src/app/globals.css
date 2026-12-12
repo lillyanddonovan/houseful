@@ -5,19 +5,26 @@
   --color-paper: #ffffff;
   --color-mist: #eaf0f0;
   --color-seaglass: #b9d0d0;
-  --color-teal: #628b8d;
+  /*
+   * Text tokens are intentionally a step darker than the decorative brand
+   * green so each one clears 4.5:1 on canvas, paper, wash and mist.
+   */
+  --color-teal: #4d7375;
   --color-deep: #304b50;
   --color-strong: #304b50;
   --color-ink: #223a3e;
-  --color-muted: #6d8587;
+  --color-muted: #566d6f;
   --color-line: #dbe6e5;
   --color-wash: #f2f6f5;
-  --color-clay: #b86b55;
+  --color-clay: #9c523e;
   --color-gold: #d3a35d;
-  /* A warm second accent, used for today's list rather than another dark teal. */
-  --color-secondary: #a85c47;
-  --color-secondary-soft: #f8ece6;
-  --color-secondary-ink: #7d3f2d;
+  /*
+   * Today's list uses a diluted green rather than the deeper brand teal:
+   * a greenish-white surface with readable green ink and a medium accent.
+   */
+  --color-secondary: #4d7375;
+  --color-secondary-soft: #edf4f2;
+  --color-secondary-ink: #3f6668;
 
   --font-sans: var(--font-dm-sans), ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-fraunces), ui-serif, Georgia, serif;
@@ -54,9 +61,9 @@
   --color-wash: #24322f;
   --color-clay: #e0a08a;
   --color-gold: #e7c78c;
-  --color-secondary: #e0a08a;
-  --color-secondary-soft: #30231e;
-  --color-secondary-ink: #f2cbb9;
+  --color-secondary: #9ec9c5;
+  --color-secondary-soft: #1f3331;
+  --color-secondary-ink: #b9d8d4;
   --background: var(--color-canvas);
   --foreground: var(--color-deep);
 }
@@ -64,6 +71,35 @@
 /* Filled accents stay dark in both themes, even though `deep` turns to ink. */
 [data-theme="dark"] .bg-deep {
   background-color: var(--color-strong);
+}
+
+/*
+ * Teal and the secondary green are light text colours in dark mode, so the
+ * solid versions used behind white text need a darker fill of their own.
+ */
+[data-theme="dark"] .bg-teal {
+  background-color: #4a7478;
+}
+
+[data-theme="dark"] .bg-secondary {
+  background-color: #3f6668;
+}
+
+[data-theme="dark"] .hover\:bg-secondary-ink:hover {
+  background-color: #335556;
+}
+
+/* White check marks and buttons keep dark ink even though `deep` is light. */
+[data-theme="dark"] .bg-white.text-deep {
+  color: #223a3e;
+}
+
+/*
+ * `seaglass` is a surface tint in light mode but a low-contrast text colour on
+ * the dark filled panels. Inside those panels it needs the lighter tint.
+ */
+[data-theme="dark"] .bg-deep .text-seaglass {
+  color: #b9d0d0;
 }
 
 [data-theme="dark"] .bg-deep\/5 {
@@ -119,6 +155,37 @@
   background-color: #21332a;
 }
 
+/* Remaining soft badge and category tints from the older views. */
+[data-theme="dark"] .bg-\[\#f4efe4\],
+[data-theme="dark"] .bg-\[\#f4f1e8\],
+[data-theme="dark"] .bg-\[\#f7f0e3\],
+[data-theme="dark"] .bg-\[\#f4ecdc\] {
+  background-color: #2a2720;
+}
+
+[data-theme="dark"] .bg-\[\#f3ece7\],
+[data-theme="dark"] .bg-\[\#f1ece8\] {
+  background-color: #33221d;
+}
+
+[data-theme="dark"] .bg-\[\#f0f4f3\],
+[data-theme="dark"] .bg-\[\#eef1f1\],
+[data-theme="dark"] .bg-\[\#edf3f2\],
+[data-theme="dark"] .bg-\[\#edf1f1\],
+[data-theme="dark"] .bg-\[\#e6efee\],
+[data-theme="dark"] .bg-\[\#dce9e8\] {
+  background-color: #1f3335;
+}
+
+[data-theme="dark"] .bg-\[\#e9eef4\] {
+  background-color: #1f2b35;
+}
+
+[data-theme="dark"] .bg-\[\#eef0e6\],
+[data-theme="dark"] .bg-\[\#e6f0e8\] {
+  background-color: #21332a;
+}
+
 [data-theme="dark"] .bg-\[\#f0d29a\],
 [data-theme="dark"] .bg-\[\#d3a35d\] {
   background-color: #8a6a38;
@@ -134,6 +201,10 @@
 
 [data-theme="dark"] .bg-\[\#8fb2b1\],
 [data-theme="dark"] .bg-\[\#557d7f\] {
+  background-color: #3f6468;
+}
+
+[data-theme="dark"] .hover\:bg-\[\#557d7f\]:hover {
   background-color: #3f6468;
 }
 
@@ -213,7 +284,8 @@
   background-color: rgba(255, 255, 255, 0.06);
 }
 
-[data-theme="dark"] .bg-white\/80 {
+[data-theme="dark"] .bg-white\/80,
+[data-theme="dark"] .bg-white\/70 {
   background-color: rgba(255, 255, 255, 0.1);
 }
 

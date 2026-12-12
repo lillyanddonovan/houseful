@@ -31,13 +31,23 @@ export default async function AppLayout({
   return (
     <div className="min-h-dvh bg-canvas lg:flex">
       <PageTracker event="app_opened" />
+      <a
+        href="#main-content"
+        className="sr-only z-[60] rounded-xl bg-deep px-4 py-2.5 text-sm font-semibold text-white focus:not-sr-only focus:fixed focus:left-4 focus:top-4"
+      >
+        Skip to main content
+      </a>
       <AppNavigation
         householdName={household.name}
         member={member}
         memberCount={members.length}
         showKids={showKidsCorner(household, members)}
       />
-      <main className="min-h-dvh min-w-0 flex-1 pb-28 lg:pb-0">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="min-h-dvh min-w-0 flex-1 pb-28 outline-none lg:pb-0"
+      >
         <OfflineBanner />
         {preview && (
           <div className="border-b border-[#eadfc8] bg-[#f6f0e3]">

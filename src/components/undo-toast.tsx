@@ -47,7 +47,7 @@ export function UndoToast({
         type="button"
         onClick={onDismiss}
         aria-label="Dismiss"
-        className="shrink-0 rounded-lg p-1 text-white/60 transition-colors hover:bg-white/10 hover:text-white"
+        className="shrink-0 rounded-lg p-1 text-white/80 transition-colors hover:bg-white/10 hover:text-white"
       >
         <X className="h-3.5 w-3.5" />
       </button>

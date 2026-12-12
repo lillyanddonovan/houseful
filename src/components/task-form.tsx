@@ -430,6 +430,7 @@ export function TaskForm({
                 value={points}
                 onChange={(event) => setPoints(Number(event.target.value))}
                 className={cn(inputClass, "pl-9")}
+                aria-label="Points for this job"
               />
             </div>
             <div className="flex max-w-[180px] flex-wrap justify-end gap-1">
@@ -753,7 +754,7 @@ export function TaskForm({
                   <span
                     className={cn(
                       "block text-[10px] capitalize",
-                      selected ? "text-white/60" : "text-muted",
+                      selected ? "text-white/80" : "text-muted",
                     )}
                   >
                     {member.role}

@@ -2,13 +2,16 @@ import { headers } from "next/headers";
 import { SettingsView } from "@/components/settings-view";
 import { PageHeader } from "@/components/ui";
 import { requireHousehold } from "@/lib/auth";
-import { feedSchemaReady } from "@/lib/data";
+import { displayPreferencesReady, feedSchemaReady } from "@/lib/data";
 
 export const metadata = { title: "Settings" };
 
 export default async function SettingsPage() {
   const { supabase, household, member, members } = await requireHousehold();
-  const feedReady = await feedSchemaReady(supabase, household.id);
+  const [feedReady, displayReady] = await Promise.all([
+    feedSchemaReady(supabase, household.id),
+    displayPreferencesReady(supabase, household.id),
+  ]);
 
   const headerList = await headers();
   const host =
@@ -33,6 +36,7 @@ export default async function SettingsPage() {
         members={members}
         origin={origin}
         feedReady={feedReady}
+        displayReady={displayReady}
       />
     </div>
   );

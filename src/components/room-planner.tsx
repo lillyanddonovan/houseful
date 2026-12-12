@@ -109,7 +109,11 @@ function RoomCard({
         </div>
         <div className="flex shrink-0 items-center gap-1">
           <span className="inline-flex w-14 items-center" title={`Needs attention: ${heat.score}/100`}>
-            <AttentionBar score={heat.score} className="w-full" />
+            <AttentionBar
+              score={heat.score}
+              className="w-full"
+              label={`${room.name} attention`}
+            />
           </span>
           {admin && (
             <>
@@ -144,6 +148,7 @@ function RoomCard({
           value={heat.score}
           className="h-1.5"
           barClassName={heatTone.bar}
+          label={`${room.name} attention`}
         />
         <div className="mt-1 flex items-center justify-between gap-2 text-[9.5px] text-muted">
           <span className="truncate">
@@ -177,7 +182,11 @@ function RoomCard({
                   {task.title}
                 </span>
                 <span className="inline-flex w-10 shrink-0 items-center">
-                  <AttentionBar score={roomHeat([task]).score} className="w-full" />
+                  <AttentionBar
+                    score={roomHeat([task]).score}
+                    className="w-full"
+                    label={`${task.title} attention`}
+                  />
                 </span>
               </div>
             );
@@ -463,7 +472,7 @@ export function RoomPlanner({
                 <p className="text-[12.5px] font-semibold text-[#7c6744]">
                   Time for a rhythm check.
                 </p>
-                <p className="mt-1 max-w-2xl text-[11px] leading-5 text-[#8a7350]">
+                <p className="mt-1 max-w-2xl text-[11px] leading-5 text-[#7c6744]">
                   It has been a couple of months since the house was set up or
                   reviewed. Walk the areas, retire what no longer fits, and layer
                   in what is missing. Then mark the review done.

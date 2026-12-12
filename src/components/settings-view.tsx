@@ -317,11 +317,13 @@ function DisplayPreferences({
   canManage,
   hasKids,
   feedReady,
+  displayReady,
 }: {
   household: Household;
   canManage: boolean;
   hasKids: boolean;
   feedReady: boolean;
+  displayReady: boolean;
 }) {
   const [state, formAction, pending] = useActionState(
     saveDisplayPreferencesAction,
@@ -372,10 +374,12 @@ function DisplayPreferences({
         <div className="flex items-center justify-between gap-3 rounded-xl bg-wash px-3.5 py-2.5">
           <dt className="text-muted">Finished jobs</dt>
           <dd className="text-right font-medium text-deep">
-            {feedAutopostLabel(
-              household.feed_autopost ?? "instant",
-              household.feed_autopost_hour ?? 18,
-            )}
+            {displayReady
+              ? feedAutopostLabel(
+                  household.feed_autopost ?? "instant",
+                  household.feed_autopost_hour ?? 18,
+                )
+              : "Needs the latest database update"}
           </dd>
         </div>
         {hasKids && (
@@ -412,52 +416,67 @@ function DisplayPreferences({
         />
       </div>
 
-      <div>
-        <div className="mb-2 flex items-center gap-1.5">
-          <Sparkles className="h-3.5 w-3.5 text-teal" />
-          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
-            When finished jobs reach the feed
-          </p>
-        </div>
-        <p className="mb-2 text-[10.5px] leading-4 text-muted">
-          Let each finished job post on its own, gather them into one update a
-          day, or keep the feed quiet until someone taps Share.
-        </p>
-        <PolicyChoices
-          name="feed_autopost"
-          value={feedAutopost}
-          onChange={setFeedAutopost}
-          labels={FEED_AUTOPOST_LABELS}
-          options={["instant", "daily", "off"]}
-        />
-        {feedAutopost === "daily" && (
-          <div className="mt-3 rounded-xl border border-line bg-wash px-3.5 py-3">
-            <label
-              htmlFor="feed-autopost-hour"
-              className="text-[11px] font-semibold text-deep"
-            >
-              Daily update time
-            </label>
-            <p className="mt-0.5 text-[10px] leading-4 text-muted">
-              The update appears the first time someone opens the feed after
-              this hour, using their local time.
+      {displayReady ? (
+        <div>
+          <div className="mb-2 flex items-center gap-1.5">
+            <Sparkles className="h-3.5 w-3.5 text-teal" />
+            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
+              When finished jobs reach the feed
             </p>
-            <select
-              id="feed-autopost-hour"
-              value={feedHour}
-              onChange={(event) => setFeedHour(Number(event.target.value))}
-              className={cn(selectClass, "mt-2 h-9 text-[12px]")}
-            >
-              {FEED_AUTOPOST_HOURS.map((hour) => (
-                <option key={hour} value={hour}>
-                  {String(hour).padStart(2, "0")}:00
-                </option>
-              ))}
-            </select>
           </div>
-        )}
-        <input type="hidden" name="feed_autopost_hour" value={feedHour} />
-      </div>
+          <p className="mb-2 text-[10.5px] leading-4 text-muted">
+            Let each finished job post on its own, gather them into one update a
+            day, or keep the feed quiet until someone taps Share.
+          </p>
+          <PolicyChoices
+            name="feed_autopost"
+            value={feedAutopost}
+            onChange={setFeedAutopost}
+            labels={FEED_AUTOPOST_LABELS}
+            options={["instant", "daily", "off"]}
+          />
+          {feedAutopost === "daily" && (
+            <div className="mt-3 rounded-xl border border-line bg-wash px-3.5 py-3">
+              <label
+                htmlFor="feed-autopost-hour"
+                className="text-[11px] font-semibold text-deep"
+              >
+                Daily update time
+              </label>
+              <p className="mt-0.5 text-[10px] leading-4 text-muted">
+                The update appears the first time someone opens the feed after
+                this hour, using their local time.
+              </p>
+              <select
+                id="feed-autopost-hour"
+                value={feedHour}
+                onChange={(event) => setFeedHour(Number(event.target.value))}
+                className={cn(selectClass, "mt-2 h-9 text-[12px]")}
+              >
+                {FEED_AUTOPOST_HOURS.map((hour) => (
+                  <option key={hour} value={hour}>
+                    {String(hour).padStart(2, "0")}:00
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+          <input type="hidden" name="feed_autopost_hour" value={feedHour} />
+        </div>
+      ) : (
+        <div className="rounded-2xl border border-dashed border-line bg-wash px-4 py-3.5">
+          <p className="text-[11.5px] font-semibold text-deep">
+            Finished-job posts need one more database step.
+          </p>
+          <p className="mt-1 text-[10.5px] leading-4 text-muted">
+            Your recap frequency saves now. Run the newest Houseful migration to
+            turn on per-job posts, daily digests and Share-only mode.
+          </p>
+          <ButtonLink href="/setup" variant="secondary" size="sm" className="mt-3">
+            Open the setup guide
+          </ButtonLink>
+        </div>
+      )}
 
       {hasKids && (
         <div className="flex items-center justify-between gap-3 rounded-xl border border-line bg-wash px-3.5 py-3">
@@ -656,6 +675,7 @@ function MemberRow({
                   member.role === "child" ? "child" : member.role === "admin" ? "admin" : "adult"
                 }
                 className={cn(selectClass, "h-9 flex-1 text-[12px]")}
+                aria-label={`Role for ${member.display_name}`}
               >
                 <option value="adult">Adult</option>
                 <option value="child">Child</option>
@@ -826,12 +846,14 @@ export function SettingsView({
   members,
   origin,
   feedReady,
+  displayReady,
 }: {
   household: Household;
   member: HouseholdMember;
   members: HouseholdMember[];
   origin: string;
   feedReady: boolean;
+  displayReady: boolean;
 }) {
   const admin = isAdmin(member);
   const kids = members.filter((person) => person.role === "child");
@@ -966,6 +988,7 @@ export function SettingsView({
             canManage={admin}
             hasKids={hasChildMember(members)}
             feedReady={feedReady}
+            displayReady={displayReady}
           />
         </Card>
 
@@ -1007,12 +1030,12 @@ export function SettingsView({
               <h2 className="font-display text-xl font-medium tracking-[-0.02em]">
                 Invite someone
               </h2>
-              <p className="text-[10.5px] text-white/55">
+              <p className="text-[10.5px] text-white/80">
                 Grow the household when you are ready.
               </p>
             </div>
           </div>
-          <div className="[&_p]:text-white/65 [&_.font-mono]:text-white [&_.rounded-xl]:border-white/10 [&_.rounded-xl]:bg-white/10 [&_button]:bg-white [&_button]:text-deep">
+          <div className="[&_p]:text-white/80 [&_.font-mono]:text-white [&_.rounded-xl]:border-white/10 [&_.rounded-xl]:bg-white/10 [&_button]:bg-white [&_button]:text-deep">
             <InviteCard household={household} origin={origin} />
           </div>
         </Card>

@@ -969,7 +969,7 @@ export function RoomSetupWizard({
                       <span
                         className={cn(
                           "mt-0.5 block text-[10.5px] leading-4",
-                          active ? "text-white/65" : "text-muted",
+                          active ? "text-white/80" : "text-muted",
                         )}
                       >
                         {suggestion.blurb}
@@ -1218,6 +1218,7 @@ export function RoomSetupWizard({
                   onChange={(event) => setTaskTitle(event.target.value)}
                   placeholder="What needs doing?"
                   className={cn(inputClass, "h-9")}
+                  aria-label="New job title"
                 />
                 <select
                   value={taskRoom}

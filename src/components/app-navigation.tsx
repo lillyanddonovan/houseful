@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   CalendarDays,
+  ChartColumn,
   House,
   LogOut,
   Settings2,
@@ -42,6 +43,12 @@ const baseNavItems = [
     shortLabel: "Kids",
     icon: Sparkles,
     kidsOnly: true,
+  },
+  {
+    href: "/app/insights",
+    label: "Insights",
+    shortLabel: "Insights",
+    icon: ChartColumn,
   },
   {
     href: "/app/settings",
