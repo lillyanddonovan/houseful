@@ -633,8 +633,10 @@ export async function completeTaskAction(
 
   // Completed jobs can land on the Feed automatically. The marker lives in
   // notes so it works without a schema change; failures are ignored so a
-  // missing feed table never blocks completing a job.
-  if (shareToFeed(task.notes)) {
+  // missing feed table never blocks completing a job. Daily and off modes
+  // leave individual posts to the digest or the Share button.
+  const feedAutopost = context.household.feed_autopost ?? "instant";
+  if (feedAutopost === "instant" && shareToFeed(task.notes)) {
     try {
       const { data: existing } = await context.supabase
         .from("feed_posts")

@@ -15,7 +15,7 @@ import {
   ButtonLink,
   EmptyState,
 } from "@/components/ui";
-import { CATEGORY_META } from "@/lib/constants";
+import { CATEGORY_META, KID_CATEGORY_EMOJI } from "@/lib/constants";
 import {
   cleanNotes,
   cn,
@@ -83,7 +83,7 @@ function KidChoreCard({
         )}
         aria-hidden="true"
       >
-        {category.emoji}
+        {KID_CATEGORY_EMOJI[task.category] ?? category.emoji}
       </div>
 
       <div className="mt-3">

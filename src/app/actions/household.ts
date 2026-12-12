@@ -49,6 +49,8 @@ const displayPreferencesSchema = z.object({
     .enum(["true", "false"])
     .transform((value) => value === "true"),
   feed_frequency: z.enum(["daily", "weekly", "off"]),
+  feed_autopost: z.enum(["instant", "daily", "off"]),
+  feed_autopost_hour: z.coerce.number().int().min(0).max(23),
 });
 
 const planMinutesSchema = z.union([
@@ -58,6 +60,10 @@ const planMinutesSchema = z.union([
   z.literal(60),
   z.null(),
 ]);
+
+const resetHouseholdSchema = z.object({
+  confirmName: z.string().trim().min(1, "Type the household name to confirm."),
+});
 
 const childSchema = z.object({
   displayName: z.string().trim().min(1, "Add their name.").max(60),
@@ -248,6 +254,8 @@ export async function saveDisplayPreferencesAction(
   const parsed = displayPreferencesSchema.safeParse({
     show_kids_corner: formData.get("show_kids_corner") ?? "true",
     feed_frequency: formData.get("feed_frequency") ?? "weekly",
+    feed_autopost: formData.get("feed_autopost") ?? "instant",
+    feed_autopost_hour: formData.get("feed_autopost_hour") ?? 18,
   });
 
   if (!parsed.success) {
@@ -262,10 +270,32 @@ export async function saveDisplayPreferencesAction(
     .maybeSingle();
 
   if (error) {
+    // Keep the older display settings usable until the auto-post migration is
+    // applied: save the parts the database already understands.
     if (error.code === "42703" || error.message.includes("does not exist")) {
+      const { data: fallbackSaved, error: fallbackError } = await context.supabase
+        .from("households")
+        .update({
+          show_kids_corner: parsed.data.show_kids_corner,
+          feed_frequency: parsed.data.feed_frequency,
+        })
+        .eq("id", context.household.id)
+        .select("id")
+        .maybeSingle();
+
+      if (fallbackError || !fallbackSaved) {
+        return {
+          error:
+            "Display settings need the feed database migration applied first.",
+        };
+      }
+
+      revalidatePath("/app", "layout");
+      revalidatePath("/app/settings");
+      revalidatePath("/app/feed");
       return {
-        error:
-          "Feed and display settings need the feed database migration applied first.",
+        success:
+          "Display settings saved. Feed auto-posting needs the latest database migration.",
       };
     }
     return { error: friendlySupabaseError(error.message) };
@@ -281,6 +311,61 @@ export async function saveDisplayPreferencesAction(
   revalidatePath("/app/settings");
   revalidatePath("/app/feed");
   return { success: "Display settings saved." };
+}
+
+/**
+ * Starts the household over without touching the signed-in account. Tasks,
+ * rooms, feed posts and everyone else are removed; the owner keeps their login
+ * and comes back to area setup with clean preferences. The SQL function is
+ * owner-only because deleting another member (including a co-admin) is beyond
+ * the normal admin policy.
+ */
+export async function resetHouseholdAction(
+  _previousState: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const context = await getActionContext();
+  if ("error" in context) return { error: context.error };
+  if (context.member.role !== "owner") {
+    return {
+      error: "Only the household owner can reset the whole household.",
+    };
+  }
+
+  const parsed = resetHouseholdSchema.safeParse({
+    confirmName: formData.get("confirmName"),
+  });
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Check the confirmation." };
+  }
+  if (parsed.data.confirmName !== context.household.name) {
+    return {
+      error: "That does not match the household name. Nothing was changed.",
+    };
+  }
+
+  const { error } = await context.supabase.rpc("reset_household");
+
+  if (error) {
+    if (
+      error.code === "42883" ||
+      error.code === "42703" ||
+      error.message.includes("does not exist")
+    ) {
+      return {
+        error:
+          "Starting fresh needs the latest database migration applied first.",
+      };
+    }
+    return { error: friendlySupabaseError(error.message) };
+  }
+
+  revalidatePath("/app", "layout");
+  revalidatePath("/app/settings");
+  revalidatePath("/app/areas");
+  revalidatePath("/app/calendar");
+  revalidatePath("/app/feed");
+  redirect("/app/setup?fresh=1");
 }
 
 /**

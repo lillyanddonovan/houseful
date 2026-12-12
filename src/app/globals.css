@@ -14,6 +14,10 @@
   --color-wash: #f2f6f5;
   --color-clay: #b86b55;
   --color-gold: #d3a35d;
+  /* A warm second accent, used for today's list rather than another dark teal. */
+  --color-secondary: #a85c47;
+  --color-secondary-soft: #f8ece6;
+  --color-secondary-ink: #7d3f2d;
 
   --font-sans: var(--font-dm-sans), ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-fraunces), ui-serif, Georgia, serif;
@@ -36,18 +40,23 @@
  */
 [data-theme="dark"] {
   color-scheme: dark;
-  --color-canvas: #0d191b;
-  --color-paper: #142427;
-  --color-mist: #1d3236;
-  --color-seaglass: #3a6064;
-  --color-teal: #84b8b9;
-  --color-deep: #e9f1f0;
-  --color-strong: #2a4a4f;
-  --color-muted: #9db2b2;
-  --color-line: #2a4043;
-  --color-wash: #182a2d;
-  --color-clay: #d9917c;
-  --color-gold: #e2bd80;
+  /* Lift the darks and warm them slightly so the app feels like a dim room,
+   * not a black screen. */
+  --color-canvas: #16211f;
+  --color-paper: #202c2a;
+  --color-mist: #2b3936;
+  --color-seaglass: #4c706d;
+  --color-teal: #8cc4c0;
+  --color-deep: #edf4f1;
+  --color-strong: #426667;
+  --color-muted: #a9bcb8;
+  --color-line: #344744;
+  --color-wash: #24322f;
+  --color-clay: #e0a08a;
+  --color-gold: #e7c78c;
+  --color-secondary: #e0a08a;
+  --color-secondary-soft: #30231e;
+  --color-secondary-ink: #f2cbb9;
   --background: var(--color-canvas);
   --foreground: var(--color-deep);
 }

@@ -17,7 +17,6 @@ import {
   Clock,
   GripVertical,
   Loader2,
-  Plus,
   Undo2,
 } from "lucide-react";
 import {
@@ -26,11 +25,7 @@ import {
 } from "@/app/actions/tasks";
 import { ButtonLink, ProgressBar, attentionTone } from "@/components/ui";
 import { UndoToast } from "@/components/undo-toast";
-import {
-  buildWeekPlan,
-  taskAnchorKey,
-  type PlannedTask,
-} from "@/lib/calendar";
+import { buildWeekPlan, type PlannedTask } from "@/lib/calendar";
 import {
   DEFAULT_PLAN_MINUTES,
   normalizePlanMinutes,
@@ -46,9 +41,6 @@ import {
   firstName,
   formatDateTime,
   formatMinutes,
-  inSeason,
-  isSnoozed,
-  sortByHeat,
   startOfToday,
   startOfWeek,
   taskHeat,
@@ -169,30 +161,6 @@ export function CalendarView({
   const weekEnd = addDays(weekStart, 6);
   const selectedDay = plan.days.find((day) => day.key === selectedKey) ?? null;
 
-  const remainingMinutes = Math.max(
-    0,
-    windowMinutes - (selectedDay?.minutes ?? 0),
-  );
-
-  const tray = useMemo(() => {
-    if (!selectedDay || remainingMinutes <= 0) return [];
-    const planned = new Set(selectedDay.planned.map((entry) => entry.task.id));
-    return sortByHeat(
-      visibleTasks.filter(
-        (task) =>
-          task.status !== "done" &&
-          inSeason(task) &&
-          !isSnoozed(task) &&
-          // Keep the tray to work that belongs on this person's list.
-          (task.assignees.length === 0 ||
-            task.assignees.some((person) => person.id === member.id)) &&
-          taskAnchorKey(task) !== selectedKey &&
-          !planned.has(task.id) &&
-          effectiveDuration(task) <= remainingMinutes,
-      ),
-    ).slice(0, 3);
-  }, [visibleTasks, selectedDay, selectedKey, remainingMinutes, member.id]);
-
   const fitsToday = useMemo(
     () => buildShortlist(visibleTasks, member.id, windowMinutes),
     [visibleTasks, member.id, windowMinutes],
@@ -290,11 +258,6 @@ export function CalendarView({
     const task = moving.task;
     setMoving(null);
     reschedule(task, dateKey);
-  };
-
-  const moveIntoDay = (task: Task) => {
-    if (!selectedDay) return;
-    reschedule(task, selectedKey);
   };
 
   const moveToTomorrow = (task: Task) => {
@@ -521,7 +484,7 @@ export function CalendarView({
         <span className="text-seaglass">·</span>
         <span>
           {isDay
-            ? "Move a job in from the box, or tap one for details"
+            ? "Tap a job for details, or move it to tomorrow"
             : "Tap a job for details, move or snooze"}
         </span>
       </div>
@@ -574,184 +537,130 @@ export function CalendarView({
             This day is outside the current plan window.
           </p>
         ) : (
-          <div className="grid gap-3 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.4fr)]">
-            <div className="flex flex-col rounded-2xl border border-line bg-paper p-3.5 shadow-soft">
-              <div className="flex items-center gap-1.5">
-                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-mist text-teal">
-                  <Plus className="h-3.5 w-3.5" />
-                </span>
-                <div>
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
-                    Jobs to move in
-                  </p>
-                  <p className="text-[11px] font-semibold text-deep">
-                    {dayOffset === 0 ? "Today’s shortlist" : "Add to this day"}
-                  </p>
-                </div>
-              </div>
-              <p className="mt-2 text-[10.5px] leading-4 text-muted">
-                Three jobs that fit the {formatMinutes(remainingMinutes)}{" "}
-                left in the budget. Move one over and it joins the list.
-              </p>
-
-              {tray.length === 0 ? (
-                <p className="mt-3 rounded-xl border border-dashed border-line px-3 py-4 text-center text-[10.5px] leading-4 text-muted">
-                  {remainingMinutes <= 0
-                    ? "This day is full. Finish something first, or raise the budget in Areas."
-                    : "Every job that fits is already on the list. Nothing else needs moving."}
+          <div className="rounded-2xl border border-line bg-paper p-4 shadow-soft sm:p-5">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
+                  {dayOffset === 0 ? "Today’s list" : "The day’s list"}
                 </p>
-              ) : (
-                <ul className="mt-2.5 space-y-1.5">
-                  {tray.map((task) => (
-                    <li
-                      key={task.id}
-                      className="flex items-center gap-2 rounded-xl border border-line bg-wash/60 px-2.5 py-2"
-                    >
-                      <span className="text-[13px]" aria-hidden="true">
-                        {task.room?.emoji ?? "🏠"}
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-[11px] font-semibold text-deep">
-                          {task.title}
-                        </p>
-                        <p className="text-[9px] text-muted">
-                          {formatMinutes(effectiveDuration(task))} ·{" "}
-                          {task.points} pts
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => moveIntoDay(task)}
-                        disabled={pending}
-                        className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-strong px-2 py-1 text-[9.5px] font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-50"
-                      >
-                        <Plus className="h-2.5 w-2.5" strokeWidth={3} />
-                        Move in
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-
-              <p className="mt-auto pt-3 text-[9.5px] leading-4 text-muted">
-                Moving sets the job due this day, so the Calendar and the day’s
-                to-do list stay in sync.
-              </p>
+                <p className="font-display text-xl font-medium leading-tight text-deep">
+                  {selectedDay.weekday} {selectedDay.dayNumber}{" "}
+                  {selectedDay.month}
+                </p>
+              </div>
+              <div className="text-right">
+                <p
+                  className={cn(
+                    "text-[11px] font-semibold tabular-nums",
+                    selectedDay.minutes > windowMinutes
+                      ? "text-[#98543f]"
+                      : "text-deep",
+                  )}
+                >
+                  {selectedDay.minutes}/{windowMinutes} min
+                </p>
+                <p className="text-[9.5px] text-muted">
+                  {selectedDay.planned.length}{" "}
+                  {selectedDay.planned.length === 1 ? "job" : "jobs"} ·{" "}
+                  {selectedDay.points} pts
+                </p>
+              </div>
             </div>
 
-            <div className="rounded-2xl border border-line bg-paper p-3.5 shadow-soft">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
-                    {dayOffset === 0 ? "Today’s list" : "The day’s list"}
-                  </p>
-                  <p className="font-display text-xl font-medium leading-tight text-deep">
-                    {selectedDay.weekday} {selectedDay.dayNumber}{" "}
-                    {selectedDay.month}
-                  </p>
-                </div>
-                <div className="text-right">
-                  <p
-                    className={cn(
-                      "text-[11px] font-semibold tabular-nums",
-                      selectedDay.minutes > windowMinutes
-                        ? "text-[#98543f]"
-                        : "text-deep",
-                    )}
-                  >
-                    {selectedDay.minutes}/{windowMinutes} min
-                  </p>
-                  <p className="text-[9.5px] text-muted">
-                    {selectedDay.planned.length}{" "}
-                    {selectedDay.planned.length === 1 ? "job" : "jobs"} ·{" "}
-                    {selectedDay.points} pts
-                  </p>
-                </div>
-              </div>
+            <ProgressBar
+              value={budgetWidth(selectedDay.minutes, windowMinutes)}
+              className="mt-2 h-1.5"
+              barClassName={
+                selectedDay.minutes > 0
+                  ? attentionTone(
+                      budgetWidth(selectedDay.minutes, windowMinutes),
+                    ).bar
+                  : undefined
+              }
+            />
 
-              <ProgressBar
-                value={budgetWidth(selectedDay.minutes, windowMinutes)}
-                className="mt-2 h-1.5"
-                barClassName={
-                  selectedDay.minutes > 0
-                    ? attentionTone(
-                        budgetWidth(selectedDay.minutes, windowMinutes),
-                      ).bar
-                    : undefined
-                }
-              />
+            <div className="mt-3 space-y-2">
+              {selectedDay.planned.length === 0 && (
+                <p className="rounded-xl border border-dashed border-line px-3 py-6 text-center text-[11px] text-muted">
+                  Nothing planned for this day. Use the week view to move a job
+                  onto it.
+                </p>
+              )}
 
-              <div className="mt-3 space-y-1.5">
-                {selectedDay.planned.length === 0 && (
-                  <p className="rounded-xl border border-dashed border-line px-3 py-6 text-center text-[11px] text-muted">
-                    Nothing planned yet. Move a job in from the box to start the
-                    day’s to-do list.
-                  </p>
-                )}
-
-                {selectedDay.planned.map((entry) => {
-                  const { task, minutes } = entry;
-                  const expanded = expandedId === task.id;
-                  const mine = task.assignees.some(
-                    (person) => person.id === member.id,
-                  );
-                  return (
-                    <div key={task.id}>
-                      <div
+              {selectedDay.planned.map((entry) => {
+                const { task, minutes } = entry;
+                const expanded = expandedId === task.id;
+                const finishing = completion.finishing.includes(task.id);
+                const mine = task.assignees.some(
+                  (person) => person.id === member.id,
+                );
+                return (
+                  <div key={task.id}>
+                    <div
+                      className={cn(
+                        "flex items-center gap-2 rounded-xl border px-2.5 py-2.5 transition-all duration-300",
+                        finishing && "opacity-60",
+                        expanded
+                          ? "border-teal bg-mist"
+                          : "border-line bg-wash/50 hover:border-seaglass",
+                        mine && !expanded && "border-teal/30",
+                      )}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => complete(task)}
+                        disabled={finishing}
                         className={cn(
-                          "flex items-center gap-2 rounded-xl border px-2 py-2 transition-colors",
-                          expanded
-                            ? "border-teal bg-mist"
-                            : "border-line bg-wash/50 hover:border-seaglass",
-                          mine && !expanded && "border-teal/30",
+                          "flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-teal text-white transition-all",
+                          finishing && "animate-star",
                         )}
+                        aria-label={`Complete ${task.title}`}
                       >
-                        <button
-                          type="button"
-                          onClick={() => complete(task)}
-                          className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-teal text-white transition-opacity"
-                          aria-label={`Complete ${task.title}`}
-                        >
-                          <Check className="h-2.5 w-2.5" strokeWidth={3} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setExpandedId(expanded ? null : task.id)
-                          }
-                          className="min-w-0 flex-1 text-left"
-                          aria-expanded={expanded}
-                        >
-                          <span className="flex items-center gap-1.5">
-                            <span className="text-[12px]" aria-hidden="true">
-                              {task.room?.emoji ?? "🏠"}
-                            </span>
-                            <span className="min-w-0 flex-1 truncate text-[11.5px] font-medium text-deep">
-                              {task.title}
-                            </span>
+                        <Check className="h-3 w-3" strokeWidth={3} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedId(expanded ? null : task.id)
+                        }
+                        className="min-w-0 flex-1 text-left"
+                        aria-expanded={expanded}
+                      >
+                        <span className="flex items-center gap-1.5">
+                          <span className="text-[12px]" aria-hidden="true">
+                            {task.room?.emoji ?? "🏠"}
                           </span>
-                        </button>
-                        <span className="shrink-0 text-[9.5px] tabular-nums text-muted">
-                          {formatMinutes(minutes)}
+                          <span
+                            className={cn(
+                              "min-w-0 flex-1 truncate text-[12px] font-medium text-deep transition-all duration-300",
+                              finishing &&
+                                "line-through decoration-secondary decoration-2",
+                            )}
+                          >
+                            {task.title}
+                          </span>
                         </span>
-                      </div>
-                      {expanded && details(entry, selectedDay.key)}
+                      </button>
+                      <span className="shrink-0 text-[9.5px] tabular-nums text-muted">
+                        {formatMinutes(minutes)}
+                      </span>
                     </div>
-                  );
-                })}
+                    {expanded && details(entry, selectedDay.key)}
+                  </div>
+                );
+              })}
 
-                {selectedDay.completed.length > 0 && (
-                  <p
-                    className="flex items-center gap-1.5 pt-1 text-[10px] text-[#3f6668]"
-                    title={selectedDay.completed
-                      .map((task) => task.title)
-                      .join(", ")}
-                  >
-                    <Check className="h-3 w-3" strokeWidth={3} />
-                    {selectedDay.completed.length} done
-                  </p>
-                )}
-              </div>
+              {selectedDay.completed.length > 0 && (
+                <p
+                  className="flex items-center gap-1.5 pt-1 text-[10px] text-[#3f6668]"
+                  title={selectedDay.completed
+                    .map((task) => task.title)
+                    .join(", ")}
+                >
+                  <Check className="h-3 w-3" strokeWidth={3} />
+                  {selectedDay.completed.length} done
+                </p>
+              )}
             </div>
           </div>
         )
@@ -779,32 +688,46 @@ export function CalendarView({
               </p>
             ) : (
               <ul className="mt-2 flex flex-wrap gap-1.5">
-                {fitsToday.selected.map((task) => (
-                  <li
-                    key={task.id}
-                    className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-line bg-wash/70 py-1 pl-2 pr-1 text-[10.5px] text-deep"
-                  >
-                    <span aria-hidden="true">{task.room?.emoji ?? "🏠"}</span>
-                    <button
-                      type="button"
-                      onClick={() => setExpandedId(task.id)}
-                      className="max-w-[11rem] truncate font-medium hover:underline"
+                {fitsToday.selected.map((task) => {
+                  const finishing = completion.finishing.includes(task.id);
+                  return (
+                    <li
+                      key={task.id}
+                      className={cn(
+                        "inline-flex max-w-full items-center gap-1.5 rounded-full border border-line bg-wash/70 py-1 pl-2 pr-1 text-[10.5px] text-deep transition-all duration-300",
+                        finishing && "opacity-60",
+                      )}
                     >
-                      {task.title}
-                    </button>
-                    <span className="shrink-0 text-[9px] text-muted">
-                      {formatMinutes(effectiveDuration(task))}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => complete(task)}
-                      className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-teal text-white transition-opacity"
-                      aria-label={`Complete ${task.title}`}
-                    >
-                      <Check className="h-2.5 w-2.5" strokeWidth={3} />
-                    </button>
-                  </li>
-                ))}
+                      <span aria-hidden="true">{task.room?.emoji ?? "🏠"}</span>
+                      <button
+                        type="button"
+                        onClick={() => setExpandedId(task.id)}
+                        className={cn(
+                          "max-w-[11rem] truncate font-medium hover:underline",
+                          finishing &&
+                            "line-through decoration-secondary decoration-2",
+                        )}
+                      >
+                        {task.title}
+                      </button>
+                      <span className="shrink-0 text-[9px] text-muted">
+                        {formatMinutes(effectiveDuration(task))}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => complete(task)}
+                        disabled={finishing}
+                        className={cn(
+                          "flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-teal text-white transition-all",
+                          finishing && "animate-star",
+                        )}
+                        aria-label={`Complete ${task.title}`}
+                      >
+                        <Check className="h-2.5 w-2.5" strokeWidth={3} />
+                      </button>
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </div>
@@ -953,7 +876,7 @@ export function CalendarView({
       <div className="flex flex-col gap-2 text-[10.5px] leading-4 text-muted sm:flex-row sm:items-center sm:justify-between">
         <p>
           {isDay
-            ? "The day’s list is your to-do list. Move a job in from the box, tap it for details, or switch to Week to see the whole rhythm."
+            ? "The day’s list is your to-do list. Tap a job for details, move it to tomorrow, or switch to Week to see the whole rhythm."
             : "Tap a job for details, or use its move and skip controls. Today uses the same time budget."}
         </p>
         <ButtonLink href="/app/areas" variant="ghost" size="sm">

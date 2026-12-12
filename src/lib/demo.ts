@@ -38,6 +38,9 @@ export const DEMO_HOUSEHOLD: Household = {
   show_kids_corner: true,
   feed_frequency: "weekly",
   feed_last_summarised_at: isoDaysAgo(2, 8),
+  feed_autopost: "instant",
+  feed_autopost_hour: 18,
+  feed_last_autopost_at: isoDaysAgo(1, 18),
   plan_minutes: 60,
   created_at: isoDaysAgo(120),
 };

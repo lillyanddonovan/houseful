@@ -3,6 +3,7 @@
 import { useActionState, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
+  AlertTriangle,
   ArrowUpRight,
   Check,
   Copy,
@@ -25,6 +26,7 @@ import {
 import {
   addChildAction,
   removeMemberAction,
+  resetHouseholdAction,
   saveDisplayPreferencesAction,
   saveHouseholdSettingsAction,
   updateMemberRoleAction,
@@ -34,14 +36,19 @@ import {
   COMPLETE_POLICY_LABELS,
   CREATE_POLICY_LABELS,
   EDIT_POLICY_LABELS,
+  FEED_AUTOPOST_HOURS,
+  FEED_AUTOPOST_LABELS,
   FEED_FREQUENCY_LABELS,
+  KID_EMOJIS,
   ROLE_META,
 } from "@/lib/constants";
+import { feedAutopostLabel } from "@/lib/feed";
 import type {
   ActionState,
   CompletePolicy,
   CreatePolicy,
   EditPolicy,
+  FeedAutopost,
   FeedFrequency,
   Household,
   HouseholdMember,
@@ -324,6 +331,15 @@ function DisplayPreferences({
   const [feedFrequency, setFeedFrequency] = useState<FeedFrequency>(
     household.feed_frequency ?? "weekly",
   );
+  const [feedAutopost, setFeedAutopost] = useState<FeedAutopost>(
+    household.feed_autopost ?? "instant",
+  );
+  const [feedHour, setFeedHour] = useState(() => {
+    const hour = household.feed_autopost_hour;
+    return Number.isFinite(hour) && FEED_AUTOPOST_HOURS.includes(hour)
+      ? hour
+      : 18;
+  });
   useRefreshOnSuccess(state);
 
   if (!feedReady) {
@@ -351,6 +367,15 @@ function DisplayPreferences({
           <dt className="text-muted">House feed</dt>
           <dd className="font-medium text-deep">
             {FEED_FREQUENCY_LABELS[household.feed_frequency] ?? "Not set up yet"}
+          </dd>
+        </div>
+        <div className="flex items-center justify-between gap-3 rounded-xl bg-wash px-3.5 py-2.5">
+          <dt className="text-muted">Finished jobs</dt>
+          <dd className="text-right font-medium text-deep">
+            {feedAutopostLabel(
+              household.feed_autopost ?? "instant",
+              household.feed_autopost_hour ?? 18,
+            )}
           </dd>
         </div>
         {hasKids && (
@@ -385,6 +410,53 @@ function DisplayPreferences({
           labels={FEED_FREQUENCY_LABELS}
           options={["daily", "weekly", "off"]}
         />
+      </div>
+
+      <div>
+        <div className="mb-2 flex items-center gap-1.5">
+          <Sparkles className="h-3.5 w-3.5 text-teal" />
+          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
+            When finished jobs reach the feed
+          </p>
+        </div>
+        <p className="mb-2 text-[10.5px] leading-4 text-muted">
+          Let each finished job post on its own, gather them into one update a
+          day, or keep the feed quiet until someone taps Share.
+        </p>
+        <PolicyChoices
+          name="feed_autopost"
+          value={feedAutopost}
+          onChange={setFeedAutopost}
+          labels={FEED_AUTOPOST_LABELS}
+          options={["instant", "daily", "off"]}
+        />
+        {feedAutopost === "daily" && (
+          <div className="mt-3 rounded-xl border border-line bg-wash px-3.5 py-3">
+            <label
+              htmlFor="feed-autopost-hour"
+              className="text-[11px] font-semibold text-deep"
+            >
+              Daily update time
+            </label>
+            <p className="mt-0.5 text-[10px] leading-4 text-muted">
+              The update appears the first time someone opens the feed after
+              this hour, using their local time.
+            </p>
+            <select
+              id="feed-autopost-hour"
+              value={feedHour}
+              onChange={(event) => setFeedHour(Number(event.target.value))}
+              className={cn(selectClass, "mt-2 h-9 text-[12px]")}
+            >
+              {FEED_AUTOPOST_HOURS.map((hour) => (
+                <option key={hour} value={hour}>
+                  {String(hour).padStart(2, "0")}:00
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+        <input type="hidden" name="feed_autopost_hour" value={feedHour} />
       </div>
 
       {hasKids && (
@@ -643,7 +715,7 @@ function MemberRow({
 
 function AddChildForm() {
   const [state, formAction, pending] = useActionState(addChildAction, null);
-  const [emoji, setEmoji] = useState("🌞");
+  const [emoji, setEmoji] = useState(KID_EMOJIS[0]);
   const [color, setColor] = useState("#C49552");
   useRefreshOnSuccess(state);
 
@@ -665,6 +737,8 @@ function AddChildForm() {
         onEmojiChange={setEmoji}
         color={color}
         onColorChange={setColor}
+        emojis={KID_EMOJIS}
+        emojiLabel="Pick their animal"
       />
       <InlineMessage state={state} />
       <Button type="submit" size="sm" disabled={pending}>
@@ -676,6 +750,73 @@ function AddChildForm() {
         Add kid profile
       </Button>
     </form>
+  );
+}
+
+function DangerZone({ household }: { household: Household }) {
+  const [state, formAction, pending] = useActionState(
+    resetHouseholdAction,
+    null,
+  );
+  const [confirmName, setConfirmName] = useState("");
+  const matches = confirmName.trim() === household.name;
+
+  return (
+    <Card className="border-clay/30 p-5">
+      <div className="mb-3 flex items-center gap-2">
+        <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#f5eae6] text-clay">
+          <AlertTriangle className="h-4 w-4" />
+        </span>
+        <div>
+          <h2 className="font-display text-xl font-medium tracking-[-0.02em] text-deep">
+            Start fresh
+          </h2>
+          <p className="text-[10.5px] text-muted">
+            Clear the house and set up the areas again.
+          </p>
+        </div>
+      </div>
+
+      <p className="text-[11.5px] leading-5 text-muted">
+        This removes every area, job, feed post and other member from{" "}
+        <strong className="font-semibold text-deep">{household.name}</strong>. It
+        also resets the rules, time budget and feed preferences. Your login and
+        owner profile stay, and you will go straight to area setup.
+      </p>
+
+      <form action={formAction} className="mt-4 space-y-3">
+        <Field
+          label={`Type “${household.name}” to confirm`}
+          htmlFor="reset-confirm"
+        >
+          <input
+            id="reset-confirm"
+            name="confirmName"
+            value={confirmName}
+            onChange={(event) => setConfirmName(event.target.value)}
+            autoComplete="off"
+            className={inputClass}
+          />
+        </Field>
+        <InlineMessage state={state} />
+        <Button
+          type="submit"
+          size="sm"
+          variant="danger"
+          disabled={pending || !matches}
+        >
+          {pending ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : (
+            <Trash2 className="h-4 w-4" />
+          )}
+          Reset household
+        </Button>
+        <p className="text-[10px] leading-4 text-muted">
+          This cannot be undone. Completed jobs and points history go with it.
+        </p>
+      </form>
+    </Card>
   );
 }
 
@@ -886,6 +1027,8 @@ export function SettingsView({
             credit and accountability stay honest.
           </p>
         </Card>
+
+        {member.role === "owner" && <DangerZone household={household} />}
       </div>
     </div>
   );

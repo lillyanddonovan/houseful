@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { completeTaskAction, reopenTaskAction } from "@/app/actions/tasks";
 
@@ -9,16 +9,21 @@ type UndoEntry = {
   title: string;
 };
 
+/** How long the row stays visible with a line through it before it leaves. */
+const STRIKE_MS = 420;
+
 /**
- * Completion should feel instant. The task disappears from the list straight
- * away, the server write happens in the background, and a short undo window
- * makes an accidental tap recoverable.
+ * Completion should feel instant. The row first gets a short strike-through
+ * beat, then disappears while the server write happens in the background. A
+ * seven-second undo window makes an accidental tap recoverable.
  */
 export function useTaskCompletion(onError: (message: string) => void) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [optimisticDone, setOptimisticDone] = useState<string[]>([]);
+  const [finishing, setFinishing] = useState<string[]>([]);
   const [undo, setUndo] = useState<UndoEntry | null>(null);
+  const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
 
   useEffect(() => {
     if (!undo) return;
@@ -26,7 +31,20 @@ export function useTaskCompletion(onError: (message: string) => void) {
     return () => window.clearTimeout(timer);
   }, [undo]);
 
-  const complete = (taskId: string, title: string, targetMemberId?: string) => {
+  useEffect(() => {
+    const active = timers.current;
+    return () => {
+      for (const timer of active.values()) clearTimeout(timer);
+      active.clear();
+    };
+  }, []);
+
+  const run = (
+    taskId: string,
+    title: string,
+    targetMemberId?: string,
+  ) => {
+    setFinishing((current) => current.filter((id) => id !== taskId));
     setOptimisticDone((current) =>
       current.includes(taskId) ? current : [...current, taskId],
     );
@@ -43,6 +61,18 @@ export function useTaskCompletion(onError: (message: string) => void) {
       }
       router.refresh();
     });
+  };
+
+  const complete = (taskId: string, title: string, targetMemberId?: string) => {
+    if (finishing.includes(taskId) || optimisticDone.includes(taskId)) return;
+    setFinishing((current) =>
+      current.includes(taskId) ? current : [...current, taskId],
+    );
+    const timer = setTimeout(() => {
+      timers.current.delete(taskId);
+      run(taskId, title, targetMemberId);
+    }, STRIKE_MS);
+    timers.current.set(taskId, timer);
   };
 
   const undoLast = () => {
@@ -64,6 +94,7 @@ export function useTaskCompletion(onError: (message: string) => void) {
   return {
     pending,
     optimisticDone,
+    finishing,
     undo,
     complete,
     undoLast,

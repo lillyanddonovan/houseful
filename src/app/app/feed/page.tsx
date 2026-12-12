@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { headers } from "next/headers";
 import { ArrowRight, Database } from "lucide-react";
 import { FeedView } from "@/components/feed-view";
 import { FairShareSummary, Leaderboard } from "@/components/leaderboard";
@@ -11,7 +12,11 @@ import {
   getHouseholdRooms,
   getHouseholdTasks,
 } from "@/lib/data";
-import { ensureFeedShares, ensureFeedSummary } from "@/lib/feed";
+import {
+  ensureFeedAutopost,
+  ensureFeedShares,
+  ensureFeedSummary,
+} from "@/lib/feed";
 
 export const metadata = { title: "Feed" };
 
@@ -85,8 +90,10 @@ export default async function FeedPage() {
     );
   }
 
+  const timeZone = (await headers()).get("x-vercel-ip-timezone");
+  await ensureFeedAutopost(supabase, household, members, tasks, timeZone);
   await ensureFeedSummary(supabase, household, members, tasks);
-  await ensureFeedShares(supabase, household.id, tasks, members);
+  await ensureFeedShares(supabase, household, tasks, members);
 
   const posts = await getHouseholdFeed(supabase, household.id);
   const sharedTaskIds = new Set(

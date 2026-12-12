@@ -19,6 +19,8 @@ export type FrequencyUnit = "day" | "week" | "month" | "year";
 
 export type FeedFrequency = "daily" | "weekly" | "off";
 
+export type FeedAutopost = "instant" | "daily" | "off";
+
 export type FeedPostKind = "summary" | "share";
 
 export type FeedHeart = {
@@ -77,6 +79,11 @@ export type Household = {
   show_kids_corner: boolean;
   feed_frequency: FeedFrequency;
   feed_last_summarised_at: string | null;
+  /** How finished jobs reach the feed: instantly, in a daily update, or never. */
+  feed_autopost: FeedAutopost;
+  /** Hour (0–23, household/request timezone) for the daily update. */
+  feed_autopost_hour: number;
+  feed_last_autopost_at: string | null;
   /** Daily housework budget in minutes. null means "plan the whole day". */
   plan_minutes: number | null;
   created_at: string;

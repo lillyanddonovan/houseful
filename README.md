@@ -54,12 +54,13 @@ Without credentials the app opens in **preview mode** and `/app` is fully browsa
 ## Connecting Supabase
 
 1. Create a project at [supabase.com/dashboard](https://supabase.com/dashboard).
-2. In the **SQL Editor**, run all five migrations in order:
+2. In the **SQL Editor**, run all six migrations in order:
    - `supabase/migrations/20261207000000_houseful_schema.sql` — tables, triggers, RPCs and Row Level Security policies.
    - `supabase/migrations/20261208000000_houseful_rooms_rhythm.sql` — rooms, recurring rhythms, derived attention, and setup/review fields.
    - `supabase/migrations/20261209000000_houseful_feed.sql` — the house feed, hearts and display preferences.
    - `supabase/migrations/20261210000000_houseful_events.sql` — lightweight household events and the activation funnel.
    - `supabase/migrations/20261211000000_houseful_daily_friction.sql` — the shared daily time budget (`households.plan_minutes`) and its `set_plan_minutes` RPC.
+   - `supabase/migrations/20261212000000_houseful_feed_autopost.sql` — feed auto-post mode and hour, `mark_feed_autoposted()`, and the owner-only `reset_household()` RPC.
 3. Copy `.env.example` to `.env.local` and fill in the values from
    **Project Settings → API**:
 
@@ -80,7 +81,7 @@ Email/password works immediately. Magic links need email delivery configured in 
 
 ### Database model
 
-- `households` — one shared house, with task permission policies, an invite code, setup/review timestamps, feed frequency, a kids’ corner visibility toggle and the shared daily time budget.
+- `households` — one shared house, with task permission policies, an invite code, setup/review timestamps, feed frequency and auto-post mode, a kids’ corner visibility toggle and the shared daily time budget.
 - `household_members` — people in the house. Child profiles can exist without a login (`user_id` is null).
 - `rooms` — the spaces in a home, each with an emoji and sort order. Room attention is derived, not stored.
 - `tasks` — title, notes, category, room, points, duration, frequency, status, due date, last-completed timestamp, creator and completer.
@@ -105,6 +106,14 @@ Events are best-effort. If the events migration has not been applied yet, the ap
 The daily time budget is stored on the household (`households.plan_minutes`), not in browser storage, so the same household sees the same plan on a phone and a laptop. `null` means “plan the whole day”; `15`, `30`, `45` and `60` cap each day at that many minutes. Any member can change it through the `set_plan_minutes` RPC without gaining admin rights over the rest of the household record.
 
 Completing a job is optimistic: it leaves the list immediately, the server write happens behind the scenes, and a short undo window restores it if the tap was accidental. Rescheduling is explicit — tap a job to move it to tomorrow or skip one cycle.
+
+### Feed updates
+
+Admins choose how finished jobs reach the feed: instantly as each one is completed, in one daily update at a chosen hour, or only when someone taps Share. The daily update is written when someone next opens the feed after that hour, so it needs no cron job or AI service. Separately, the household can still choose a daily, weekly or off recap rhythm.
+
+### Starting fresh
+
+The household owner can reset from **Settings → Start fresh**. This removes all areas, jobs, feed posts, events and other members, regenerates the invite code, and returns the owner to area setup. The signed-in account, owner profile and household record stay.
 
 ---
 
@@ -136,7 +145,7 @@ src/
   lib/              # auth, data, analytics, quick-start, feed, permissions, demo data, room catalog, utils, constants, types
   proxy.ts          # Supabase session refresh
 supabase/
-  migrations/       # base schema, rooms/rhythms, feed/preferences, events and daily-rhythm migrations
+  migrations/       # base schema, rooms/rhythms, feed/preferences, events, daily rhythm and feed auto-post/reset migrations
 ```
 
 ---

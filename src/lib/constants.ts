@@ -2,6 +2,7 @@ import type {
   CompletePolicy,
   CreatePolicy,
   EditPolicy,
+  FeedAutopost,
   FeedFrequency,
   HouseholdRole,
   TaskCategory,
@@ -122,6 +123,16 @@ export const FEED_FREQUENCY_LABELS: Record<FeedFrequency, string> = {
   off: "Off",
 };
 
+export const FEED_AUTOPOST_LABELS: Record<FeedAutopost, string> = {
+  instant: "As each job is finished",
+  daily: "One daily update",
+  off: "Only when someone taps Share",
+};
+
+export const FEED_AUTOPOST_HOURS = [
+  6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22,
+];
+
 export const FREQUENCY_PRESETS = [
   { label: "Daily", interval: 1, unit: "day" as const },
   { label: "Every 2 days", interval: 2, unit: "day" as const },
@@ -199,6 +210,38 @@ export const MEMBER_EMOJIS = [
   "🧺",
   "✨",
 ];
+
+/** Animals, weather and space — clearer and more playful for a child profile. */
+export const KID_EMOJIS = [
+  "🦊",
+  "🐼",
+  "🐨",
+  "🐸",
+  "🦄",
+  "🐙",
+  "🦋",
+  "🐝",
+  "🦖",
+  "🌟",
+  "🌈",
+  "🚀",
+];
+
+/**
+ * The grown-up category emoji set leans on small stationery and food symbols
+ * (a lemon for the kitchen, a filing tray for organising). Children get the
+ * same categories with toys and animals instead.
+ */
+export const KID_CATEGORY_EMOJI: Record<TaskCategory, string> = {
+  cleaning: "🫧",
+  kitchen: "🥞",
+  laundry: "🧦",
+  maintenance: "🛠️",
+  organizing: "🧸",
+  pets: "🐶",
+  garden: "🌻",
+  other: "⭐",
+};
 
 export const POINT_OPTIONS = [5, 10, 15, 20, 30, 45, 60];
 

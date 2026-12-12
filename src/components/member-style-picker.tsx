@@ -9,20 +9,24 @@ export function MemberStylePicker({
   onEmojiChange,
   color,
   onColorChange,
+  emojis = MEMBER_EMOJIS,
+  emojiLabel = "Emoji",
 }: {
   emoji: string;
   onEmojiChange: (value: string) => void;
   color: string;
   onColorChange: (value: string) => void;
+  emojis?: string[];
+  emojiLabel?: string;
 }) {
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       <div>
         <p className="mb-2 text-[12px] font-semibold uppercase tracking-[0.12em] text-muted">
-          Emoji
+          {emojiLabel}
         </p>
         <div className="flex flex-wrap gap-1.5">
-          {MEMBER_EMOJIS.map((value) => (
+          {emojis.map((value) => (
             <button
               key={value}
               type="button"
