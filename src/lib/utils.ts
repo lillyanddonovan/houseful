@@ -614,6 +614,21 @@ export function buildShortlist(
   return { selected, waiting, totalMinutes, totalPoints };
 }
 
+/**
+ * Setup deliberately starts with a small first layer. Once that first week has
+ * passed, point people back to the remaining suggestions without waiting the
+ * full two months until the routine review. This only applies to the first
+ * setup, so it does not reappear after every review.
+ */
+export function firstLayerDue(household: Household, reference = new Date()) {
+  if (!household.setup_completed_at) return false;
+  const days = daysBetween(
+    toDateKey(new Date(household.setup_completed_at)),
+    toDateKey(reference),
+  );
+  return days >= 7 && days < 28;
+}
+
 export function routineReviewDue(household: Household, reference = new Date()) {
   if (!household.setup_completed_at) return false;
   const anchor = household.last_reviewed_at ?? household.setup_completed_at;

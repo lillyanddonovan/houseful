@@ -48,7 +48,13 @@ export function QuickStart({ householdName }: { householdName: string }) {
           </h2>
           <p className="mt-2 text-[12.5px] leading-6 text-white/80">
             We will set up three small areas and put one job in each, all due
-            today. Tick them off and the house is already moving.
+            today. Tick them off and the house is already moving. Each job comes
+            back weekly, not daily, so this is a rhythm you can keep.
+          </p>
+          <p className="mt-2 text-[11px] leading-5 text-white/60">
+            Three jobs are a first layer, not the whole house. The rest of the
+            jobs for these areas are ready on the Areas page, and we will nudge
+            you after the first week to add the next round.
           </p>
           <div className="mt-4 flex flex-wrap items-center gap-2 text-[10.5px] text-white/80">
             <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-1">

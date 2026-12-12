@@ -573,7 +573,7 @@ export function RoomSetupWizard({
       {
         key: `custom-${Date.now()}`,
         name,
-        emoji: customRoomEmoji,
+        emoji: customRoomEmoji.trim() || "🏠",
         custom: true,
       },
     ]);
@@ -1020,23 +1020,33 @@ export function RoomSetupWizard({
 
               {addMode === "new" ? (
                 <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-                  <div className="flex min-w-0 flex-1 flex-wrap gap-1">
-                    {ROOM_EMOJIS.slice(0, 10).map((emoji) => (
-                      <button
-                        key={emoji}
-                        type="button"
-                        onClick={() => setCustomRoomEmoji(emoji)}
-                        className={cn(
-                          "flex h-8 w-8 items-center justify-center rounded-lg border text-base transition-colors",
-                          customRoomEmoji === emoji
-                            ? "border-deep bg-deep"
-                            : "border-line bg-paper hover:border-seaglass",
-                        )}
-                        aria-label={`Use ${emoji}`}
-                      >
-                        {emoji}
-                      </button>
-                    ))}
+                  <div className="flex min-w-0 flex-1 flex-col gap-2">
+                    <div className="flex flex-wrap gap-1">
+                      {ROOM_EMOJIS.slice(0, 10).map((emoji) => (
+                        <button
+                          key={emoji}
+                          type="button"
+                          onClick={() => setCustomRoomEmoji(emoji)}
+                          className={cn(
+                            "flex h-8 w-8 items-center justify-center rounded-lg border text-base transition-colors",
+                            customRoomEmoji === emoji
+                              ? "border-deep bg-deep"
+                              : "border-line bg-paper hover:border-seaglass",
+                          )}
+                          aria-label={`Use ${emoji}`}
+                        >
+                          {emoji}
+                        </button>
+                      ))}
+                    </div>
+                    <input
+                      value={customRoomEmoji}
+                      onChange={(event) => setCustomRoomEmoji(event.target.value)}
+                      maxLength={12}
+                      placeholder="Or type your own emoji"
+                      className={cn(inputClass, "h-8 w-full text-center text-base sm:w-44")}
+                      aria-label="Custom area emoji"
+                    />
                   </div>
                   <div className="flex gap-2">
                     <input
@@ -1162,10 +1172,23 @@ export function RoomSetupWizard({
               </h2>
               <p className="mt-1.5 max-w-xl text-[12px] leading-5 text-muted">
                 Every area has a full list ready to go. A few are pre-selected as
-                starters — tick or untick anything. For the ones you keep, set the
-                effort, how long it takes, how often it comes round, and how clean
-                things are right now. You can always come back here to add more.
+                starters — tick or untick anything, or tick the whole list if you
+                want the whole house set up now. For the ones you keep, set the
+                effort, how long it takes, how often it comes round, and how
+                clean things are right now.
               </p>
+              <div className="mt-3 rounded-2xl bg-mist/60 px-3.5 py-3 text-[11px] leading-5 text-muted">
+                <span className="font-semibold text-deep">
+                  What happens after you save?
+                </span>{" "}
+                Only the ticked jobs are created, and each one starts on its own
+                rhythm. Jobs that come round again return on that rhythm — a
+                weekly job comes back next week, not tomorrow. The unticked jobs
+                stay on the Areas page under “more jobs to layer in”. After your
+                first week we will nudge you to add the next round, and about
+                every two months we will prompt a quick review. You can return
+                here at any time to add more.
+              </div>
             </div>
 
             <div className="space-y-3">

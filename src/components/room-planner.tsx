@@ -385,7 +385,7 @@ export function RoomPlanner({
     }
     const formData = new FormData();
     formData.set("name", newRoomName);
-    formData.set("emoji", newRoomEmoji);
+    formData.set("emoji", newRoomEmoji.trim() || "🏠");
     if (room) formData.set("roomId", room.id);
 
     run(room ? `update-${room.id}` : "create-room", async () => {
@@ -612,6 +612,21 @@ export function RoomPlanner({
                   {emoji}
                 </button>
               ))}
+            </div>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <input
+                id="room-emoji"
+                value={newRoomEmoji}
+                onChange={(event) => setNewRoomEmoji(event.target.value)}
+                maxLength={12}
+                placeholder="Or type your own"
+                aria-label="Custom area emoji"
+                aria-describedby="room-emoji-hint"
+                className={cn(inputClass, "h-9 w-36 text-center text-lg")}
+              />
+              <p id="room-emoji-hint" className="text-[10px] leading-4 text-muted">
+                Use your phone’s emoji keyboard for anything else.
+              </p>
             </div>
           </div>
           <div className="flex justify-end gap-2 border-t border-line pt-4">

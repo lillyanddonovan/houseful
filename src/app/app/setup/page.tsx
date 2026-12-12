@@ -93,9 +93,11 @@ export default async function SetupPage() {
 
       <div className="mt-5 rounded-2xl bg-mist/60 px-4 py-3.5 text-[11px] leading-5 text-muted">
         <span className="font-semibold text-deep">Two weeks, not one night.</span>{" "}
-        This first pass adds only the starter jobs. The next stages live on the
-        areas page, ready to layer in when the first rhythm feels normal. A
-        routine review is prompted about every two months.
+        This first pass saves only the jobs you tick — usually the starters. The
+        rest stay on the areas page, ready to layer in. We will nudge you to add
+        the next round after your first week, and a routine review is prompted
+        about every two months. To set up the whole house in one go, tick every
+        job you want on the jobs step.
       </div>
     </div>
   );
