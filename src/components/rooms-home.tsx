@@ -14,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { savePlanWindowAction } from "@/app/actions/household";
+import { rescheduleTaskAction } from "@/app/actions/tasks";
 import { InvitePrompt } from "@/components/invite-prompt";
 import { QuickStart } from "@/components/quick-start";
 import { UndoToast } from "@/components/undo-toast";
@@ -39,6 +40,7 @@ import {
   attentionLabel,
   buildShortlist,
   cn,
+  daysBetween,
   effectiveDuration,
   formatMinutes,
   formatPoints,
@@ -46,6 +48,8 @@ import {
   roomHeat,
   startOfWeek,
   taskHeat,
+  toDateKey,
+  todayKey,
 } from "@/lib/utils";
 
 type SortMode = "attention" | "name" | "tasks";
@@ -160,6 +164,21 @@ export function RoomsHome({
     normalizePlanMinutes(household.plan_minutes) ??
     DEFAULT_PLAN_MINUTES;
   const completion = useTaskCompletion(setMessage);
+  const [addingAnother, startAddAnother] = useTransition();
+  // "Add another today" is an explicit opt-in: it raises the first-week cap by
+  // one so the extra job appears, instead of the list quietly refilling.
+  const [extraToday, setExtraToday] = useState(0);
+
+  const setupDays = useMemo(() => {
+    if (!household.setup_completed_at) return null;
+    return daysBetween(
+      toDateKey(new Date(household.setup_completed_at)),
+      todayKey(),
+    );
+  }, [household.setup_completed_at]);
+  // The first week is deliberately capped at three jobs a day. Later days are
+  // already spread by the setup schedule, so the list can grow naturally.
+  const firstWeek = setupDays !== null && setupDays >= 0 && setupDays < 7;
 
   const chooseWindow = (minutes: number) => {
     setMessage(null);
@@ -219,13 +238,80 @@ export function RoomsHome({
     () => shortlist.waiting.filter((task) => taskHeat(task).score >= URGENT_HEAT),
     [shortlist.waiting],
   );
+
+  // The cap counts what has already been ticked off today, so finishing the
+  // first three does not silently pull the fourth urgent job onto the list.
+  const doneToday = useMemo(() => {
+    const today = todayKey();
+    const doneIds = new Set(
+      tasks
+        .filter(
+          (task) =>
+            task.status === "done" &&
+            task.completed_by === member.id &&
+            task.completed_at &&
+            toDateKey(new Date(task.completed_at)) === today,
+        )
+        .map((task) => task.id),
+    );
+    for (const id of completion.optimisticDone) doneIds.add(id);
+    return doneIds.size;
+  }, [tasks, member.id, completion.optimisticDone]);
+
+  const focusLimit = firstWeek
+    ? Math.max(0, 3 + extraToday - doneToday)
+    : undefined;
+
   const focusTasks = useMemo(
     () =>
-      urgentSelected.filter(
-        (task) => !completion.optimisticDone.includes(task.id),
-      ),
-    [urgentSelected, completion.optimisticDone],
+      urgentSelected
+        .filter((task) => !completion.optimisticDone.includes(task.id))
+        .slice(0, focusLimit),
+    [urgentSelected, completion.optimisticDone, focusLimit],
   );
+
+  const addAnotherCandidate = useMemo(() => {
+    const shown = new Set(focusTasks.map((task) => task.id));
+    const pool = [
+      ...urgentSelected,
+      ...shortlist.selected,
+      ...shortlist.waiting,
+    ];
+    const seen = new Set<string>();
+
+    return (
+      pool.find((task) => {
+        if (seen.has(task.id)) return false;
+        seen.add(task.id);
+        return (
+          !completion.optimisticDone.includes(task.id) && !shown.has(task.id)
+        );
+      }) ?? null
+    );
+  }, [
+    focusTasks,
+    urgentSelected,
+    shortlist.selected,
+    shortlist.waiting,
+    completion.optimisticDone,
+  ]);
+
+  const addAnotherToToday = () => {
+    if (!addAnotherCandidate || addingAnother) return;
+    setMessage(null);
+    startAddAnother(async () => {
+      const result = await rescheduleTaskAction(
+        addAnotherCandidate.id,
+        todayKey(),
+      );
+      if (result?.error) {
+        setMessage(result.error);
+        return;
+      }
+      setExtraToday((current) => current + 1);
+      router.refresh();
+    });
+  };
 
   const focusMinutes = focusTasks.reduce(
     (sum, task) => sum + effectiveDuration(task),
@@ -330,11 +416,30 @@ export function RoomsHome({
           </p>
 
           {focusTasks.length === 0 ? (
-            <p className="mt-4 rounded-2xl border border-dashed border-secondary/30 bg-paper/60 px-3.5 py-4 text-[11.5px] leading-5 text-secondary-ink">
-              {urgentWaiting.length > 0
-                ? `The urgent jobs take longer than ${windowMinutes} minutes. Try a bigger time window.`
-                : "The house is in good shape. Yellow and green jobs can wait until they warm up."}
-            </p>
+            firstWeek && urgentWaiting.length === 0 && addAnotherCandidate ? (
+              <div className="mt-4 rounded-2xl border border-dashed border-secondary/30 bg-paper/60 px-3.5 py-4">
+                <p className="text-[11.5px] leading-5 text-secondary-ink">
+                  {doneToday > 0
+                    ? "Today’s list is done. Want one more?"
+                    : "Nothing urgent left today. Want one more?"}
+                </p>
+                <button
+                  type="button"
+                  onClick={addAnotherToToday}
+                  disabled={addingAnother}
+                  className="mt-2 inline-flex h-9 items-center gap-1.5 rounded-xl bg-secondary px-3 text-[11px] font-semibold text-white transition-colors hover:bg-secondary-ink disabled:opacity-60"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  {addingAnother ? "Adding…" : "Add another today"}
+                </button>
+              </div>
+            ) : (
+              <p className="mt-4 rounded-2xl border border-dashed border-secondary/30 bg-paper/60 px-3.5 py-4 text-[11.5px] leading-5 text-secondary-ink">
+                {urgentWaiting.length > 0
+                  ? `The urgent jobs take longer than ${windowMinutes} minutes. Try a bigger time window.`
+                  : "The house is in good shape. Yellow and green jobs can wait until they warm up."}
+              </p>
+            )
           ) : (
             <ul className="mt-4 space-y-2">
               {focusTasks.map((task) => {

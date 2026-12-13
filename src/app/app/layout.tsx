@@ -7,7 +7,7 @@ import { PageTracker } from "@/components/page-tracker";
 import { requireHousehold } from "@/lib/auth";
 import { showKidsCorner } from "@/lib/permissions";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
-import { firstLayerDue, routineReviewDue } from "@/lib/utils";
+import { routineReviewDue } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
@@ -73,7 +73,6 @@ export default async function AppLayout({
         <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-9 lg:py-8">
           <HouseholdNudges
             setupComplete={Boolean(household.setup_completed_at)}
-            layerDue={firstLayerDue(household)}
             reviewDue={routineReviewDue(household)}
             hasAreas={hasAreas}
           />

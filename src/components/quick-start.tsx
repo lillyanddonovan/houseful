@@ -44,17 +44,18 @@ export function QuickStart({ householdName }: { householdName: string }) {
             First run
           </p>
           <h2 className="mt-2 font-display text-2xl font-medium leading-tight tracking-[-0.03em]">
-            Start {householdName} with three jobs.
+            Start {householdName} with three jobs today.
           </h2>
           <p className="mt-2 text-[12.5px] leading-6 text-white/80">
-            We will set up three small areas and put one job in each, all due
-            today. Tick them off and the house is already moving. Each job comes
-            back weekly, not daily, so this is a rhythm you can keep.
+            Set up three small areas and put one job in each, all due today. A
+            couple more arrive each day for the first week, so there is always
+            something small to keep the rhythm going. Each job comes back
+            weekly, not daily.
           </p>
           <p className="mt-2 text-[11px] leading-5 text-white/60">
-            Three jobs are a first layer, not the whole house. The rest of the
-            jobs for these areas are ready on the Areas page, and we will nudge
-            you after the first week to add the next round.
+            This is the smallest start. To choose your own jobs, open area setup
+            and tick as many as you like. We spread them across the first month,
+            with no more than three a day in the first week.
           </p>
           <div className="mt-4 flex flex-wrap items-center gap-2 text-[10.5px] text-white/80">
             <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-1">
@@ -65,7 +66,10 @@ export function QuickStart({ householdName }: { householdName: string }) {
               {QUICK_START_TOTALS.points} pts
             </span>
             <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-1">
-              {formatMinutes(QUICK_START_TOTALS.minutes)} total
+              {formatMinutes(QUICK_START_TOTALS.minutes)} today
+            </span>
+            <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-1">
+              2 more each day
             </span>
           </div>
         </div>
@@ -117,13 +121,13 @@ export function QuickStart({ householdName }: { householdName: string }) {
             ) : (
               <Sparkles className="h-4 w-4" />
             )}
-            {pending ? "Setting up your house…" : "Start with 3 jobs"}
+            {pending ? "Setting up your house…" : "Start with 3 today"}
           </button>
           <Link
             href="/app/setup"
             className="mt-2 flex items-center justify-center gap-1.5 rounded-2xl px-4 py-2 text-[11.5px] font-semibold text-muted transition-colors hover:text-deep"
           >
-            Or set up area by area
+            Choose your own jobs
             <ArrowRight className="h-3.5 w-3.5" />
           </Link>
         </div>

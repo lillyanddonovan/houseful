@@ -8,6 +8,8 @@ import { recordEvent } from "@/lib/analytics";
 import { canCreateTask, isAdmin } from "@/lib/permissions";
 import { createClient } from "@/lib/supabase/server";
 import { toDateKey } from "@/lib/utils";
+import { rolloutDueDates } from "@/lib/rollout";
+import type { RolloutCandidate } from "@/lib/rollout";
 import type { ActionState, RoomSetupPayload } from "@/lib/types";
 
 type ActionClient = Awaited<ReturnType<typeof createClient>>;
@@ -163,6 +165,43 @@ export async function saveRoomSetupAction(
   );
 
   const today = toDateKey(new Date());
+  const taskNameKey = (roomName: string, title: string) =>
+    `${roomName.trim().toLowerCase()}::${title.trim().toLowerCase()}`;
+
+  // On the first setup, spread the chosen jobs across the first month instead
+  // of putting every one on today. The first week is capped at three a day;
+  // later days carry just enough to finish the selection within the month.
+  const dueDateByKey = new Map<string, string>();
+  if (!context.household.setup_completed_at) {
+    const candidateKeys: string[] = [];
+    const candidates: RolloutCandidate[] = [];
+    const seen = new Set(existingTaskKeys);
+
+    for (const room of setup.rooms) {
+      const existingRoomId = roomIdByName.get(room.name.trim().toLowerCase());
+      for (const task of room.tasks) {
+        const existingKey = existingRoomId
+          ? taskKey(existingRoomId, task.title)
+          : null;
+        if (existingKey && seen.has(existingKey)) continue;
+        const key = taskNameKey(room.name, task.title);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        candidateKeys.push(key);
+        candidates.push({
+          lastCompletedAt: task.lastCompletedAt ?? null,
+          frequencyInterval: task.frequencyInterval,
+          frequencyUnit: task.frequencyUnit,
+          points: task.points,
+        });
+      }
+    }
+
+    const dates = rolloutDueDates(candidates);
+    candidateKeys.forEach((key, index) => {
+      if (dates[index]) dueDateByKey.set(key, dates[index]);
+    });
+  }
 
   for (const [index, room] of setup.rooms.entries()) {
     let roomId = roomIdByName.get(room.name.trim().toLowerCase());
@@ -204,6 +243,8 @@ export async function saveRoomSetupAction(
         context.household.id,
         task.assigneeIds,
       );
+      const dueDate =
+        dueDateByKey.get(taskNameKey(room.name, task.title)) ?? today;
       const { data: created, error } = await context.supabase
         .from("tasks")
         .insert({
@@ -219,7 +260,7 @@ export async function saveRoomSetupAction(
           frequency_interval: task.frequencyInterval,
           frequency_unit: task.frequencyUnit,
           last_completed_at: task.lastCompletedAt ?? null,
-          due_date: today,
+          due_date: dueDate,
           created_by: context.user.id,
         })
         .select("id")
@@ -453,5 +494,5 @@ export async function completeRoutineReviewAction(): Promise<ActionState> {
   if (error) return { error: friendlySupabaseError(error.message) };
 
   refreshApp();
-  return { success: "Routine review saved. See you in a couple of months." };
+  return { success: "Review saved. We'll prompt the next one when it's due." };
 }

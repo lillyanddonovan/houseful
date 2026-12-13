@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   QUICK_START_JOBS,
   QUICK_START_TOTALS,
+  QUICK_START_WEEK,
   groupQuickStartJobs,
 } from "@/lib/quick-start";
 
@@ -33,10 +34,27 @@ describe("quick start", () => {
     }
   });
 
-  it("gives every starter job the rhythm needed to recur", () => {
+  it("gives every first-run job the rhythm needed to recur", () => {
     for (const job of QUICK_START_JOBS) {
       assert.ok(job.frequencyInterval > 0);
       assert.ok(job.frequencyUnit);
     }
+  });
+
+  it("seeds a gentle first week instead of stopping after day one", () => {
+    const byDay = new Map<number, number>();
+    for (const job of QUICK_START_WEEK) {
+      const day = job.dayOffset ?? 0;
+      byDay.set(day, (byDay.get(day) ?? 0) + 1);
+    }
+
+    assert.equal(QUICK_START_WEEK.length, 15);
+    assert.equal(byDay.get(0), 3);
+    for (let day = 1; day < 7; day += 1) {
+      assert.equal(byDay.get(day), 2);
+    }
+    assert.ok(
+      QUICK_START_WEEK.every((job) => (job.dayOffset ?? 0) < 7),
+    );
   });
 });

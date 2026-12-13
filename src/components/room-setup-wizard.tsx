@@ -980,7 +980,7 @@ export function RoomSetupWizard({
                           active ? "text-seaglass" : "text-teal",
                         )}
                       >
-                        {suggestion.tasks.filter((task) => task.stage === 1).length} starters · {suggestion.tasks.length} jobs
+                        {suggestion.tasks.filter((task) => task.stage === 1).length} to begin · {suggestion.tasks.length} jobs
                       </span>
                     </span>
                   </button>
@@ -1171,23 +1171,22 @@ export function RoomSetupWizard({
                 Pick the jobs to start with.
               </h2>
               <p className="mt-1.5 max-w-xl text-[12px] leading-5 text-muted">
-                Every area has a full list ready to go. A few are pre-selected as
-                starters — tick or untick anything, or tick the whole list if you
-                want the whole house set up now. For the ones you keep, set the
-                effort, how long it takes, how often it comes round, and how
-                clean things are right now.
+                Every area has a full list ready to go. A few are ticked to
+                begin — tick or untick anything, or choose the whole list. For
+                the ones you keep, set the effort, how long it takes, how often
+                it comes round, and how clean things are right now.
               </p>
               <div className="mt-3 rounded-2xl bg-mist/60 px-3.5 py-3 text-[11px] leading-5 text-muted">
                 <span className="font-semibold text-deep">
-                  What happens after you save?
+                  Pick as many as you like.
                 </span>{" "}
-                Only the ticked jobs are created, and each one starts on its own
-                rhythm. Jobs that come round again return on that rhythm — a
-                weekly job comes back next week, not tomorrow. The unticked jobs
-                stay on the Areas page under “more jobs to layer in”. After your
-                first week we will nudge you to add the next round, and about
-                every two months we will prompt a quick review. You can return
-                here at any time to add more.
+                We recommend starting small. Whatever you choose is spread
+                across the first month: no more than three jobs a day in the
+                first week, then enough each day to finish everything within the
+                month. Recurring jobs return on their own rhythm — a weekly job
+                comes back next week, not tomorrow. We will prompt a short
+                review every week for the first month, and you can return here
+                any time to add more.
               </div>
             </div>
 
@@ -1744,7 +1743,7 @@ export function RoomSetupWizard({
           </Badge>
           <Badge className="bg-mist text-muted">
             <CheckCircle2 className="h-3 w-3" />
-            {selectedDraftTasks.length} starter job
+            {selectedDraftTasks.length} job
             {selectedDraftTasks.length === 1 ? "" : "s"}
           </Badge>
           <Badge className="bg-mist text-muted">

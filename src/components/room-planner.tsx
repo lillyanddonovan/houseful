@@ -473,9 +473,8 @@ export function RoomPlanner({
                   Time for a rhythm check.
                 </p>
                 <p className="mt-1 max-w-2xl text-[11px] leading-5 text-[#7c6744]">
-                  It has been a couple of months since the house was set up or
-                  reviewed. Walk the areas, retire what no longer fits, and layer
-                  in what is missing. Then mark the review done.
+                  Walk the areas, retire what no longer fits, and layer in what
+                  is missing. Mark the review done when the rhythm feels right.
                 </p>
               </div>
             </div>

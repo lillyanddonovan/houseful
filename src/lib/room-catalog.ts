@@ -8,7 +8,7 @@ export type RoomTaskSuggestion = {
   durationMinutes: number;
   interval: number;
   unit: FrequencyUnit;
-  /** 1 = pre-selected starter, 2 = add next, 3 = less often / later. */
+  /** 1 = ticked to begin, 2 = add next, 3 = less often / later. */
   stage: 1 | 2 | 3;
 };
 
@@ -40,8 +40,8 @@ export const ROOM_EMOJIS = [
 
 export const STAGE_META = {
   1: {
-    label: "Starter",
-    description: "Pre-selected to get you going. Uncheck any that don't fit.",
+    label: "Start here",
+    description: "Ticked to get you going. Uncheck any that don't fit.",
     tone: "bg-[#e7f0ef] text-[#3f6668]",
   },
   2: {

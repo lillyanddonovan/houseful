@@ -4,14 +4,15 @@ import { revalidatePath } from "next/cache";
 import { friendlySupabaseError, getActionContext } from "@/lib/action-context";
 import { recordEvent } from "@/lib/analytics";
 import { isAdmin } from "@/lib/permissions";
-import { QUICK_START_JOBS } from "@/lib/quick-start";
-import { toDateKey } from "@/lib/utils";
+import { QUICK_START_WEEK } from "@/lib/quick-start";
+import { addDays, toDateKey } from "@/lib/utils";
 import type { ActionState } from "@/lib/types";
 
 /**
- * The one-click first run: create the three common areas, add one small job to
- * each, assign them to the person who tapped the button, and put them on
- * today's list. Idempotent enough to survive a double tap or a retry.
+ * The one-click first run: create the three common areas, add a small first
+ * week of jobs, assign them to the person who tapped the button, and put the
+ * first three on today's list. Idempotent enough to survive a double tap or a
+ * retry.
  */
 export async function startWithThreeJobsAction(): Promise<ActionState> {
   const context = await getActionContext();
@@ -24,7 +25,10 @@ export async function startWithThreeJobsAction(): Promise<ActionState> {
 
   const [{ data: existingRooms }, { data: existingTasks }] = await Promise.all([
     supabase.from("rooms").select("id, name").eq("household_id", household.id),
-    supabase.from("tasks").select("id, title").eq("household_id", household.id),
+    supabase
+      .from("tasks")
+      .select("id, title, room_id")
+      .eq("household_id", household.id),
   ]);
 
   const roomIdByName = new Map<string, string>(
@@ -33,20 +37,22 @@ export async function startWithThreeJobsAction(): Promise<ActionState> {
       room.id,
     ]),
   );
-  const existingTitles = new Set(
-    ((existingTasks ?? []) as { title: string }[]).map((task) =>
-      task.title.trim().toLowerCase(),
-    ),
+  const taskKey = (roomId: string, title: string) =>
+    `${roomId}::${title.trim().toLowerCase()}`;
+  const existingTaskKeys = new Set(
+    ((existingTasks ?? []) as { title: string; room_id: string | null }[])
+      .filter((task) => Boolean(task.room_id))
+      .map((task) => taskKey(task.room_id as string, task.title)),
   );
 
   await recordEvent(context, "quickstart_started", {
-    jobs: QUICK_START_JOBS.length,
+    jobs: QUICK_START_WEEK.length,
   });
 
-  const today = toDateKey(new Date());
+  const today = new Date();
   let created = 0;
 
-  for (const job of QUICK_START_JOBS) {
+  for (const job of QUICK_START_WEEK) {
     const roomKey = job.roomName.trim().toLowerCase();
     let roomId = roomIdByName.get(roomKey);
 
@@ -78,7 +84,8 @@ export async function startWithThreeJobsAction(): Promise<ActionState> {
       roomIdByName.set(roomKey, roomId);
     }
 
-    if (existingTitles.has(job.title.trim().toLowerCase())) continue;
+    const key = taskKey(roomId, job.title);
+    if (existingTaskKeys.has(key)) continue;
 
     const { data: task, error } = await supabase
       .from("tasks")
@@ -94,7 +101,7 @@ export async function startWithThreeJobsAction(): Promise<ActionState> {
         duration_minutes: job.durationMinutes,
         frequency_interval: job.frequencyInterval,
         frequency_unit: job.frequencyUnit,
-        due_date: today,
+        due_date: toDateKey(addDays(today, job.dayOffset ?? 0)),
         created_by: user.id,
       })
       .select("id")
@@ -110,7 +117,7 @@ export async function startWithThreeJobsAction(): Promise<ActionState> {
       // The job is still useful without an assignee, so assignment is best-effort.
     }
 
-    existingTitles.add(job.title.trim().toLowerCase());
+    existingTaskKeys.add(key);
     created += 1;
   }
 
@@ -134,7 +141,7 @@ export async function startWithThreeJobsAction(): Promise<ActionState> {
   return {
     success:
       created > 0
-        ? `${created} jobs are ready for today.`
-        : "Your starter jobs are already in place.",
+        ? `${created} jobs are planned for the first week.`
+        : "Your first jobs are already in place.",
   };
 }

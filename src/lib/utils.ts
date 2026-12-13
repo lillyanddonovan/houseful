@@ -493,12 +493,15 @@ export function taskHeat(task: Task, reference = new Date()): TaskHeat {
     : null;
 
   let progress = 0;
-  if (cycle && daysSinceLast !== null) {
+  if (dueIn !== null) {
+    // An explicit due date is the plan of record. Keep future jobs calm until
+    // their day, then let them turn red and keep climbing while overdue.
+    progress =
+      dueIn <= 0
+        ? 1 + Math.max(0, -dueIn) / 14
+        : Math.max(0, 1 - dueIn / 3);
+  } else if (cycle && daysSinceLast !== null) {
     progress = daysSinceLast / cycle;
-  } else if (cycle && dueIn !== null) {
-    progress = 1 - dueIn / cycle;
-  } else if (dueIn !== null) {
-    progress = 1 + Math.max(0, -dueIn) / 14;
   }
 
   const score = task.status === "done" ? 0 : clamp(heatFromProgress(progress), 0, 100);
@@ -614,30 +617,42 @@ export function buildShortlist(
   return { selected, waiting, totalMinutes, totalPoints };
 }
 
-/**
- * Setup deliberately starts with a small first layer. Once that first week has
- * passed, point people back to the remaining suggestions without waiting the
- * full two months until the routine review. This only applies to the first
- * setup, so it does not reappear after every review.
- */
-export function firstLayerDue(household: Household, reference = new Date()) {
-  if (!household.setup_completed_at) return false;
-  const days = daysBetween(
-    toDateKey(new Date(household.setup_completed_at)),
-    toDateKey(reference),
-  );
-  return days >= 7 && days < 28;
-}
-
 export function routineReviewDue(household: Household, reference = new Date()) {
   if (!household.setup_completed_at) return false;
-  const anchor = household.last_reviewed_at ?? household.setup_completed_at;
-  return daysBetween(toDateKey(new Date(anchor)), toDateKey(reference)) >= 60;
+  const setupKey = toDateKey(new Date(household.setup_completed_at));
+  const anchorKey = toDateKey(
+    new Date(household.last_reviewed_at ?? household.setup_completed_at),
+  );
+  const today = toDateKey(reference);
+  const setupDays = daysBetween(setupKey, today);
+  const sinceReview = daysBetween(anchorKey, today);
+
+  // The first month is a weekly check-in: review what is landing, add what is
+  // missing, and keep the daily pace manageable. After that it settles into the
+  // normal two-month rhythm.
+  if (setupDays <= 35) return sinceReview >= 7;
+  return sinceReview >= 60;
 }
 
-export function nextReviewDate(household: Household) {
+export function nextReviewDate(household: Household, reference = new Date()) {
   const anchor = household.last_reviewed_at ?? household.setup_completed_at;
   if (!anchor) return null;
+
+  const setupStart = new Date(household.setup_completed_at ?? anchor);
+  const setupKey = toDateKey(setupStart);
+  const today = toDateKey(reference);
+  const setupDays = daysBetween(setupKey, today);
+  const setupEndKey = toDateKey(addDays(setupStart, 35));
+
+  const weekly = addDays(new Date(anchor), 7);
+  while (toDateKey(weekly) < today) {
+    weekly.setDate(weekly.getDate() + 7);
+  }
+
+  if (setupDays <= 35 && toDateKey(weekly) <= setupEndKey) {
+    return toDateKey(weekly);
+  }
+
   return toDateKey(addDays(new Date(anchor), 60));
 }
 

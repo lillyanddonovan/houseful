@@ -1002,7 +1002,7 @@ export function SettingsView({
                 Areas setup
               </h2>
               <p className="text-[10.5px] text-muted">
-                Add areas and layer in more starter jobs.
+                Add areas and layer in more jobs.
               </p>
             </div>
           </div>

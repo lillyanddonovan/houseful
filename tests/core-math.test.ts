@@ -119,6 +119,29 @@ describe("taskHeat", () => {
     assert.ok(heat.score >= 80);
   });
 
+  it("keeps a scheduled job calm until its day", () => {
+    const tomorrow = taskHeat(
+      makeTask({
+        due_date: "2026-05-12",
+        frequency_interval: 1,
+        frequency_unit: "week",
+      }),
+      REFERENCE,
+    );
+    const today = taskHeat(
+      makeTask({
+        due_date: "2026-05-11",
+        frequency_interval: 1,
+        frequency_unit: "week",
+      }),
+      REFERENCE,
+    );
+
+    assert.ok(tomorrow.score < 65);
+    assert.ok(today.score >= 65);
+    assert.ok(today.score > tomorrow.score);
+  });
+
   it("reports a snoozed job as calm", () => {
     const heat = taskHeat(
       makeTask({
