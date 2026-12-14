@@ -328,8 +328,9 @@ function SetupTaskRow({
         <input
           value={task.title}
           onChange={(event) => onUpdate({ title: event.target.value })}
+          placeholder="Job name"
           className={cn(
-            "min-w-0 flex-1 rounded-md bg-transparent px-0.5 text-[13.5px] font-medium text-deep focus:bg-wash focus:outline-none",
+            "min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-1.5 py-0.5 text-[13.5px] font-medium text-deep transition-colors hover:border-line hover:bg-wash/50 focus:border-seaglass focus:bg-wash focus:outline-none",
             !task.selected && "text-muted",
           )}
           aria-label="Job name"
@@ -1432,9 +1433,15 @@ export function RoomSetupWizard({
                             </div>
 
                             <div className="my-5 text-center">
-                              <p className="font-display text-2xl font-medium tracking-[-0.02em] text-deep">
-                                {topCard.title}
-                              </p>
+                              <input
+                                value={topCard.title}
+                                onChange={(event) =>
+                                  updateTask(topCard.id, { title: event.target.value })
+                                }
+                                className="w-full rounded-md bg-transparent text-center font-display text-2xl font-medium tracking-[-0.02em] text-deep outline-none ring-0 placeholder:text-muted/50 focus:bg-wash/60"
+                                aria-label="Job name"
+                                placeholder="Job name"
+                              />
                               <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2 text-[10.5px] text-muted">
                                 <span className="inline-flex items-center gap-1 rounded-full bg-wash px-2.5 py-0.5">
                                   <span>{category.emoji}</span>
