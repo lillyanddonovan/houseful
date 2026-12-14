@@ -51,6 +51,10 @@ const displayPreferencesSchema = z.object({
   feed_frequency: z.enum(["daily", "weekly", "off"]),
   feed_autopost: z.enum(["instant", "daily", "off"]).optional(),
   feed_autopost_hour: z.coerce.number().int().min(0).max(23).optional(),
+  fairness_enabled: z
+    .enum(["true", "false"])
+    .optional()
+    .transform((value) => (value === undefined ? undefined : value === "true")),
 });
 
 const planMinutesSchema = z.union([
@@ -270,6 +274,7 @@ export async function saveDisplayPreferencesAction(
     feed_frequency: formData.get("feed_frequency") ?? "weekly",
     feed_autopost: formData.get("feed_autopost") ?? undefined,
     feed_autopost_hour: formData.get("feed_autopost_hour") ?? undefined,
+    fairness_enabled: formData.get("fairness_enabled") ?? undefined,
   });
 
   if (!parsed.success) {
@@ -286,6 +291,9 @@ export async function saveDisplayPreferencesAction(
           feed_autopost: parsed.data.feed_autopost,
           feed_autopost_hour: parsed.data.feed_autopost_hour ?? 18,
         }
+      : {}),
+    ...(parsed.data.fairness_enabled !== undefined
+      ? { fairness_enabled: parsed.data.fairness_enabled }
       : {}),
   };
 

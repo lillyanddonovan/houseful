@@ -1,21 +1,44 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import {
+  useActionState,
+  useEffect,
+  useMemo,
+  useState,
+  useTransition,
+} from "react";
 import { useRouter } from "next/navigation";
 import {
   Check,
+  Gift,
   Loader2,
+  Plus,
   Sparkles,
   Star,
+  Trash2,
   Trophy,
 } from "lucide-react";
 import { completeTaskAction } from "@/app/actions/tasks";
 import {
+  addRewardAction,
+  claimRewardAction,
+  deleteRewardAction,
+} from "@/app/actions/rewards";
+import {
   Avatar,
+  Button,
   ButtonLink,
   EmptyState,
+  ProgressBar,
+  inputClass,
+  selectClass,
 } from "@/components/ui";
-import { CATEGORY_META, KID_CATEGORY_EMOJI } from "@/lib/constants";
+import {
+  CATEGORY_META,
+  KID_CATEGORY_EMOJI,
+  REWARD_EMOJIS,
+  REWARD_PRESETS,
+} from "@/lib/constants";
 import {
   cleanNotes,
   cn,
@@ -25,7 +48,7 @@ import {
   isCompletedThisWeek,
   startOfWeek,
 } from "@/lib/utils";
-import type { HouseholdMember, Task } from "@/lib/types";
+import type { HouseholdMember, KidReward, Task } from "@/lib/types";
 
 const STAR_GOAL = 60;
 
@@ -166,17 +189,328 @@ function KidChoreCard({
   );
 }
 
+function RewardShelf({
+  kid,
+  rewards,
+  available,
+  canManage,
+  ready,
+  onError,
+}: {
+  kid: HouseholdMember;
+  rewards: KidReward[];
+  available: number;
+  canManage: boolean;
+  ready: boolean;
+  onError: (message: string) => void;
+}) {
+  const router = useRouter();
+  const [addState, addAction, addPending] = useActionState(addRewardAction, null);
+  const [pendingId, setPendingId] = useState<string | null>(null);
+  const [pendingAction, startTransition] = useTransition();
+  const [presetKey, setPresetKey] = useState("0");
+  const [title, setTitle] = useState<string>(REWARD_PRESETS[0].title);
+  const [emoji, setEmoji] = useState<string>(REWARD_PRESETS[0].emoji);
+  const [stars, setStars] = useState<number>(REWARD_PRESETS[0].stars);
+
+  useEffect(() => {
+    if (addState?.success) router.refresh();
+  }, [addState, router]);
+
+  if (!ready) {
+    if (!canManage) return null;
+    return (
+      <div className="mt-6 rounded-2xl border border-dashed border-seaglass bg-wash/70 px-4 py-3 text-[11px] leading-5 text-muted">
+        The prize shelf needs the latest database update. An admin can run the
+        newest Supabase migration to switch it on.
+      </div>
+    );
+  }
+
+  const choosePreset = (value: string) => {
+    setPresetKey(value);
+    if (value === "custom") {
+      setTitle("");
+      return;
+    }
+    const preset = REWARD_PRESETS[Number(value)];
+    if (preset) {
+      setTitle(preset.title);
+      setEmoji(preset.emoji);
+      setStars(preset.stars);
+    }
+  };
+
+  const claim = (rewardId: string) => {
+    setPendingId(rewardId);
+    startTransition(async () => {
+      const result = await claimRewardAction(rewardId);
+      setPendingId(null);
+      if (result?.error) {
+        onError(result.error);
+        return;
+      }
+      router.refresh();
+    });
+  };
+
+  const remove = (rewardId: string) => {
+    if (!window.confirm("Remove this prize from the shelf?")) return;
+    setPendingId(rewardId);
+    startTransition(async () => {
+      const result = await deleteRewardAction(rewardId);
+      setPendingId(null);
+      if (result?.error) {
+        onError(result.error);
+        return;
+      }
+      router.refresh();
+    });
+  };
+
+  return (
+    <section className="mt-6" aria-labelledby="prize-shelf-title">
+      <div className="mb-3 flex items-center justify-between">
+        <h2
+          id="prize-shelf-title"
+          className="flex items-center gap-1.5 text-[12px] font-semibold uppercase tracking-[0.16em] text-muted"
+        >
+          <Gift className="h-3.5 w-3.5 text-teal" />
+          Prize shelf
+        </h2>
+        <span className="text-[10px] text-muted">
+          {formatPoints(available)} stars available
+        </span>
+      </div>
+
+      {rewards.length === 0 ? (
+        <p className="rounded-2xl bg-mist/60 px-4 py-3 text-[11.5px] leading-5 text-muted">
+          {canManage
+            ? `Pick a prize for ${firstName(kid.display_name)}. When the jar has enough stars, hand it out together.`
+            : "No prizes on the shelf yet. A grown-up can add one."}
+        </p>
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {rewards.map((reward) => {
+            const claimed = Boolean(reward.claimed_at);
+            const progress = claimed
+              ? 100
+              : Math.min(100, (available / reward.stars) * 100);
+            const readyToClaim = !claimed && available >= reward.stars;
+            const busy = pendingAction && pendingId === reward.id;
+            return (
+              <article
+                key={reward.id}
+                className={cn(
+                  "rounded-2xl border p-3.5",
+                  claimed
+                    ? "border-seaglass/60 bg-wash"
+                    : readyToClaim
+                      ? "border-[#eadfc8] bg-[#fbf7ee]"
+                      : "border-line bg-paper",
+                )}
+              >
+                <div className="flex items-start gap-3">
+                  <span
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-paper text-xl"
+                    aria-hidden="true"
+                  >
+                    {reward.emoji}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[13px] font-semibold leading-snug text-deep">
+                      {reward.title}
+                    </p>
+                    <p className="mt-0.5 text-[10.5px] text-muted">
+                      {reward.stars} stars
+                      {claimed ? " · claimed" : readyToClaim ? " · ready" : ""}
+                    </p>
+                  </div>
+                  {canManage && (
+                    <button
+                      type="button"
+                      onClick={() => remove(reward.id)}
+                      disabled={busy}
+                      aria-label={`Remove ${reward.title}`}
+                      className="rounded-lg p-1.5 text-muted transition-colors hover:bg-[#f5eae6] hover:text-clay"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                <ProgressBar
+                  value={progress}
+                  className="mt-3 h-1.5"
+                  barClassName={
+                    claimed
+                      ? "bg-seaglass"
+                      : readyToClaim
+                        ? "bg-[#d3a35d]"
+                        : undefined
+                  }
+                  label={`Progress towards ${reward.title}`}
+                />
+
+                <div className="mt-3 flex items-center justify-between gap-2">
+                  <span className="text-[10px] text-muted">
+                    {claimed
+                      ? "Handed out"
+                      : readyToClaim
+                        ? "Ready when you are"
+                        : `${Math.max(0, reward.stars - available)} more stars`}
+                  </span>
+                  {canManage && !claimed && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={readyToClaim ? "accent" : "soft"}
+                      disabled={!readyToClaim || busy}
+                      onClick={() => claim(reward.id)}
+                    >
+                      {busy ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Star className="h-3.5 w-3.5" />
+                      )}
+                      Claim
+                    </Button>
+                  )}
+                  {claimed && (
+                    <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-teal">
+                      <Check className="h-3 w-3" /> Done
+                    </span>
+                  )}
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+
+      {canManage && (
+        <details className="mt-3 rounded-2xl border border-dashed border-seaglass bg-wash/70">
+          <summary className="cursor-pointer px-4 py-3 text-[12px] font-semibold text-deep">
+            <span className="inline-flex items-center gap-1.5">
+              <Plus className="h-3.5 w-3.5 text-teal" />
+              Add a prize for {firstName(kid.display_name)}
+            </span>
+          </summary>
+          <form action={addAction} className="space-y-3 px-4 pb-4">
+            <input type="hidden" name="memberId" value={kid.id} />
+            <input type="hidden" name="emoji" value={emoji} />
+
+            <label className="block text-[11px] font-semibold text-muted">
+              Pick a favourite
+              <select
+                value={presetKey}
+                onChange={(event) => choosePreset(event.target.value)}
+                className={cn(selectClass, "mt-1 h-9 text-[12px]")}
+              >
+                {REWARD_PRESETS.map((preset, index) => (
+                  <option key={preset.title} value={String(index)}>
+                    {preset.emoji} {preset.title} · {preset.stars} stars
+                  </option>
+                ))}
+                <option value="custom">Something else…</option>
+              </select>
+            </label>
+
+            <label className="block text-[11px] font-semibold text-muted">
+              Prize name
+              <input
+                name="title"
+                value={title}
+                onChange={(event) => {
+                  setTitle(event.target.value);
+                  setPresetKey("custom");
+                }}
+                placeholder="e.g. Choose Friday dinner"
+                maxLength={80}
+                required
+                className={cn(inputClass, "mt-1 h-9 text-[12px]")}
+              />
+            </label>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <label className="text-[11px] font-semibold text-muted">
+                Stars needed
+                <input
+                  type="number"
+                  name="stars"
+                  min={1}
+                  max={10000}
+                  value={stars}
+                  onChange={(event) => setStars(Number(event.target.value))}
+                  className={cn(inputClass, "mt-1 h-9 w-24 text-[12px]")}
+                />
+              </label>
+              <div>
+                <p className="text-[11px] font-semibold text-muted">Icon</p>
+                <div className="mt-1 flex flex-wrap gap-1">
+                  {REWARD_EMOJIS.map((value) => (
+                    <button
+                      key={value}
+                      type="button"
+                      onClick={() => setEmoji(value)}
+                      aria-label={`Use ${value}`}
+                      aria-pressed={emoji === value}
+                      className={cn(
+                        "flex h-7 w-7 items-center justify-center rounded-lg text-sm transition-colors",
+                        emoji === value
+                          ? "bg-teal text-white"
+                          : "bg-paper hover:bg-mist",
+                      )}
+                    >
+                      {value}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {addState?.error && (
+              <p role="alert" className="text-[11px] text-[#98543f]">
+                {addState.error}
+              </p>
+            )}
+            {addState?.success && (
+              <p role="status" className="text-[11px] text-teal">
+                {addState.success}
+              </p>
+            )}
+
+            <Button type="submit" size="sm" disabled={addPending}>
+              {addPending ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Plus className="h-3.5 w-3.5" />
+              )}
+              Add prize
+            </Button>
+          </form>
+        </details>
+      )}
+    </section>
+  );
+}
+
 export function KidsView({
   kids,
   tasks,
   actor,
+  rewards = [],
+  rewardsReady = false,
 }: {
   kids: HouseholdMember[];
   tasks: Task[];
   actor: HouseholdMember;
+  rewards?: KidReward[];
+  rewardsReady?: boolean;
 }) {
   const [selectedId, setSelectedId] = useState(kids[0]?.id ?? "");
   const [error, setError] = useState<string | null>(null);
+  const canManage = actor.role !== "child";
 
   const selectedKid =
     kids.find((kid) => kid.id === selectedId) ?? kids[0] ?? null;
@@ -239,6 +573,16 @@ export function KidsView({
     count: 0,
   };
   const goalProgress = Math.min(100, (selectedStats.week / STAR_GOAL) * 100);
+  const kidRewards = rewards.filter(
+    (reward) => reward.member_id === selectedKid.id,
+  );
+  const spent = rewards
+    .filter(
+      (reward) =>
+        reward.member_id === selectedKid.id && Boolean(reward.claimed_at),
+    )
+    .reduce((sum, reward) => sum + reward.stars, 0);
+  const availableStars = Math.max(0, selectedStats.total - spent);
 
   return (
     <div>
@@ -349,6 +693,15 @@ export function KidsView({
           </div>
         </div>
       </div>
+
+      <RewardShelf
+        kid={selectedKid}
+        rewards={kidRewards}
+        available={availableStars}
+        canManage={canManage}
+        ready={rewardsReady}
+        onError={setError}
+      />
 
       {openChores.length === 0 && doneChores.length === 0 ? (
         <div className="mt-6">

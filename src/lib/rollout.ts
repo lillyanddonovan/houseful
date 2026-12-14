@@ -16,6 +16,8 @@ export type RolloutCandidate = {
   frequencyInterval: number | null;
   frequencyUnit: FrequencyUnit | null;
   points: number;
+  /** A caller-supplied urgency score. Falls back to the rhythm calculation. */
+  need?: number;
 };
 
 /** The most jobs that may be planned for a given day of the rollout. */
@@ -28,6 +30,7 @@ export function rolloutDayLimit(dayIndex: number, total: number) {
 
 /** Higher means the job has waited longer relative to its own rhythm. */
 function needScore(candidate: RolloutCandidate, start: Date) {
+  if (typeof candidate.need === "number") return candidate.need;
   if (!candidate.lastCompletedAt) return 0;
   const days = Math.max(
     0,

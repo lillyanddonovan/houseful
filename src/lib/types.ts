@@ -86,6 +86,8 @@ export type Household = {
   feed_last_autopost_at: string | null;
   /** Daily housework budget in minutes. null means "plan the whole day". */
   plan_minutes: number | null;
+  /** When false, points/fairness UI is hidden (tasks/kids still work). */
+  fairness_enabled?: boolean;
   created_at: string;
 };
 
@@ -97,6 +99,8 @@ export type HouseholdMember = {
   role: HouseholdRole;
   emoji: string;
   color: string;
+  /** Household-defined expected share of responsibility (adults). null = not set. */
+  agreed_share_pct?: number | null;
   created_at: string;
 };
 
@@ -117,12 +121,43 @@ export type Task = {
   frequency_unit: FrequencyUnit | null;
   due_date: string | null;
   last_completed_at: string | null;
+  /**
+   * A fixed day in the rhythm. `frequency_weekday` is 0 (Sunday) to 6
+   * (Saturday); `frequency_monthday` is 1–31. They are optional so the app
+   * still works before the scheduling migration is applied.
+   */
+  frequency_weekday?: number | null;
+  frequency_monthday?: number | null;
   created_by: string;
   completed_by: string | null;
   completed_at: string | null;
   created_at: string;
   updated_at: string;
   assignees: HouseholdMember[];
+};
+
+export type KidReward = {
+  id: string;
+  household_id: string;
+  member_id: string;
+  title: string;
+  emoji: string;
+  stars: number;
+  claimed_at: string | null;
+  claimed_by: string | null;
+  created_by: string | null;
+  created_at: string;
+};
+
+export type HouseholdVacation = {
+  id: string;
+  household_id: string;
+  /** null means the whole household is away. */
+  member_id: string | null;
+  starts_on: string;
+  ends_on: string;
+  created_by: string | null;
+  created_at: string;
 };
 
 export type RoomSetupTaskInput = {
@@ -164,6 +199,16 @@ export type ActionState = {
   error?: string;
   success?: string;
 } | null;
+
+export type FairnessCheckin = {
+  id: string;
+  household_id: string;
+  member_id: string;
+  period_key: string;
+  perceived: Record<string, number>;
+  created_at: string;
+  updated_at?: string;
+};
 
 export type MemberStats = {
   member: HouseholdMember;

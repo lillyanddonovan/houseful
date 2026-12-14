@@ -245,4 +245,23 @@ export const KID_CATEGORY_EMOJI: Record<TaskCategory, string> = {
 
 export const POINT_OPTIONS = [5, 10, 15, 20, 30, 45, 60];
 
+/** Starter prizes for the kids' star jar. Adults can also write their own. */
+export const REWARD_PRESETS = [
+  { title: "Get ice cream", emoji: "🍦", stars: 30 },
+  { title: "Watch a movie together", emoji: "🎬", stars: 45 },
+  { title: "Pizza party", emoji: "🍕", stars: 60 },
+  { title: "Pick the weekend outing", emoji: "🎡", stars: 75 },
+] as const;
+
+export const REWARD_EMOJIS = [
+  "🎁",
+  "🍦",
+  "🍕",
+  "🎬",
+  "🎡",
+  "🧁",
+  "🎨",
+  "🦄",
+] as const;
+
 export const INVITE_CODE_LENGTH = 6;

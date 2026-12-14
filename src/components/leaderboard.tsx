@@ -281,52 +281,40 @@ export function FairShareSummary({
     <Card className="p-4">
       <div className="flex items-center justify-between gap-2">
         <h2 className="font-display text-lg font-medium tracking-[-0.02em] text-deep">
-          Fair share
+          This week at a glance
         </h2>
         <Link
           href="/app/insights"
           className="inline-flex items-center gap-1 text-[10px] font-semibold text-teal hover:underline"
         >
-          Full report
+          Full picture
           <ArrowUpRight className="h-3 w-3" />
         </Link>
       </div>
 
-      <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+      <div className="mt-3 grid grid-cols-2 gap-2 text-center">
         <div className="rounded-xl bg-wash px-2 py-2">
-          <p className="text-[10px] uppercase tracking-wide text-muted">Points</p>
+          <p className="text-[10px] uppercase tracking-wide text-muted">Points done</p>
           <p className="font-display text-lg font-medium text-deep">
             {formatPoints(points)}
           </p>
         </div>
         <div className="rounded-xl bg-wash px-2 py-2">
-          <p className="text-[10px] uppercase tracking-wide text-muted">Jobs</p>
+          <p className="text-[10px] uppercase tracking-wide text-muted">Jobs done</p>
           <p className="font-display text-lg font-medium text-deep">
             {doneThisWeek.length}
           </p>
         </div>
-        <div className="rounded-xl bg-wash px-2 py-2">
-          <p className="text-[10px] uppercase tracking-wide text-muted">Balance</p>
-          <p className="font-display text-lg font-medium text-deep">
-            {balance}%
-          </p>
-        </div>
       </div>
 
-      <div className="mt-2.5">
-        <ProgressBar
-          value={balance}
-          className="h-1.5"
-          label="Fair share balance"
-        />
-        <p className="mt-1.5 text-[9.5px] leading-4 text-muted">
-          Balance compares completed points and open load across the adults.
-        </p>
-      </div>
+      <p className="mt-2.5 text-[9.5px] leading-4 text-muted">
+        A snapshot of recorded contributions this week. Every household decides
+        what a fair split looks like for them.
+      </p>
 
       <div className="mt-3 border-t border-line pt-2.5">
         <p className="text-[9.5px] font-semibold uppercase tracking-[0.14em] text-muted">
-          Who did what this week
+          Recorded this week
         </p>
         {adults.length === 0 ? (
           <p className="mt-1.5 text-[10px] text-muted">
@@ -354,44 +342,6 @@ export function FairShareSummary({
           </ul>
         )}
 
-        {showRebalance && rebalanceTask && quietest && busiest && (
-          <div className="mt-2.5 rounded-xl border border-[#e4d3ae] bg-[#f6f0e3] p-2.5 text-[10.5px] leading-4 text-[#7c6744]">
-            <p className="flex items-start gap-1.5">
-              <Scale className="mt-0.5 h-3 w-3 shrink-0" />
-              <span>
-                <strong className="font-semibold">
-                  {firstName(busiest.member.display_name)}
-                </strong>{" "}
-                is carrying more this week. Move{" "}
-                <strong className="font-semibold">{rebalanceTask.title}</strong>{" "}
-                to{" "}
-                <strong className="font-semibold">
-                  {firstName(quietest.member.display_name)}
-                </strong>
-                ?
-              </span>
-            </p>
-            <button
-              type="button"
-              onClick={rebalance}
-              disabled={pending}
-              className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-[#7c6744] px-2.5 py-1 text-[10px] font-semibold text-white transition-opacity disabled:opacity-50"
-            >
-              {pending ? (
-                <Loader2 className="h-3 w-3 animate-spin" />
-              ) : (
-                <Scale className="h-3 w-3" />
-              )}
-              Rebalance
-            </button>
-          </div>
-        )}
-
-        {rebalanceMessage && (
-          <p className="mt-2 text-[10px] font-medium text-teal">
-            {rebalanceMessage}
-          </p>
-        )}
       </div>
 
       {attentionRooms.length > 0 && (

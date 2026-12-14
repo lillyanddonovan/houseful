@@ -1,5 +1,4 @@
 import {
-  ArrowUpRight,
   CheckCheck,
   Flame,
   Scale,
@@ -8,6 +7,7 @@ import {
   TrendingUp,
   Users,
 } from "lucide-react";
+import { FairnessCheckinCard } from "@/components/fairness-checkin";
 import {
   AttentionBar,
   Avatar,
@@ -19,7 +19,12 @@ import {
   attentionTone,
 } from "@/components/ui";
 import { requireHousehold } from "@/lib/auth";
-import { getHouseholdRooms, getHouseholdTasks } from "@/lib/data";
+import {
+  fairnessSchemaReady,
+  getFairnessCheckins,
+  getHouseholdRooms,
+  getHouseholdTasks,
+} from "@/lib/data";
 import { CATEGORY_META } from "@/lib/constants";
 import {
   buildPulse,
@@ -30,6 +35,7 @@ import {
   formatPoints,
   roomHeat,
   startOfWeek,
+  toDateKey,
 } from "@/lib/utils";
 import type { MemberStats } from "@/lib/types";
 
@@ -94,10 +100,14 @@ function ContributionRow({
   entry,
   maxPoints,
   isYou,
+  agreed,
+  trackedPct,
 }: {
   entry: MemberStats;
   maxPoints: number;
   isYou: boolean;
+  agreed: number | null;
+  trackedPct: number | null;
 }) {
   return (
     <div className="flex items-center gap-3 py-2.5">
@@ -128,6 +138,12 @@ function ContributionRow({
             {entry.completedCount} done
           </span>
         </div>
+        {(agreed !== null || trackedPct !== null) && (
+          <p className="mt-1 text-[9.5px] text-muted">
+            {trackedPct !== null ? `Tracked ${trackedPct}%` : "Tracked —"}
+            {agreed !== null ? ` · Agreed ${agreed}%` : " · Agreed not set"}
+          </p>
+        )}
       </div>
     </div>
   );
@@ -135,11 +151,18 @@ function ContributionRow({
 
 export default async function InsightsPage() {
   const { supabase, household, member, members } = await requireHousehold();
-  const [tasks, rooms] = await Promise.all([
+  const weekStart = startOfWeek();
+  const periodKey = toDateKey(weekStart);
+  const [tasks, rooms, fairnessReady] = await Promise.all([
     getHouseholdTasks(supabase, household.id),
     getHouseholdRooms(supabase, household.id),
+    fairnessSchemaReady(supabase, household.id),
   ]);
-  const weekStart = startOfWeek();
+  const checkins = fairnessReady
+    ? await getFairnessCheckins(supabase, household.id, periodKey)
+    : [];
+
+  const fairnessEnabled = household.fairness_enabled ?? true;
   const stats = computeMemberStats(members, tasks, weekStart);
   const pulse = buildPulse(tasks, members, weekStart);
   const series = completionSeries(tasks);
@@ -160,7 +183,6 @@ export default async function InsightsPage() {
     (sum, row) => sum + row.points,
     0,
   );
-  const topPerson = sortedStats[0];
   const roomRows = rooms
     .map((room) => ({
       room,
@@ -168,12 +190,21 @@ export default async function InsightsPage() {
     }))
     .sort((a, b) => b.heat.score - a.heat.score);
 
+  const adults = members.filter((person) => person.role !== "child");
+  const totalAdultPoints = stats
+    .filter((s) => s.member.role !== "child")
+    .reduce((sum, s) => sum + s.completedPoints, 0);
+  const agreedSet = adults.some((a) => typeof a.agreed_share_pct === "number");
+  const agreedTotal = adults.reduce((sum, a) => sum + (a.agreed_share_pct ?? 0), 0);
+  const revealed =
+    adults.length > 0 && adults.every((adult) => checkins.some((c) => c.member_id === adult.id));
+
   return (
     <div>
       <PageHeader
-        eyebrow="Fair share"
+        eyebrow="Household picture"
         title="The shape of your home."
-        description="Not a scoreboard for winning. A clear look at who is carrying what, so the load can stay shared."
+        description="A calm look at what is getting done and how the load is landing, so your household can check in and adjust together."
         action={
           <ButtonLink href="/app/areas" variant="secondary" size="sm">
             <Users className="h-3.5 w-3.5" />
@@ -182,144 +213,163 @@ export default async function InsightsPage() {
         }
       />
 
-      <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-        <MetricCard
-          label="Points this week"
-          value={formatPoints(pulse.pointsThisWeek)}
-          detail="credited for finished tasks"
-          icon={<Star className="h-4 w-4" />}
-          tone="dark"
-        />
-        <MetricCard
-          label="Finished"
-          value={String(pulse.doneThisWeek)}
-          detail={`${pulse.openTasks} still open`}
-          icon={<CheckCheck className="h-4 w-4" />}
-        />
-        <MetricCard
-          label="Open load"
-          value={formatPoints(pulse.openPoints)}
-          detail="points waiting in tasks"
-          icon={<TrendingUp className="h-4 w-4" />}
-        />
-        <MetricCard
-          label="Fair share"
-          value={`${pulse.balanceScore}`}
-          detail="100 is perfectly even"
-          icon={<Scale className="h-4 w-4" />}
-        />
-      </div>
-
-      <div className="mt-5 grid gap-5 lg:grid-cols-[1.25fr_0.75fr]">
+      {!fairnessEnabled ? (
         <Card className="p-5">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-teal">
-                Contribution this week
-              </p>
-              <h2 className="mt-1 font-display text-2xl font-medium tracking-[-0.03em] text-deep">
-                Who moved the house forward?
-              </h2>
-              <p className="mt-1 text-[11px] text-muted">
-                Credit goes to the person who actually completed the task.
-              </p>
-            </div>
-            {pulse.pointsThisWeek > 0 && topPerson && (
-              <Badge className="shrink-0 bg-[#f6f0e3] text-[#7c6744]">
-                <Sparkles className="h-3 w-3" />
-                {firstName(topPerson.member.display_name)} leading
-              </Badge>
-            )}
-          </div>
-
-          <div className="mt-4 divide-y divide-line/70">
-            {sortedStats.map((entry) => (
-              <ContributionRow
-                key={entry.member.id}
-                entry={entry}
-                maxPoints={maxCompleted}
-                isYou={entry.member.id === member.id}
-              />
-            ))}
-          </div>
-
-          {pulse.pointsThisWeek === 0 && (
-            <p className="mt-2 rounded-xl bg-wash px-3.5 py-3 text-[11px] leading-5 text-muted">
-              No completed tasks yet this week. As soon as someone marks one
-              done, their contribution will appear here.
-            </p>
-          )}
+          <p className="text-[12px] font-semibold text-deep">Points and fairness are turned off</p>
+          <p className="mt-1 text-[11px] leading-5 text-muted">
+            This household is using Houseful to organise and share responsibilities without tracking points. You can turn fairness and points back on in Settings any time.
+          </p>
         </Card>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+            <MetricCard
+              label="Points this week"
+              value={formatPoints(pulse.pointsThisWeek)}
+              detail="credited for finished tasks"
+              icon={<Star className="h-4 w-4" />}
+              tone="dark"
+            />
+            <MetricCard
+              label="Finished"
+              value={String(pulse.doneThisWeek)}
+              detail={`${pulse.openTasks} still open`}
+              icon={<CheckCheck className="h-4 w-4" />}
+            />
+            <MetricCard
+              label="Open load"
+              value={formatPoints(pulse.openPoints)}
+              detail="points waiting in tasks"
+              icon={<TrendingUp className="h-4 w-4" />}
+            />
+            <MetricCard
+              label="Spread this week"
+              value={`${pulse.balanceScore}`}
+              detail="how evenly recorded load landed"
+              icon={<Scale className="h-4 w-4" />}
+            />
+          </div>
 
-        <Card className="relative overflow-hidden p-5">
-          <div
-            className="pointer-events-none absolute -right-12 -top-12 h-36 w-36 rounded-full bg-mist blur-2xl"
-            aria-hidden="true"
-          />
-          <div className="relative">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-teal">
-              Fair share score
-            </p>
-            <div className="mt-4 flex items-center gap-4">
-              <div
-                className="flex h-24 w-24 shrink-0 items-center justify-center rounded-full"
-                style={{
-                  background: `conic-gradient(#628B8D ${pulse.balanceScore * 3.6}deg, #EAF0F0 0deg)`,
-                }}
-              >
-                <div className="flex h-[76px] w-[76px] flex-col items-center justify-center rounded-full bg-paper">
-                  <span className="font-display text-2xl font-medium text-deep">
-                    {pulse.balanceScore}
-                  </span>
-                  <span className="text-[8px] uppercase tracking-[0.12em] text-muted">
-                    balance
-                  </span>
+          <div className="mt-5 grid gap-5 lg:grid-cols-[1.25fr_0.75fr]">
+            <Card className="p-5">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-teal">
+                    Contribution this week
+                  </p>
+                  <h2 className="mt-1 font-display text-2xl font-medium tracking-[-0.03em] text-deep">
+                    How contributions landed this week
+                  </h2>
+                  <p className="mt-1 text-[11px] text-muted">
+                    Credit goes to the person who actually completed the task. Use this as a shared reference, not a scorecard.
+                  </p>
                 </div>
               </div>
-              <div>
-                <p className="text-[12px] font-semibold text-deep">
-                  {pulse.balanceScore >= 80
-                    ? "The work is spread evenly."
-                    : pulse.balanceScore >= 55
-                      ? "A little uneven, but visible."
-                      : "One person is carrying a lot."}
-                </p>
-                <p className="mt-1 text-[10.5px] leading-4 text-muted">
-                  Based on the spread of completed points and current open load
-                  across adults and admins.
-                </p>
-              </div>
-            </div>
 
-            <div className="mt-5 space-y-2.5">
-              <div className="flex items-center justify-between text-[10px]">
-                <span className="text-muted">Unassigned work</span>
-                <span className="font-semibold text-deep">
-                  {pulse.unassignedTasks} tasks
-                </span>
+              <div className="mt-4 divide-y divide-line/70">
+                {sortedStats.map((entry) => {
+                  const trackedPct =
+                    entry.member.role !== "child" && totalAdultPoints > 0
+                      ? Math.round((entry.completedPoints / totalAdultPoints) * 100)
+                      : null;
+                  const agreed =
+                    typeof entry.member.agreed_share_pct === "number"
+                      ? entry.member.agreed_share_pct
+                      : null;
+                  return (
+                    <ContributionRow
+                      key={entry.member.id}
+                      entry={entry}
+                      maxPoints={maxCompleted}
+                      isYou={entry.member.id === member.id}
+                      agreed={entry.member.role === "child" ? null : agreed}
+                      trackedPct={entry.member.role === "child" ? null : trackedPct}
+                    />
+                  );
+                })}
               </div>
-              <div className="flex items-center justify-between text-[10px]">
-                <span className="text-muted">Open points</span>
-                <span className="font-semibold text-deep">
-                  {formatPoints(pulse.openPoints)}
-                </span>
+
+              {pulse.pointsThisWeek === 0 && (
+                <p className="mt-2 rounded-xl bg-wash px-3.5 py-3 text-[11px] leading-5 text-muted">
+                  No completed tasks yet this week. As soon as someone marks one
+                  done, their contribution will appear here.
+                </p>
+              )}
+            </Card>
+
+            <Card className="relative overflow-hidden p-5">
+              <div
+                className="pointer-events-none absolute -right-12 -top-12 h-36 w-36 rounded-full bg-mist blur-2xl"
+                aria-hidden="true"
+              />
+              <div className="relative">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-teal">
+                  Agreed vs tracked
+                </p>
+                <h2 className="mt-1 font-display text-xl font-medium tracking-[-0.03em] text-deep">
+                  What you agreed, what happened
+                </h2>
+                <p className="mt-1 text-[11px] leading-5 text-muted">
+                  The agreed split is what your household decided feels fair. Tracked is what was recorded this week. A gap is a conversation starter, not a verdict.
+                </p>
+
+                <div className="mt-4 space-y-3">
+                  {adults.map((adult) => {
+                    const stat = stats.find((s) => s.member.id === adult.id);
+                    const tracked = totalAdultPoints > 0 ? Math.round(((stat?.completedPoints ?? 0) / totalAdultPoints) * 100) : null;
+                    const agreed = typeof adult.agreed_share_pct === "number" ? adult.agreed_share_pct : null;
+                    return (
+                      <div key={adult.id}>
+                        <div className="flex items-center justify-between gap-2 text-[11px]">
+                          <span className="font-medium text-deep">{adult.id === member.id ? "You" : adult.display_name}</span>
+                          <span className="text-[10px] text-muted">
+                            {agreed !== null ? `Agreed ${agreed}%` : "Agreed —"} · {tracked !== null ? `Tracked ${tracked}%` : "Tracked —"}
+                          </span>
+                        </div>
+                        <div className="mt-1.5 flex gap-1">
+                          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-wash">
+                            <div className="h-full rounded-full bg-deep/25" style={{ width: `${agreed ?? 0}%` }} />
+                          </div>
+                          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-wash">
+                            <div className="h-full rounded-full bg-teal" style={{ width: `${tracked ?? 0}%` }} />
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                <p className="mt-2 text-[9.5px] text-muted">
+                  <span className="inline-block h-2 w-2 rounded-full bg-deep/25 align-middle" /> agreed{" "}
+                  <span className="ml-2 inline-block h-2 w-2 rounded-full bg-teal align-middle" /> tracked
+                </p>
+
+                {!agreedSet && (
+                  <p className="mt-3 rounded-xl bg-wash px-3 py-2.5 text-[10.5px] leading-4 text-muted">
+                    No agreed split yet. Set one in <a className="font-medium text-teal underline-offset-2 hover:underline" href="/app/settings">Settings</a> when your household is ready.
+                  </p>
+                )}
+                {agreedSet && agreedTotal !== 100 && (
+                  <p className="mt-3 rounded-xl bg-[#f7efe8] px-3 py-2.5 text-[10.5px] leading-4 text-[#98543f]">
+                    The agreed split adds up to {agreedTotal}%. Adjust it in Settings so it totals 100%.
+                  </p>
+                )}
               </div>
-              <div className="flex items-center justify-between text-[10px]">
-                <span className="text-muted">People contributing</span>
-                <span className="font-semibold text-deep">
-                  {
-                    stats.filter(
-                      (entry) =>
-                        entry.completedPoints > 0 || entry.openLoad > 0,
-                    ).length
-                  }{" "}
-                  of {members.length}
-                </span>
-              </div>
-            </div>
+            </Card>
           </div>
-        </Card>
-      </div>
+
+          {fairnessReady && adults.length >= 2 && (
+            <div className="mt-5">
+              <FairnessCheckinCard
+                adults={adults}
+                currentMemberId={member.id}
+                checkins={checkins}
+                revealed={revealed}
+                periodKey={periodKey}
+              />
+            </div>
+          )}
+        </>
+      )}
 
       <div className="mt-5 grid gap-5 lg:grid-cols-[1.25fr_0.75fr]">
         <Card className="p-5">
@@ -341,9 +391,9 @@ export default async function InsightsPage() {
             {series.map((day) => (
               <div
                 key={day.key}
-                className="group flex h-full flex-1 flex-col items-center justify-end gap-2"
+                className="group flex flex-1 flex-col items-center gap-1.5"
               >
-                <span className="text-[9px] font-semibold text-muted opacity-0 transition-opacity group-hover:opacity-100">
+                <span className="text-[9px] font-medium text-muted opacity-0 transition-opacity group-hover:opacity-100">
                   {day.points}
                 </span>
                 <div
@@ -486,55 +536,43 @@ export default async function InsightsPage() {
                     </span>
                   </div>
                   <ProgressBar
-                    value={(entry.openLoad / maxLoad) * 100}
+                    value={maxLoad ? (entry.openLoad / maxLoad) * 100 : 0}
                     className="mt-1.5 h-1.5"
-                    barClassName="bg-teal"
-                    label={`${firstName(entry.member.display_name)} open workload`}
+                    barClassName="bg-[#d3a35d]"
+                    label={`${firstName(entry.member.display_name)} open load`}
                   />
+                  <p className="mt-1 text-[9.5px] text-muted">
+                    {entry.openCount} open{" "}
+                    {entry.openCount === 1 ? "task" : "tasks"}
+                  </p>
                 </div>
               ))}
           </div>
         </Card>
 
-        <Card className="border-0 bg-[#eaf0f0] p-5">
-          <div className="flex items-start gap-3">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-paper text-teal">
-              <Scale className="h-4 w-4" />
-            </span>
-            <div>
-              <p className="font-display text-xl font-medium tracking-[-0.02em] text-deep">
-                Points are a conversation starter.
-              </p>
-              <p className="mt-1.5 text-[11px] leading-5 text-muted">
-                A task’s points go to whoever marks it complete. Shared tasks
-                count evenly toward each assignee’s open load. Fair is whatever
-                works for your household, so the aim is not a perfect score but
-                a home where the work is easier to see, talk about, and share
-                out.
-              </p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                <Badge className="bg-paper text-deep">
-                  <Star className="h-3 w-3 fill-[#d3a35d] text-[#d3a35d]" />
-                  Completed = credited
-                </Badge>
-                <Badge className="bg-paper text-deep">
-                  <Users className="h-3 w-3" />
-                  Shared = split load
-                </Badge>
-              </div>
-            </div>
+        <Card className="flex flex-col justify-between p-5">
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-teal">
+              A gentle note
+            </p>
+            <h2 className="mt-1 font-display text-2xl font-medium tracking-[-0.03em] text-deep">
+              A home is made of small, shared efforts.
+            </h2>
+            <p className="mt-2 text-[12px] leading-6 text-muted">
+              This page is here to make the invisible work visible, not to keep
+              score. If the load feels uneven, that’s useful information for a
+              kind conversation and a small reshuffle.
+            </p>
+          </div>
+          <div className="mt-5 flex flex-wrap gap-2">
+            <ButtonLink href="/app/areas" variant="secondary" size="sm">
+              See what needs doing
+            </ButtonLink>
+            <ButtonLink href="/app/settings" variant="soft" size="sm">
+              Household settings
+            </ButtonLink>
           </div>
         </Card>
-      </div>
-
-      <div className="mt-8 flex flex-col items-start justify-between gap-3 rounded-2xl bg-mist/60 px-4 py-3.5 text-[11px] text-muted sm:flex-row sm:items-center">
-        <p>
-          Want to rebalance? Head to the areas to reassign jobs.
-        </p>
-        <ButtonLink href="/app/areas" variant="ghost" size="sm">
-          Rebalance in the areas
-          <ArrowUpRight className="h-3.5 w-3.5" />
-        </ButtonLink>
       </div>
     </div>
   );

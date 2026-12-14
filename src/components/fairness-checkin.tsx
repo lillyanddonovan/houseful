@@ -1,0 +1,139 @@
+"use client";
+
+import { useActionState, useState } from "react";
+import { Check, Loader2 } from "lucide-react";
+import { submitPerceivedSplitAction } from "@/app/actions/fairness";
+import { Button, Card, inputClass } from "@/components/ui";
+import type { ActionState, FairnessCheckin, HouseholdMember } from "@/lib/types";
+import { cn } from "@/lib/utils";
+
+function InlineMessage({ state }: { state: ActionState }) {
+  if (!state?.error && !state?.success) return null;
+  return (
+    <p className={cn("rounded-xl px-3.5 py-2.5 text-[11.5px]", state.error ? "bg-[#f7eae5] text-[#98543f]" : "bg-[#e7f0ef] text-[#3f6668]")} role="status">
+      {state.error ?? state.success}
+    </p>
+  );
+}
+
+export function FairnessCheckinCard({
+  adults,
+  currentMemberId,
+  checkins,
+  revealed,
+  periodKey,
+}: {
+  adults: HouseholdMember[];
+  currentMemberId: string;
+  checkins: FairnessCheckin[];
+  revealed: boolean;
+  periodKey: string;
+}) {
+  const mine = checkins.find((c) => c.member_id === currentMemberId);
+  const [state, formAction, pending] = useActionState(submitPerceivedSplitAction, null);
+  const [values, setValues] = useState<Record<string, string>>(() => {
+    const next: Record<string, string> = {};
+    for (const adult of adults) {
+      const existing = mine?.perceived?.[adult.id];
+      next[adult.id] = typeof existing === "number" ? String(existing) : "";
+    }
+    return next;
+  });
+
+  const total = adults.reduce((sum, a) => {
+    const n = Number(values[a.id]);
+    return sum + (Number.isFinite(n) && values[a.id] !== "" ? n : 0);
+  }, 0);
+  const submittedCount = new Set(checkins.map((c) => c.member_id)).size;
+
+  return (
+    <Card className="p-5">
+      <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-teal">
+        Perception check-in
+      </p>
+      <h2 className="mt-1 font-display text-2xl font-medium tracking-[-0.03em] text-deep">
+        How does it feel right now?
+      </h2>
+      <p className="mt-1 text-[11px] leading-5 text-muted">
+        Privately share how you think household responsibilities are currently divided. Your answer stays private until every adult has checked in. There are no wrong answers.
+      </p>
+
+      {!mine ? (
+        <form action={formAction} className="mt-4 space-y-3">
+          {adults.map((adult) => (
+            <div key={adult.id} className="flex items-center gap-3">
+              <input type="hidden" name="memberId" value={adult.id} />
+              <label className="min-w-0 flex-1 text-[12px] font-medium text-deep" htmlFor={`perceived-${adult.id}`}>
+                {adult.id === currentMemberId ? "You" : `${adult.emoji} ${adult.display_name}`}
+              </label>
+              <div className="flex items-center gap-1.5">
+                <input
+                  id={`perceived-${adult.id}`}
+                  name={`perceived_${adult.id}`}
+                  type="number"
+                  min={0}
+                  max={100}
+                  inputMode="numeric"
+                  value={values[adult.id] ?? ""}
+                  onChange={(e) => setValues((prev) => ({ ...prev, [adult.id]: e.target.value }))}
+                  placeholder="—"
+                  className={cn(inputClass, "h-9 w-20 text-center text-[12px]")}
+                  required
+                />
+                <span className="text-[12px] text-muted">%</span>
+              </div>
+            </div>
+          ))}
+          <div className="flex items-center justify-between rounded-xl bg-wash px-3.5 py-2 text-[11px]">
+            <span className="text-muted">Total</span>
+            <span className={cn("font-semibold", total !== 100 ? "text-[#98543f]" : "text-deep")}>{total}%</span>
+          </div>
+          <InlineMessage state={state} />
+          <Button type="submit" size="sm" disabled={pending}>
+            {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+            Save my check-in
+          </Button>
+        </form>
+      ) : (
+        <div className="mt-4 rounded-xl bg-wash px-3.5 py-3 text-[11px] leading-5 text-muted">
+          <p className="font-medium text-deep">Your check-in is saved for this week.</p>
+          <p className="mt-1">
+            {revealed
+              ? "Everyone has checked in — you can compare views below."
+              : `Waiting for ${Math.max(0, adults.length - submittedCount)} more ${adults.length - submittedCount === 1 ? "person" : "people"} to check in before answers are shown.`}
+          </p>
+        </div>
+      )}
+
+      {revealed && checkins.length > 0 && (
+        <div className="mt-4 border-t border-line pt-4">
+          <p className="text-[9.5px] font-semibold uppercase tracking-[0.14em] text-muted">How everyone saw it</p>
+          <div className="mt-2 space-y-3">
+            {adults.map((viewer) => {
+              const checkin = checkins.find((c) => c.member_id === viewer.id);
+              if (!checkin) return null;
+              return (
+                <div key={viewer.id} className="rounded-xl border border-line bg-paper px-3.5 py-3">
+                  <p className="text-[11px] font-semibold text-deep">
+                    {viewer.id === currentMemberId ? "You" : viewer.display_name} felt it was
+                  </p>
+                  <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
+                    {adults.map((subject) => (
+                      <span key={subject.id} className="text-[10.5px] text-muted">
+                        <span className="font-medium text-deep">{subject.id === viewer.id ? "You" : subject.display_name}</span>{" "}
+                        {typeof checkin.perceived?.[subject.id] === "number" ? `${checkin.perceived[subject.id]}%` : "—"}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <p className="mt-3 text-[10.5px] leading-4 text-muted">
+            Different views are normal. Use this as a calm starting point for a conversation, not a verdict.
+          </p>
+        </div>
+      )}
+    </Card>
+  );
+}

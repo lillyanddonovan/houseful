@@ -283,6 +283,129 @@ const DAYS_PER_UNIT: Record<FrequencyUnit, number> = {
   year: 365.25,
 };
 
+/** Monday-first, matching the way the week is shown around the app. */
+export const WEEKDAY_OPTIONS = [
+  { value: 1, short: "Mon", long: "Monday" },
+  { value: 2, short: "Tue", long: "Tuesday" },
+  { value: 3, short: "Wed", long: "Wednesday" },
+  { value: 4, short: "Thu", long: "Thursday" },
+  { value: 5, short: "Fri", long: "Friday" },
+  { value: 6, short: "Sat", long: "Saturday" },
+  { value: 0, short: "Sun", long: "Sunday" },
+] as const;
+
+export function weekdayLongLabel(value: number | null | undefined) {
+  if (value === null || value === undefined) return null;
+  return WEEKDAY_OPTIONS.find((option) => option.value === value)?.long ?? null;
+}
+
+export function ordinal(value: number) {
+  const suffix =
+    value % 100 >= 11 && value % 100 <= 13
+      ? "th"
+      : value % 10 === 1
+        ? "st"
+        : value % 10 === 2
+          ? "nd"
+          : value % 10 === 3
+            ? "rd"
+            : "th";
+  return `${value}${suffix}`;
+}
+
+function daysInMonth(year: number, monthIndex: number) {
+  return new Date(year, monthIndex + 1, 0).getDate();
+}
+
+/**
+ * The next occurrence of a fixed weekday. When `inclusive` is false a job that
+ * already lands today moves to next week, which is what "every Tuesday" should
+ * mean once this Tuesday is being ticked off.
+ */
+export function nextWeekdayDate(
+  from: Date,
+  weekday: number,
+  inclusive = false,
+) {
+  const base = new Date(from);
+  base.setHours(12, 0, 0, 0);
+  const target = ((Math.round(weekday) % 7) + 7) % 7;
+  let delta = (target - base.getDay() + 7) % 7;
+  if (delta === 0 && !inclusive) delta = 7;
+  return toDateKey(addDays(base, delta));
+}
+
+/** The next occurrence of a day of the month, clamped to shorter months. */
+export function nextMonthdayDate(
+  from: Date,
+  monthday: number,
+  inclusive = false,
+) {
+  const base = new Date(from);
+  base.setHours(12, 0, 0, 0);
+  const day = clamp(Math.round(monthday), 1, 31);
+  const thisMonth = new Date(
+    base.getFullYear(),
+    base.getMonth(),
+    Math.min(day, daysInMonth(base.getFullYear(), base.getMonth())),
+    12,
+  );
+  if (thisMonth.getTime() >= base.getTime()) {
+    if (inclusive || toDateKey(thisMonth) !== toDateKey(base)) {
+      return toDateKey(thisMonth);
+    }
+  }
+
+  const nextMonthStart = new Date(base.getFullYear(), base.getMonth() + 1, 1, 12);
+  const nextMonth = new Date(
+    nextMonthStart.getFullYear(),
+    nextMonthStart.getMonth(),
+    Math.min(
+      day,
+      daysInMonth(nextMonthStart.getFullYear(), nextMonthStart.getMonth()),
+    ),
+    12,
+  );
+  return toDateKey(nextMonth);
+}
+
+/**
+ * The next planned date for a rhythm that names a day instead of counting a
+ * cycle from the last completion. Weekday wins when both are present.
+ */
+export function nextScheduledDate(
+  from: Date,
+  weekday: number | null | undefined,
+  monthday: number | null | undefined,
+  inclusive = false,
+) {
+  if (monthday !== null && monthday !== undefined) {
+    return nextMonthdayDate(from, monthday, inclusive);
+  }
+  if (weekday !== null && weekday !== undefined) {
+    return nextWeekdayDate(from, weekday, inclusive);
+  }
+  return null;
+}
+
+/**
+ * The due date a repeating task should get next, starting from the reference
+ * day. Fixed-day rhythms look forward to the named day; everything else simply
+ * adds its cycle.
+ */
+export function nextTaskDueKey(task: Task, reference = new Date()) {
+  const scheduled = nextScheduledDate(
+    reference,
+    task.frequency_weekday,
+    task.frequency_monthday,
+    false,
+  );
+  if (scheduled) return scheduled;
+  const cycle = frequencyDays(task.frequency_interval, task.frequency_unit);
+  if (!cycle) return null;
+  return toDateKey(addDays(reference, Math.round(cycle)));
+}
+
 export function frequencyDays(
   interval: number | null | undefined,
   unit: FrequencyUnit | null | undefined,
@@ -308,24 +431,52 @@ export function attentionLabel(score: number, openCount?: number) {
   return "Shiny clean";
 }
 
-export function frequencyLabel(  interval: number | null | undefined,
+export function frequencyLabel(
+  interval: number | null | undefined,
   unit: FrequencyUnit | null | undefined,
+  weekday?: number | null,
+  monthday?: number | null,
 ) {
   if (!interval || !unit) return "One-off";
-  if (interval === 1) {
-    return {
-      day: "Daily",
-      week: "Weekly",
-      month: "Monthly",
-      year: "Annually",
-    }[unit];
+  const base =
+    interval === 1
+      ? {
+          day: "Daily",
+          week: "Weekly",
+          month: "Monthly",
+          year: "Annually",
+        }[unit]
+      : `Every ${interval} ${unit}s`;
+
+  if (weekday !== null && weekday !== undefined) {
+    const day = weekdayLongLabel(weekday);
+    if (day) {
+      if (interval === 1 && unit === "week") return `Every ${day}`;
+      if (interval === 2 && unit === "week") return `Every other ${day}`;
+      return `${base} on ${day}`;
+    }
   }
-  const plural = interval === 1 ? unit : `${unit}s`;
-  return `Every ${interval} ${plural}`;
+
+  if (monthday !== null && monthday !== undefined) {
+    if (interval === 1 && unit === "month") {
+      return `Monthly on the ${ordinal(monthday)}`;
+    }
+    if (interval === 1 && unit === "year") {
+      return `Every year on the ${ordinal(monthday)}`;
+    }
+    return `${base} on the ${ordinal(monthday)}`;
+  }
+
+  return base;
 }
 
 export function taskFrequencyLabel(task: Task) {
-  return frequencyLabel(task.frequency_interval, task.frequency_unit);
+  return frequencyLabel(
+    task.frequency_interval,
+    task.frequency_unit,
+    task.frequency_weekday,
+    task.frequency_monthday,
+  );
 }
 
 export function effectiveDuration(task: Task) {

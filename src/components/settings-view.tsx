@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   ArrowUpRight,
+  CalendarDays,
   Check,
   Copy,
   Crown,
@@ -16,6 +17,7 @@ import {
   Palette,
   Plus,
   Rss,
+  Scale,
   Settings2,
   Shield,
   Sparkles,
@@ -32,6 +34,7 @@ import {
   updateMemberRoleAction,
   updateProfileAction,
 } from "@/app/actions/household";
+import { saveAgreedSplitAction } from "@/app/actions/fairness";
 import {
   COMPLETE_POLICY_LABELS,
   CREATE_POLICY_LABELS,
@@ -52,6 +55,7 @@ import type {
   FeedFrequency,
   Household,
   HouseholdMember,
+  HouseholdVacation,
 } from "@/lib/types";
 import { hasChildMember, isAdmin } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
@@ -67,6 +71,7 @@ import {
 } from "@/components/ui";
 import { MemberStylePicker } from "@/components/member-style-picker";
 import { ThemeControl } from "@/components/theme-control";
+import { TimeAwayCard } from "@/components/time-away-card";
 
 /**
  * Server actions already revalidate the app layout, but the browser router
@@ -342,6 +347,9 @@ function DisplayPreferences({
       ? hour
       : 18;
   });
+  const [fairnessEnabled, setFairnessEnabled] = useState(
+    household.fairness_enabled ?? true,
+  );
   useRefreshOnSuccess(state);
 
   if (!feedReady) {
@@ -380,6 +388,12 @@ function DisplayPreferences({
                   household.feed_autopost_hour ?? 18,
                 )
               : "Needs the latest database update"}
+          </dd>
+        </div>
+        <div className="flex items-center justify-between gap-3 rounded-xl bg-wash px-3.5 py-2.5">
+          <dt className="text-muted">Fairness &amp; points</dt>
+          <dd className="font-medium text-deep">
+            {(household.fairness_enabled ?? true) ? "Shown" : "Hidden"}
           </dd>
         </div>
         {hasKids && (
@@ -478,6 +492,31 @@ function DisplayPreferences({
         </div>
       )}
 
+      <div className="flex items-center justify-between gap-3 rounded-xl border border-line bg-wash px-3.5 py-3">
+        <div>
+          <p className="text-[12px] font-semibold text-deep">Fairness &amp; points</p>
+          <p className="mt-0.5 text-[10px] leading-4 text-muted">Show contribution and points. Hide for a simpler, points-free home.</p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={fairnessEnabled}
+          onClick={() => setFairnessEnabled((value) => !value)}
+          className={cn(
+            "relative h-6 w-11 shrink-0 rounded-full transition-colors",
+            fairnessEnabled ? "bg-teal" : "bg-seaglass/70",
+          )}
+          aria-label="Show fairness and points"
+        >
+          <span
+            className={cn(
+              "absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-all",
+              fairnessEnabled ? "left-[22px]" : "left-0.5",
+            )}
+          />
+        </button>
+      </div>
+
       {hasKids && (
         <div className="flex items-center justify-between gap-3 rounded-xl border border-line bg-wash px-3.5 py-3">
           <p className="text-[12px] font-semibold text-deep">Kids’ corner</p>
@@ -506,6 +545,11 @@ function DisplayPreferences({
         type="hidden"
         name="show_kids_corner"
         value={showKids ? "true" : "false"}
+      />
+      <input
+        type="hidden"
+        name="fairness_enabled"
+        value={fairnessEnabled ? "true" : "false"}
       />
 
       <InlineMessage state={state} />
@@ -840,6 +884,120 @@ function DangerZone({ household }: { household: Household }) {
   );
 }
 
+function AgreedSplitCard({
+  members,
+  canManage,
+  fairnessReady,
+}: {
+  members: HouseholdMember[];
+  canManage: boolean;
+  fairnessReady: boolean;
+}) {
+  const adults = members.filter((person) => person.role !== "child");
+  const [state, formAction, pending] = useActionState(saveAgreedSplitAction, null);
+  const [shares, setShares] = useState<Record<string, string>>(() => {
+    const next: Record<string, string> = {};
+    for (const adult of adults) {
+      next[adult.id] =
+        typeof adult.agreed_share_pct === "number" ? String(adult.agreed_share_pct) : "";
+    }
+    return next;
+  });
+  useRefreshOnSuccess(state);
+
+  const total = adults.reduce((sum, adult) => {
+    const value = shares[adult.id];
+    const n = value === "" ? 0 : Number(value);
+    return sum + (Number.isFinite(n) ? n : 0);
+  }, 0);
+  const anySet = adults.some((adult) => (shares[adult.id] ?? "") !== "");
+
+  if (adults.length < 2) {
+    return (
+      <p className="text-[11.5px] leading-5 text-muted">
+        Add another adult to agree on how you’d like to share the household load.
+      </p>
+    );
+  }
+
+  if (!fairnessReady) {
+    return (
+      <p className="rounded-xl border border-dashed border-seaglass bg-wash/70 px-3.5 py-2.5 text-[11px] leading-5 text-muted">
+        The agreed split needs the latest database update. Run the newest Supabase migration to switch it on.
+      </p>
+    );
+  }
+
+  if (!canManage) {
+    return (
+      <div className="space-y-2">
+        {adults.map((adult) => (
+          <div key={adult.id} className="flex items-center justify-between gap-3 rounded-xl bg-wash px-3.5 py-2.5 text-[12px]">
+            <span className="text-deep">{adult.emoji} {adult.display_name}</span>
+            <span className="font-semibold text-deep">
+              {typeof adult.agreed_share_pct === "number" ? `${adult.agreed_share_pct}%` : "Not set"}
+            </span>
+          </div>
+        ))}
+        <p className="text-[10.5px] leading-4 text-muted">
+          This is the split your household agreed feels fair. It’s not a score — it’s a shared expectation you can revisit any time.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <form action={formAction} className="space-y-3">
+      <p className="text-[11px] leading-5 text-muted">
+        Decide together what feels fair. This doesn’t have to be 50/50 — pick the split that fits your household, and change it when life changes.
+      </p>
+      {adults.map((adult) => (
+        <div key={adult.id} className="flex items-center gap-3">
+          <input type="hidden" name="memberId" value={adult.id} />
+          <label className="min-w-0 flex-1 text-[12px] font-medium text-deep" htmlFor={`share-${adult.id}`}>
+            {adult.emoji} {adult.display_name}
+          </label>
+          <div className="flex items-center gap-1.5">
+            <input
+              id={`share-${adult.id}`}
+              name={`share_${adult.id}`}
+              type="number"
+              min={0}
+              max={100}
+              inputMode="numeric"
+              value={shares[adult.id] ?? ""}
+              onChange={(e) => setShares((prev) => ({ ...prev, [adult.id]: e.target.value }))}
+              placeholder="—"
+              className={cn(inputClass, "h-9 w-20 text-center text-[12px]")}
+            />
+            <span className="text-[12px] text-muted">%</span>
+          </div>
+        </div>
+      ))}
+      <div className="flex items-center justify-between rounded-xl bg-wash px-3.5 py-2 text-[11px]">
+        <span className="text-muted">Total</span>
+        <span className={cn("font-semibold", anySet && total !== 100 ? "text-[#98543f]" : "text-deep")}>
+          {anySet ? `${total}%` : "Not set"}
+        </span>
+      </div>
+      <InlineMessage state={state} />
+      <div className="flex items-center gap-2">
+        <Button type="submit" size="sm" disabled={pending}>
+          {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+          Save agreed split
+        </Button>
+        <button
+          type="button"
+          className="text-[11px] font-medium text-muted underline-offset-2 hover:text-deep hover:underline"
+          onClick={() => setShares(Object.fromEntries(adults.map((a) => [a.id, ""])))}
+        >
+          Clear
+        </button>
+      </div>
+    </form>
+  );
+}
+
 export function SettingsView({
   household,
   member,
@@ -847,6 +1005,9 @@ export function SettingsView({
   origin,
   feedReady,
   displayReady,
+  vacations = [],
+  vacationsReady = false,
+  fairnessReady = false,
 }: {
   household: Household;
   member: HouseholdMember;
@@ -854,6 +1015,9 @@ export function SettingsView({
   origin: string;
   feedReady: boolean;
   displayReady: boolean;
+  vacations?: HouseholdVacation[];
+  vacationsReady?: boolean;
+  fairnessReady?: boolean;
 }) {
   const admin = isAdmin(member);
   const kids = members.filter((person) => person.role === "child");
@@ -989,6 +1153,45 @@ export function SettingsView({
             hasKids={hasChildMember(members)}
             feedReady={feedReady}
             displayReady={displayReady}
+          />
+        </Card>
+
+        <Card className="p-5">
+          <div className="mb-4 flex items-center gap-2">
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-mist text-teal">
+              <Scale className="h-4 w-4" />
+            </span>
+            <div>
+              <h2 className="font-display text-xl font-medium tracking-[-0.02em] text-deep">
+                Agreed split
+              </h2>
+              <p className="text-[10.5px] text-muted">
+                What feels fair for your household, in your own words (and numbers).
+              </p>
+            </div>
+          </div>
+          <AgreedSplitCard members={members} canManage={admin} fairnessReady={fairnessReady} />
+        </Card>
+
+        <Card className="p-5">
+          <div className="mb-4 flex items-center gap-2">
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-mist text-teal">
+              <CalendarDays className="h-4 w-4" />
+            </span>
+            <div>
+              <h2 className="font-display text-xl font-medium tracking-[-0.02em] text-deep">
+                Time away
+              </h2>
+              <p className="text-[10.5px] text-muted">
+                Pause the rhythm for a trip or a quiet week.
+              </p>
+            </div>
+          </div>
+          <TimeAwayCard
+            vacations={vacations}
+            members={members}
+            canManage={admin}
+            ready={vacationsReady}
           />
         </Card>
 

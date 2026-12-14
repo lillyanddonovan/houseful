@@ -1,4 +1,11 @@
-import type { FeedPost, Room, Task } from "@/lib/types";
+import type {
+  FairnessCheckin,
+  FeedPost,
+  HouseholdVacation,
+  KidReward,
+  Room,
+  Task,
+} from "@/lib/types";
 import type { HouseholdContext } from "@/lib/auth";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { DEMO_FEED, DEMO_ROOMS, DEMO_TASKS } from "@/lib/demo";
@@ -87,6 +94,100 @@ export async function getHouseholdTasks(
   }
 
   return ((data ?? []) as RawTask[]).map(normalizeTask);
+}
+
+export async function rewardsSchemaReady(
+  supabase: HouseholdContext["supabase"],
+  householdId: string,
+): Promise<boolean> {
+  if (!isSupabaseConfigured()) return false;
+
+  const { error } = await supabase
+    .from("kid_rewards")
+    .select("id", { count: "exact", head: true })
+    .eq("household_id", householdId)
+    .limit(1);
+
+  return !error;
+}
+
+export async function getHouseholdRewards(
+  supabase: HouseholdContext["supabase"],
+  householdId: string,
+): Promise<KidReward[]> {
+  if (!isSupabaseConfigured()) return [];
+
+  const { data, error } = await supabase
+    .from("kid_rewards")
+    .select("*")
+    .eq("household_id", householdId)
+    .order("created_at", { ascending: true });
+
+  if (error) return [];
+  return (data ?? []) as KidReward[];
+}
+
+export async function vacationsSchemaReady(
+  supabase: HouseholdContext["supabase"],
+  householdId: string,
+): Promise<boolean> {
+  if (!isSupabaseConfigured()) return false;
+
+  const { error } = await supabase
+    .from("household_vacations")
+    .select("id", { count: "exact", head: true })
+    .eq("household_id", householdId)
+    .limit(1);
+
+  return !error;
+}
+
+export async function getHouseholdVacations(
+  supabase: HouseholdContext["supabase"],
+  householdId: string,
+): Promise<HouseholdVacation[]> {
+  if (!isSupabaseConfigured()) return [];
+
+  const { data, error } = await supabase
+    .from("household_vacations")
+    .select("*")
+    .eq("household_id", householdId)
+    .order("starts_on", { ascending: true });
+
+  if (error) return [];
+  return (data ?? []) as HouseholdVacation[];
+}
+
+export async function fairnessSchemaReady(
+  supabase: HouseholdContext["supabase"],
+  householdId: string,
+): Promise<boolean> {
+  if (!isSupabaseConfigured()) return false;
+
+  const { error } = await supabase
+    .from("fairness_checkins")
+    .select("id", { count: "exact", head: true })
+    .eq("household_id", householdId)
+    .limit(1);
+
+  return !error;
+}
+
+export async function getFairnessCheckins(
+  supabase: HouseholdContext["supabase"],
+  householdId: string,
+  periodKey: string,
+): Promise<FairnessCheckin[]> {
+  if (!isSupabaseConfigured()) return [];
+
+  const { data, error } = await supabase
+    .from("fairness_checkins")
+    .select("*")
+    .eq("household_id", householdId)
+    .eq("period_key", periodKey);
+
+  if (error) return [];
+  return (data ?? []) as FairnessCheckin[];
 }
 
 export async function getHouseholdTask(

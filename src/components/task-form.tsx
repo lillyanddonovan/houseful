@@ -47,11 +47,14 @@ import {
   formatDate,
   frequencyLabel,
   MONTH_LABELS,
+  nextMonthdayDate,
+  nextScheduledDate,
   seasonMonths,
   seasonalLabel,
   shareToFeed as taskSharesToFeed,
   snoozedUntil,
   toDateKey,
+  WEEKDAY_OPTIONS,
 } from "@/lib/utils";
 import { suggestTaskTemplate } from "@/lib/room-catalog";
 import {
@@ -131,6 +134,12 @@ export function TaskForm({
   const [freqUnit, setFreqUnit] = useState<FrequencyUnit | null>(
     task?.frequency_unit ?? null,
   );
+  const [freqWeekday, setFreqWeekday] = useState<number | null>(
+    task?.frequency_weekday ?? null,
+  );
+  const [freqMonthday, setFreqMonthday] = useState<number | "">(
+    task?.frequency_monthday ?? "",
+  );
   const [mode, setMode] = useState<"once" | "repeat" | "seasonal">(
     seasonMonths(task?.notes).length > 0
       ? "seasonal"
@@ -162,16 +171,48 @@ export function TaskForm({
   const setFrequency = (interval: number | null, unit: FrequencyUnit | null) => {
     setFreqInterval(interval);
     setFreqUnit(unit);
+    if (unit !== "week") setFreqWeekday(null);
+    if (unit !== "month" && unit !== "year") setFreqMonthday("");
+  };
+
+  const chooseWeekday = (weekday: number) => {
+    setFreqWeekday(weekday);
+    setFreqMonthday("");
+    if (freqUnit !== "week") {
+      setFreqInterval(freqInterval ?? 1);
+      setFreqUnit("week");
+    }
+    setDueDate(nextScheduledDate(new Date(), weekday, null, true) ?? "");
+  };
+
+  const chooseMonthday = (value: number | "") => {
+    setFreqMonthday(value);
+    if (value === "") return;
+    setFreqWeekday(null);
+    if (freqUnit !== "month" && freqUnit !== "year") {
+      setFreqInterval(1);
+      setFreqUnit("month");
+    }
+    setDueDate(nextMonthdayDate(new Date(), value, true));
+  };
+
+  const clearSetDay = () => {
+    setFreqWeekday(null);
+    setFreqMonthday("");
   };
 
   const chooseMode = (next: "once" | "repeat" | "seasonal") => {
     setMode(next);
-    if (next === "once") setFrequency(null, null);
+    if (next === "once") {
+      setFrequency(null, null);
+      clearSetDay();
+    }
     if (next === "repeat" && (!freqInterval || !freqUnit)) {
       setFrequency(1, "week");
     }
     if (next === "seasonal") {
       setFrequency(1, "year");
+      clearSetDay();
       if (season.length === 0) setSeason([new Date().getMonth() + 1]);
     }
   };
@@ -192,6 +233,7 @@ export function TaskForm({
     setPoints(template.points);
     setDuration(template.durationMinutes);
     setFrequency(template.interval, template.unit);
+    clearSetDay();
     setMode("repeat");
   };
 
@@ -249,7 +291,12 @@ export function TaskForm({
             <p className="mt-1 text-deep">
               {seasonMonths(task.notes).length > 0
                 ? `Seasonal · ${seasonalLabel(seasonMonths(task.notes))}`
-                : frequencyLabel(task.frequency_interval, task.frequency_unit)}
+                : frequencyLabel(
+                    task.frequency_interval,
+                    task.frequency_unit,
+                    task.frequency_weekday,
+                    task.frequency_monthday,
+                  )}
             </p>
           </div>
           <div>
@@ -300,6 +347,16 @@ export function TaskForm({
         value={freqInterval ?? ""}
       />
       <input type="hidden" name="frequency_unit" value={freqUnit ?? ""} />
+      <input
+        type="hidden"
+        name="frequency_weekday"
+        value={freqWeekday ?? ""}
+      />
+      <input
+        type="hidden"
+        name="frequency_monthday"
+        value={freqMonthday}
+      />
 
       <div className="space-y-4">
         <Field label="What needs doing?" htmlFor="task-title">
@@ -559,7 +616,14 @@ export function TaskForm({
             When does it come round?
           </p>
           <span className="text-[10px] font-medium text-teal">
-            {isSeasonal ? seasonalLabel(season) : frequencyLabel(freqInterval, freqUnit)}
+            {isSeasonal
+              ? seasonalLabel(season)
+              : frequencyLabel(
+                  freqInterval,
+                  freqUnit,
+                  freqWeekday,
+                  freqMonthday === "" ? null : freqMonthday,
+                )}
           </span>
         </div>
 
@@ -648,6 +712,83 @@ export function TaskForm({
                 <option value="month">month(s)</option>
                 <option value="year">year(s)</option>
               </select>
+            </div>
+
+            <div className="mt-4 rounded-xl border border-line bg-paper p-3">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-muted">
+                  Set day{" "}
+                  <span className="font-medium normal-case tracking-normal text-muted/80">
+                    optional
+                  </span>
+                </p>
+                {(freqWeekday !== null || freqMonthday !== "") && (
+                  <button
+                    type="button"
+                    onClick={clearSetDay}
+                    className="text-[10px] font-semibold text-teal hover:text-deep"
+                  >
+                    Any day
+                  </button>
+                )}
+              </div>
+
+              <div className="mt-2.5 flex flex-wrap gap-1.5">
+                {WEEKDAY_OPTIONS.map((day) => {
+                  const active = freqWeekday === day.value;
+                  return (
+                    <button
+                      key={day.value}
+                      type="button"
+                      onClick={() => chooseWeekday(day.value)}
+                      aria-pressed={active}
+                      className={cn(
+                        "min-w-10 rounded-lg px-2 py-1.5 text-[10.5px] font-semibold transition-colors",
+                        active
+                          ? "bg-teal text-white"
+                          : "bg-wash text-muted hover:text-deep",
+                      )}
+                    >
+                      {day.short}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px] text-muted">
+                <label htmlFor="task-monthday">Or monthly on day</label>
+                <input
+                  id="task-monthday"
+                  type="number"
+                  min={1}
+                  max={31}
+                  value={freqMonthday}
+                  onChange={(event) =>
+                    chooseMonthday(
+                      event.target.value === ""
+                        ? ""
+                        : Number(event.target.value),
+                    )
+                  }
+                  placeholder="e.g. 15"
+                  className="h-8 w-16 rounded-lg border border-line bg-paper px-2 text-center text-[12px] text-deep focus:border-teal focus:outline-none"
+                />
+              </div>
+
+              <p className="mt-2 text-[10px] leading-4 text-muted">
+                {freqWeekday !== null
+                  ? `Next one lands on ${formatDate(
+                      nextScheduledDate(new Date(), freqWeekday, null, true) ??
+                        today,
+                      { weekday: "long", day: "numeric", month: "short" },
+                    )}.`
+                  : freqMonthday !== ""
+                    ? `Next one lands on ${formatDate(
+                        nextMonthdayDate(new Date(), Number(freqMonthday), true),
+                        { day: "numeric", month: "short" },
+                      )}.`
+                    : "Pick the day this lands on. It follows that day, not the last time it was done."}
+              </p>
             </div>
           </>
         )}

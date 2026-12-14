@@ -1,13 +1,18 @@
 import Link from "next/link";
-import { ArrowRight, Eye } from "lucide-react";
+import { ArrowRight, CalendarDays, Eye } from "lucide-react";
 import { AppNavigation } from "@/components/app-navigation";
 import { HouseholdNudges } from "@/components/household-nudges";
 import { OfflineBanner } from "@/components/offline-banner";
 import { PageTracker } from "@/components/page-tracker";
 import { requireHousehold } from "@/lib/auth";
+import {
+  getHouseholdVacations,
+  vacationsSchemaReady,
+} from "@/lib/data";
 import { showKidsCorner } from "@/lib/permissions";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
-import { routineReviewDue } from "@/lib/utils";
+import { firstName, formatDate, routineReviewDue } from "@/lib/utils";
+import { activeVacations } from "@/lib/vacations";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +32,20 @@ export default async function AppLayout({
       .eq("household_id", household.id);
     hasAreas = (count ?? 0) > 0;
   }
+
+  const vacationsReady = await vacationsSchemaReady(supabase, household.id);
+  const vacations = vacationsReady
+    ? await getHouseholdVacations(supabase, household.id)
+    : [];
+  const awayNow = activeVacations(vacations);
+  const wholeHouseAway = awayNow.find((vacation) => !vacation.member_id);
+  const memberAway = awayNow.find(
+    (vacation) => vacation.member_id === member.id,
+  );
+  const awayBanner = wholeHouseAway ?? memberAway ?? awayNow[0] ?? null;
+  const awayPerson = awayBanner?.member_id
+    ? members.find((person) => person.id === awayBanner.member_id)
+    : null;
 
   return (
     <div className="min-h-dvh bg-canvas lg:flex">
@@ -67,6 +86,22 @@ export default async function AppLayout({
                 Connect Supabase
                 <ArrowRight className="h-3 w-3" />
               </Link>
+            </div>
+          </div>
+        )}
+        {awayBanner && (
+          <div className="border-b border-[#d8e4e3] bg-[#eef4f3]">
+            <div className="mx-auto flex w-full max-w-6xl items-start gap-2 px-4 py-2.5 text-[11px] leading-5 text-[#3f6668] sm:items-center sm:px-6 lg:px-9">
+              <CalendarDays className="mt-0.5 h-3.5 w-3.5 shrink-0 sm:mt-0" />
+              <p>
+                <strong className="font-semibold">
+                  {awayPerson
+                    ? `${firstName(awayPerson.display_name)} is away`
+                    : "The whole house is away"}
+                </strong>{" "}
+                until {formatDate(awayBanner.ends_on)}. Jobs due in that window
+                have moved to the first day back.
+              </p>
             </div>
           </div>
         )}

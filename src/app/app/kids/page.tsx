@@ -3,7 +3,11 @@ import { Sparkles } from "lucide-react";
 import { KidsView } from "@/components/kids-view";
 import { PageHeader } from "@/components/ui";
 import { requireHousehold } from "@/lib/auth";
-import { getHouseholdTasks } from "@/lib/data";
+import {
+  getHouseholdRewards,
+  getHouseholdTasks,
+  rewardsSchemaReady,
+} from "@/lib/data";
 import { showKidsCorner } from "@/lib/permissions";
 
 export const metadata = { title: "Kids’ corner" };
@@ -12,6 +16,10 @@ export default async function KidsPage() {
   const { supabase, household, member, members } = await requireHousehold();
   if (!showKidsCorner(household, members)) redirect("/app");
   const tasks = await getHouseholdTasks(supabase, household.id);
+  const rewardsReady = await rewardsSchemaReady(supabase, household.id);
+  const rewards = rewardsReady
+    ? await getHouseholdRewards(supabase, household.id)
+    : [];
   const kids = members.filter((person) => person.role === "child");
 
   return (
@@ -27,7 +35,13 @@ export default async function KidsPage() {
           </div>
         }
       />
-      <KidsView kids={kids} tasks={tasks} actor={member} />
+      <KidsView
+        kids={kids}
+        tasks={tasks}
+        actor={member}
+        rewards={rewards}
+        rewardsReady={rewardsReady}
+      />
     </div>
   );
 }

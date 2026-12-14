@@ -6,6 +6,7 @@ import {
   frequencyDays,
   inSeason,
   isSnoozed,
+  nextScheduledDate,
   sortByHeat,
   taskHeat,
   toDateKey,
@@ -53,10 +54,22 @@ const monthFormat = new Intl.DateTimeFormat("en-GB", { month: "short" });
  */
 export function taskAnchorKey(task: Task): string | null {
   if (task.due_date) return task.due_date;
-  const cycle = frequencyDays(task.frequency_interval, task.frequency_unit);
-  if (!cycle) return null;
   const base = task.last_completed_at ?? task.created_at;
   if (!base) return null;
+  if (
+    task.frequency_weekday !== null &&
+    task.frequency_weekday !== undefined
+  ) {
+    return nextScheduledDate(new Date(base), task.frequency_weekday, null, true);
+  }
+  if (
+    task.frequency_monthday !== null &&
+    task.frequency_monthday !== undefined
+  ) {
+    return nextScheduledDate(new Date(base), null, task.frequency_monthday, true);
+  }
+  const cycle = frequencyDays(task.frequency_interval, task.frequency_unit);
+  if (!cycle) return null;
   return toDateKey(addDays(new Date(base), Math.round(cycle)));
 }
 

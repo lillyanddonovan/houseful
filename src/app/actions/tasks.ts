@@ -14,14 +14,24 @@ import {
   isAdult,
 } from "@/lib/permissions";
 import type { ActionState } from "@/lib/types";
+import { isMissingScheduleColumn } from "@/lib/schema";
 import {
   addDays,
   composeTaskNotes,
   frequencyDays,
+  nextScheduledDate,
+  nextTaskDueKey,
   seasonMonths,
   shareToFeed,
   toDateKey,
 } from "@/lib/utils";
+
+function withoutSetDays(payload: Record<string, unknown>) {
+  const fallback = { ...payload };
+  delete fallback.frequency_weekday;
+  delete fallback.frequency_monthday;
+  return fallback;
+}
 
 const dueDateSchema = z
   .string()
@@ -84,6 +94,8 @@ const taskSchema = z
     duration_minutes: nullableInt(1, 1440),
     frequency_interval: nullableInt(1, 365),
     frequency_unit: nullableFrequencyUnit,
+    frequency_weekday: nullableInt(0, 6),
+    frequency_monthday: nullableInt(1, 31),
     room_id: nullableUuid,
     due_date: dueDateSchema,
     status: z.enum(["todo", "in_progress", "done"]),
@@ -94,6 +106,16 @@ const taskSchema = z
         code: "custom",
         message: "Choose both how often and the unit for a repeating task.",
         path: ["frequency_interval"],
+      });
+    }
+    if (
+      (value.frequency_weekday !== null || value.frequency_monthday !== null) &&
+      (value.frequency_interval === null || value.frequency_unit === null)
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Choose how often this repeats before picking a set day.",
+        path: ["frequency_weekday"],
       });
     }
   });
@@ -119,6 +141,8 @@ function readTaskForm(formData: FormData) {
     duration_minutes: formData.get("duration_minutes"),
     frequency_interval: formData.get("frequency_interval"),
     frequency_unit: formData.get("frequency_unit"),
+    frequency_weekday: formData.get("frequency_weekday"),
+    frequency_monthday: formData.get("frequency_monthday"),
     room_id: formData.get("room_id"),
     due_date: formData.get("due_date"),
     status: formData.get("status"),
@@ -200,27 +224,53 @@ export async function createTaskAction(
   }
 
   const assigneeIds = readAssignees(formData);
-  const { data: task, error } = await context.supabase
+  const initialDue =
+    parsed.data.due_date ??
+    nextScheduledDate(
+      new Date(),
+      parsed.data.frequency_weekday,
+      parsed.data.frequency_monthday,
+      true,
+    );
+  const payload = {
+    household_id: context.household.id,
+    room_id: parsed.data.room_id,
+    title: parsed.data.title,
+    notes: parsed.data.notes,
+    category: parsed.data.category,
+    priority: parsed.data.priority,
+    points: parsed.data.points,
+    duration_minutes: parsed.data.duration_minutes,
+    frequency_interval: parsed.data.frequency_interval,
+    frequency_unit: parsed.data.frequency_unit,
+    frequency_weekday: parsed.data.frequency_weekday,
+    frequency_monthday: parsed.data.frequency_monthday,
+    due_date: initialDue,
+    status: parsed.data.status,
+    created_by: context.user.id,
+  };
+
+  let scheduleSaved = true;
+  let { data: task, error } = await context.supabase
     .from("tasks")
-    .insert({
-      household_id: context.household.id,
-      room_id: parsed.data.room_id,
-      title: parsed.data.title,
-      notes: parsed.data.notes,
-      category: parsed.data.category,
-      priority: parsed.data.priority,
-      points: parsed.data.points,
-      duration_minutes: parsed.data.duration_minutes,
-      frequency_interval: parsed.data.frequency_interval,
-      frequency_unit: parsed.data.frequency_unit,
-      due_date: parsed.data.due_date,
-      status: parsed.data.status,
-      created_by: context.user.id,
-    })
+    .insert(payload)
     .select("id")
     .single();
 
+  // Set days need the newest columns. Keep adding jobs working while the
+  // migration is waiting to be run, and tell the person what is missing.
+  if (error && isMissingScheduleColumn(error)) {
+    scheduleSaved = false;
+    const fallback = withoutSetDays(payload);
+    ({ data: task, error } = await context.supabase
+      .from("tasks")
+      .insert(fallback)
+      .select("id")
+      .single());
+  }
+
   if (error) return { error: friendlySupabaseError(error.message) };
+  if (!task) return { error: "The task could not be saved just now." };
 
   await replaceAssignees(
     context.supabase,
@@ -230,7 +280,11 @@ export async function createTaskAction(
   );
 
   refreshApp();
-  return { success: "Task added to the house." };
+  return {
+    success: scheduleSaved
+      ? "Task added to the house."
+      : "Task added. Set days will start working once the latest database update is applied.",
+  };
 }
 
 export async function updateTaskAction(
@@ -280,30 +334,53 @@ export async function updateTaskAction(
   const isDone = parsed.data.status === "done";
   const wasDone = task.status === "done";
   const now = new Date().toISOString();
-  const { error } = await context.supabase
+  const initialDue =
+    parsed.data.due_date ??
+    nextScheduledDate(
+      new Date(),
+      parsed.data.frequency_weekday,
+      parsed.data.frequency_monthday,
+      true,
+    );
+  const payload = {
+    room_id: parsed.data.room_id,
+    title: parsed.data.title,
+    notes: parsed.data.notes,
+    category: parsed.data.category,
+    priority: parsed.data.priority,
+    points: parsed.data.points,
+    duration_minutes: parsed.data.duration_minutes,
+    frequency_interval: parsed.data.frequency_interval,
+    frequency_unit: parsed.data.frequency_unit,
+    frequency_weekday: parsed.data.frequency_weekday,
+    frequency_monthday: parsed.data.frequency_monthday,
+    due_date: initialDue,
+    status: parsed.data.status,
+    completed_at: isDone ? (task.completed_at ?? now) : null,
+    completed_by: isDone ? (task.completed_by ?? context.member.id) : null,
+    last_completed_at: isDone
+      ? (task.last_completed_at ?? now)
+      : wasDone
+        ? null
+        : task.last_completed_at,
+  };
+
+  let scheduleSaved = true;
+  let { error } = await context.supabase
     .from("tasks")
-    .update({
-      room_id: parsed.data.room_id,
-      title: parsed.data.title,
-      notes: parsed.data.notes,
-      category: parsed.data.category,
-      priority: parsed.data.priority,
-      points: parsed.data.points,
-      duration_minutes: parsed.data.duration_minutes,
-      frequency_interval: parsed.data.frequency_interval,
-      frequency_unit: parsed.data.frequency_unit,
-      due_date: parsed.data.due_date,
-      status: parsed.data.status,
-      completed_at: isDone ? (task.completed_at ?? now) : null,
-      completed_by: isDone ? (task.completed_by ?? context.member.id) : null,
-      last_completed_at: isDone
-        ? (task.last_completed_at ?? now)
-        : wasDone
-          ? null
-          : task.last_completed_at,
-    })
+    .update(payload)
     .eq("id", taskId)
     .eq("household_id", context.household.id);
+
+  if (error && isMissingScheduleColumn(error)) {
+    scheduleSaved = false;
+    const fallback = withoutSetDays(payload);
+    ({ error } = await context.supabase
+      .from("tasks")
+      .update(fallback)
+      .eq("id", taskId)
+      .eq("household_id", context.household.id));
+  }
 
   if (error) return { error: friendlySupabaseError(error.message) };
 
@@ -328,7 +405,11 @@ export async function updateTaskAction(
 
   refreshApp();
   revalidatePath("/app/feed");
-  return { success: "Task updated." };
+  return {
+    success: scheduleSaved
+      ? "Task updated."
+      : "Task updated. Set days will start working once the latest database update is applied.",
+  };
 }
 
 export async function deleteTaskAction(
@@ -595,12 +676,30 @@ export async function completeTaskAction(
   if (error) return { error: friendlySupabaseError(error.message) };
 
   // Recurring jobs keep their history: this row stays done, and the next
-  // occurrence starts a fresh run so it warms up again on its own rhythm.
+  // occurrence starts a fresh run so it warms up again on its own rhythm. The
+  // database trigger normally deals the next card; this is a safety net for a
+  // database without it, and it checks first so a win is never duplicated.
   const cycle = frequencyDays(task.frequency_interval, task.frequency_unit);
-  if (cycle) {
-    const { data: next, error: spawnError } = await context.supabase
+  const recurring =
+    Boolean(cycle) ||
+    task.frequency_weekday !== null ||
+    task.frequency_monthday !== null;
+  if (recurring) {
+    const { data: recent } = await context.supabase
       .from("tasks")
-      .insert({
+      .select("id")
+      .eq("household_id", context.household.id)
+      .eq("title", task.title)
+      .eq("status", "todo")
+      .gte(
+        "created_at",
+        new Date(Date.now() - 60_000).toISOString(),
+      )
+      .limit(1);
+
+    if (!recent || recent.length === 0) {
+      const nextDue = nextTaskDueKey(task, new Date());
+      const spawnPayload = {
         household_id: context.household.id,
         room_id: task.room_id,
         title: task.title,
@@ -614,20 +713,37 @@ export async function completeTaskAction(
         duration_minutes: task.duration_minutes,
         frequency_interval: task.frequency_interval,
         frequency_unit: task.frequency_unit,
-        due_date: null,
+        frequency_weekday: task.frequency_weekday ?? null,
+        frequency_monthday: task.frequency_monthday ?? null,
+        due_date: nextDue,
         status: "todo",
         created_by: context.user.id,
-      })
-      .select("id")
-      .single();
+        last_completed_at: now,
+      };
 
-    if (!spawnError && next) {
-      await replaceAssignees(
-        context.supabase,
-        next.id,
-        context.household.id,
-        task.assignees.map((assignee) => assignee.id),
-      );
+      let { data: next, error: spawnError } = await context.supabase
+        .from("tasks")
+        .insert(spawnPayload)
+        .select("id")
+        .single();
+
+      if (spawnError && isMissingScheduleColumn(spawnError)) {
+        const fallback = withoutSetDays(spawnPayload);
+        ({ data: next, error: spawnError } = await context.supabase
+          .from("tasks")
+          .insert(fallback)
+          .select("id")
+          .single());
+      }
+
+      if (!spawnError && next) {
+        await replaceAssignees(
+          context.supabase,
+          next.id,
+          context.household.id,
+          task.assignees.map((assignee) => assignee.id),
+        );
+      }
     }
   }
 
@@ -676,7 +792,7 @@ export async function completeTaskAction(
     task_id: task.id,
     room_id: task.room_id,
     points: task.points,
-    recurring: Boolean(cycle),
+    recurring,
     on_behalf: target.id !== context.member.id,
   });
 
