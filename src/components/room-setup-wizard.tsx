@@ -739,6 +739,16 @@ export function RoomSetupWizard({
     goNext();
   };
 
+  const skipAllSuggestedTasks = () => {
+    const room = roomsWithJobs[currentRoomIndex];
+    if (!room) return;
+    setDraftTasks((current) =>
+      current.map((task) =>
+        task.roomKey === room.key ? { ...task, selected: false } : task,
+      ),
+    );
+  };
+
   const updateTask = (id: string, patch: Partial<DraftTask>) => {
     setDraftTasks((current) =>
       current.map((task) => (task.id === id ? { ...task, ...patch } : task)),
@@ -976,10 +986,10 @@ export function RoomSetupWizard({
           <div className="space-y-6">
             <div>
               <h2 className="font-display text-2xl font-medium tracking-[-0.03em] text-deep">
-                Which areas make up your home?
+                Which areas do you want to set up?
               </h2>
               <p className="mt-1.5 max-w-xl text-[12px] leading-5 text-muted">
-                Pick a few. You can add more later.
+                Pick one or a few. Next you’ll choose jobs area by area.
               </p>
             </div>
 
@@ -1318,7 +1328,19 @@ export function RoomSetupWizard({
                         {chosen} of {tasks.length} chosen
                       </span>
                     </div>
-                    <div className="mt-1 space-y-0.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 px-2 pb-2 pt-1">
+                      <p className="text-[10px] leading-4 text-muted">
+                        Untick any suggested job you don’t want to start with.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={skipAllSuggestedTasks}
+                        className="shrink-0 rounded-lg border border-line bg-paper px-2.5 py-1 text-[10px] font-semibold text-muted transition-colors hover:border-seaglass hover:text-deep"
+                      >
+                        Skip all suggested jobs in this area
+                      </button>
+                    </div>
+                    <div className="space-y-0.5">
                       {tasks.map((task) => (
                         <SetupTaskRow
                           key={task.id}
