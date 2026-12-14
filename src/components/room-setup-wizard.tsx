@@ -70,6 +70,14 @@ type DraftTask = {
 };
 
 const PREFERRED_ROOMS = ["kitchen", "bathroom", "living-room", "laundry"];
+const FEATURED_AREA_KEYS = [
+  "kitchen",
+  "living-room",
+  "bedroom",
+  "bathroom",
+  "laundry",
+  "meals-and-food",
+];
 const STEPS = ["Areas", "The jobs", "Deal the cards"];
 
 function shuffleIds(ids: string[]) {
@@ -495,9 +503,14 @@ export function RoomSetupWizard({
     () => new Set(rooms.map((room) => room.name.trim().toLowerCase())),
     [rooms],
   );
+  const [showAllAreas, setShowAllAreas] = useState(false);
   const availableSuggestions = ROOM_SUGGESTIONS.filter(
     (room) => !existingNames.has(room.name.trim().toLowerCase()),
   );
+  const featuredSuggestions = FEATURED_AREA_KEYS.map((key) =>
+    availableSuggestions.find((room) => room.key === key),
+  ).filter((room): room is (typeof availableSuggestions)[number] => Boolean(room));
+  const visibleSuggestions = showAllAreas ? availableSuggestions : featuredSuggestions;
 
   const [step, setStep] = useState(0);
   const [openRoomKey, setOpenRoomKey] = useState<string | null>(null);
@@ -947,9 +960,14 @@ export function RoomSetupWizard({
                 Which areas make up your home?
               </h2>
               <p className="mt-1.5 max-w-xl text-[12px] leading-5 text-muted">
-                Pick the spaces you actually look after. The app will suggest
-                the jobs that usually live there, with a sensible rhythm you can
-                change.
+                Start with the spaces you use most. You can rename, copy, or add
+                more areas later — we’ll suggest the jobs so you don’t have to
+                list everything yourself.
+              </p>
+              <p className="mt-2 max-w-xl text-[10.5px] leading-5 text-muted">
+                Houseful includes the planning and remembering too — the “what’s
+                running low?” and “who’s doing what?” work that is easy to miss.
+                You can keep just a few to start.
               </p>
             </div>
 
@@ -965,7 +983,7 @@ export function RoomSetupWizard({
             )}
 
             <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-              {availableSuggestions.map((suggestion) => {
+              {visibleSuggestions.map((suggestion) => {
                 const wizardRoom = suggestionRoom(suggestion.key);
                 if (!wizardRoom) return null;
                 const active = selectedRooms.some(
@@ -1028,6 +1046,19 @@ export function RoomSetupWizard({
                 );
               })}
             </div>
+
+            {availableSuggestions.length > featuredSuggestions.length && (
+              <button
+                type="button"
+                onClick={() => setShowAllAreas((value) => !value)}
+                className="w-full rounded-2xl border border-line bg-paper px-4 py-3 text-[11.5px] font-semibold text-deep transition-colors hover:border-seaglass hover:bg-wash"
+                aria-expanded={showAllAreas}
+              >
+                {showAllAreas
+                  ? "Show fewer suggested areas"
+                  : `Show all ${availableSuggestions.length} suggested areas (including household life)`}
+              </button>
+            )}
 
             <div className="rounded-3xl border border-dashed border-seaglass bg-wash/50 p-4">
               <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
