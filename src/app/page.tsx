@@ -209,7 +209,7 @@ export default function LandingPage() {
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <Check className="h-3.5 w-3.5 text-teal" />
-                  Built for the way you live together
+                  Built for one shared house
                 </span>
               </div>
             </div>
@@ -307,7 +307,7 @@ export default function LandingPage() {
         <div className="border-y border-line/70 bg-[#f1f5f4]">
           <div className="mx-auto grid max-w-6xl grid-cols-2 gap-6 px-4 py-8 sm:grid-cols-4 sm:px-6">
             {[
-              { value: "One", label: "home, shared together" },
+              { value: "One", label: "shared household, always in sync" },
               { value: "Any", label: "number of people per task" },
               { value: "Fair", label: "a split your household defines" },
               { value: "Calm", label: "list view, no noise" },

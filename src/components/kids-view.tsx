@@ -708,7 +708,7 @@ export function KidsView({
           <EmptyState
             icon={<Star className="h-6 w-6" />}
             title="No jobs here right now"
-            description={`Nothing is assigned to ${firstName(selectedKid.display_name)} at the moment. Add a chore from the house list to get them started.`}
+            description={`Nothing is assigned to ${firstName(selectedKid.display_name)} at the moment. Add a chore from your areas to get them started.`}
             action={
               <ButtonLink href="/app/areas" variant="secondary">
                 Go to the areas
