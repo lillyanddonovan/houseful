@@ -209,7 +209,7 @@ export default function LandingPage() {
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <Check className="h-3.5 w-3.5 text-teal" />
-                  Built for one shared house
+                  Built for the way you live together
                 </span>
               </div>
             </div>
@@ -226,7 +226,7 @@ export default function LandingPage() {
                       My day
                     </p>
                     <p className="mt-0.5 font-display text-xl font-medium text-deep">
-                      Welcome home, Lil.
+                      Welcome home, Alex.
                     </p>
                   </div>
                   <AvatarStack members={paletteMembers} size="sm" />
@@ -277,16 +277,13 @@ export default function LandingPage() {
                   </div>
                   <div className="rounded-2xl bg-wash p-3.5">
                     <p className="text-[9px] font-semibold uppercase tracking-[0.14em] text-muted">
-                      Fair share
+                      Agreed split
                     </p>
                     <p className="mt-1 font-display text-2xl font-medium text-deep">
-                      82
-                      <span className="font-sans text-[10px] text-muted">
-                        /100
-                      </span>
+                      50 <span className="font-sans text-[10px] text-muted">/</span> 50
                     </p>
                     <p className="mt-1 text-[9px] text-muted">
-                      work is spread well
+                      tracked 55 / 45 this week
                     </p>
                   </div>
                 </div>
@@ -310,9 +307,9 @@ export default function LandingPage() {
         <div className="border-y border-line/70 bg-[#f1f5f4]">
           <div className="mx-auto grid max-w-6xl grid-cols-2 gap-6 px-4 py-8 sm:grid-cols-4 sm:px-6">
             {[
-              { value: "One", label: "shared household, always in sync" },
+              { value: "One", label: "home, shared together" },
               { value: "Any", label: "number of people per task" },
-              { value: "Fair", label: "points credited to who did it" },
+              { value: "Fair", label: "a split your household defines" },
               { value: "Calm", label: "list view, no noise" },
             ].map((item) => (
               <div key={item.label}>
@@ -367,9 +364,9 @@ export default function LandingPage() {
         </Section>
 
         <Section
-          eyebrow="Fair share"
-          title="See how the work is spread, before it starts to feel uneven."
-          description="A gentle read on who is carrying what this week: completed points, open load, and the categories where the work sits. Not a scoreboard to win — a conversation to have."
+          eyebrow="Shared fairly"
+          title="Agree on what feels fair. See how it’s going."
+          description="Set the split that fits your household, then see how recorded contributions compare. Not a scoreboard — a calm way to make the invisible work visible."
           className="px-4 pb-16 sm:px-6 sm:pb-24"
         >
           <div
@@ -379,24 +376,23 @@ export default function LandingPage() {
             <Card className="p-5 sm:p-6">
               <div className="flex items-center justify-between">
                 <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-teal">
-                  Contribution this week
+                  Agreed vs tracked this week
                 </p>
                 <Badge className="bg-[#f6f0e3] text-[#7c6744]">
                   <Sparkles className="h-3 w-3" />
-                  Lil leading
+                  50 / 50 agreed
                 </Badge>
               </div>
               <div className="mt-5 space-y-5">
                 {[
-                  { name: "Lil", pts: 45, width: "90%", you: true },
-                  { name: "Sam", pts: 30, width: "60%", you: false },
-                  { name: "Ada", pts: 20, width: "40%", you: false },
+                  { name: "Alex", pts: 55, width: "78%", you: true, agreed: 50 },
+                  { name: "Sam", pts: 45, width: "64%", you: false, agreed: 50 },
                 ].map((row) => (
                   <div key={row.name}>
                     <div className="flex items-baseline justify-between text-[12px]">
                       <span className="font-semibold text-deep">{row.name}</span>
                       <span className="text-[11px] text-muted">
-                        {row.pts} pts
+                        Agreed {row.agreed}% · Tracked {row.pts}%
                       </span>
                     </div>
                     <div className="mt-2 h-2 overflow-hidden rounded-full bg-mist">

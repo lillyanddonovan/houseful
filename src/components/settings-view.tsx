@@ -1243,16 +1243,6 @@ export function SettingsView({
           </div>
         </Card>
 
-        <Card className="p-5">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-teal">
-            A good rule of thumb
-          </p>
-          <p className="mt-2 text-[12px] leading-6 text-muted">
-            Keep task editing open to everyone at first, then tighten it if
-            things get messy. Completion is best left to the people assigned, so
-            credit and accountability stay honest.
-          </p>
-        </Card>
 
         {member.role === "owner" && <DangerZone household={household} />}
       </div>

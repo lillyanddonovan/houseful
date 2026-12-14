@@ -110,7 +110,7 @@ export const DEMO_MEMBERS: HouseholdMember[] = [
     id: "demo-member-lil",
     household_id: DEMO_HOUSEHOLD.id,
     user_id: "demo-user-lil",
-    display_name: "Lil",
+    display_name: "Alex",
     role: "owner",
     emoji: "🌿",
     color: "#628B8D",
@@ -451,7 +451,7 @@ export const DEMO_USER = {
   id: "demo-user-lil",
   email: "lil@example.com",
   app_metadata: {},
-  user_metadata: { full_name: "Lil" },
+  user_metadata: { full_name: "Alex" },
   aud: "authenticated",
   created_at: DEMO_HOUSEHOLD.created_at,
 } as User;
@@ -465,7 +465,7 @@ export const DEMO_FEED: FeedPost[] = [
     kind: "summary",
     title: "This week at The Willow House",
     body:
-      "Lil finished 4 jobs (52 pts), including Reset the kitchen and Fold the laundry.\n" +
+      "Alex finished 4 jobs (52 pts), including Reset the kitchen and Fold the laundry.\n" +
       "Sam finished 3 jobs (38 pts), including Take out the bins and Water the plants.\n" +
       "Needs the most attention: the bathroom (deep clean is waiting) and the kitchen floor.",
     task_id: null,
