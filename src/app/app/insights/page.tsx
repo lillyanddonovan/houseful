@@ -198,6 +198,10 @@ export default async function InsightsPage() {
   const agreedTotal = adults.reduce((sum, a) => sum + (a.agreed_share_pct ?? 0), 0);
   const revealed =
     adults.length > 0 && adults.every((adult) => checkins.some((c) => c.member_id === adult.id));
+  // Defense in depth: never expose others' responses until everyone has submitted.
+  const visibleCheckins = revealed
+    ? checkins
+    : checkins.filter((c) => c.member_id === member.id);
 
   return (
     <div>
@@ -362,7 +366,7 @@ export default async function InsightsPage() {
               <FairnessCheckinCard
                 adults={adults}
                 currentMemberId={member.id}
-                checkins={checkins}
+                checkins={visibleCheckins}
                 revealed={revealed}
                 periodKey={periodKey}
               />

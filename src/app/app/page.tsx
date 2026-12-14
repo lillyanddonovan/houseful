@@ -33,7 +33,11 @@ export default async function AppHomePage() {
       : [];
   const revealed =
     adults.length > 0 && adults.every((adult) => checkins.some((c) => c.member_id === adult.id));
-  const myCheckin = checkins.find((c) => c.member_id === member.id);
+  // Defense in depth: never expose others' responses until everyone has submitted.
+  const visibleCheckins = revealed
+    ? checkins
+    : checkins.filter((c) => c.member_id === member.id);
+  const myCheckin = visibleCheckins.find((c) => c.member_id === member.id);
   const showCheckinPrompt =
     fairnessEnabled && adults.length >= 2 && member.role !== "child";
   const timeZone = (await headers()).get("x-vercel-ip-timezone");
@@ -63,7 +67,7 @@ export default async function AppHomePage() {
           <FairnessCheckinCard
             adults={adults}
             currentMemberId={member.id}
-            checkins={checkins}
+            checkins={visibleCheckins}
             revealed={revealed}
             periodKey={periodKey}
           />
