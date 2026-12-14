@@ -7,6 +7,7 @@ import {
   ChevronDown,
   ChevronUp,
   Clock,
+  Copy,
   Layers,
   Loader2,
   Pencil,
@@ -21,6 +22,7 @@ import {
   completeRoutineReviewAction,
   createRoomAction,
   deleteRoomAction,
+  duplicateRoomAction,
   updateRoomAction,
 } from "@/app/actions/rooms";
 import { Modal } from "@/components/modal";
@@ -65,6 +67,7 @@ function RoomCard({
   pendingKey,
   onAddSuggestion,
   onEdit,
+  onDuplicate,
   onDelete,
 }: {
   room: Room;
@@ -74,6 +77,7 @@ function RoomCard({
   pendingKey: string | null;
   onAddSuggestion: (suggestion: RoomTaskSuggestion) => void;
   onEdit: () => void;
+  onDuplicate: () => void;
   onDelete: () => void;
 }) {
   const [showMore, setShowMore] = useState(false);
@@ -124,6 +128,20 @@ function RoomCard({
                 aria-label={`Edit ${room.name}`}
               >
                 <Pencil className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={onDuplicate}
+                disabled={pendingKey === `duplicate-${room.id}`}
+                className="flex h-7 w-7 items-center justify-center rounded-lg text-muted transition-colors hover:bg-mist hover:text-deep disabled:opacity-50"
+                aria-label={`Duplicate ${room.name}`}
+                title="Duplicate area"
+              >
+                {pendingKey === `duplicate-${room.id}` ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5" />
+                )}
               </button>
               <button
                 type="button"
@@ -408,6 +426,20 @@ export function RoomPlanner({
     setNewRoomEmoji(room.emoji);
   };
 
+  const duplicateRoom = (room: Room) => {
+    const name = window.prompt("Name for the duplicated area", `${room.name} (copy)`);
+    if (name === null) return;
+    const trimmed = name.trim();
+    if (!trimmed) {
+      setMessage({ tone: "error", text: "Give the duplicated area a name." });
+      return;
+    }
+    const formData = new FormData();
+    formData.set("roomId", room.id);
+    formData.set("name", trimmed);
+    run(`duplicate-${room.id}`, () => duplicateRoomAction(null, formData));
+  };
+
   const removeRoom = (room: Room) => {
     if (
       !window.confirm(
@@ -554,6 +586,7 @@ export function RoomPlanner({
               pendingKey={pendingKey}
               onAddSuggestion={(suggestion) => addSuggestion(room, suggestion)}
               onEdit={() => startEdit(room)}
+              onDuplicate={() => duplicateRoom(room)}
               onDelete={() => removeRoom(room)}
             />
           ))}

@@ -554,6 +554,43 @@ export function RoomSetupWizard({
     );
   };
 
+  const duplicateSelectedRoom = (room: WizardRoom) => {
+    const key = `copy-${room.key}-${Date.now()}`;
+    const baseName = room.name.trim() || "Area";
+    const existing = new Set([
+      ...selectedRooms.map((r) => r.name.trim().toLowerCase()),
+      ...[...existingNames].map((n) => n.toLowerCase()),
+    ]);
+    let name = `${baseName} (copy)`;
+    if (existing.has(name.toLowerCase())) {
+      let i = 2;
+      while (existing.has(`${baseName} (copy ${i})`.toLowerCase())) i += 1;
+      name = `${baseName} (copy ${i})`;
+    }
+
+    // Copy tasks from the draft (if already synced) or from the suggestion.
+    const sourceDrafts = draftTasks.filter((task) => task.roomKey === room.key);
+    const source = sourceDrafts.length > 0 ? sourceDrafts : tasksForRoom(room);
+    const copiedTasks: DraftTask[] = source.map((task) => ({
+      ...task,
+      id: `${key}::${task.title}::${Math.random().toString(36).slice(2, 7)}`,
+      roomKey: key,
+      selected: task.selected,
+    }));
+
+    const nextRoom: WizardRoom = {
+      key,
+      name,
+      emoji: room.emoji,
+      copiedTasks,
+      custom: true,
+    };
+    setSelectedRooms((current) => [...current, nextRoom]);
+    if (sourceDrafts.length > 0) {
+      setDraftTasks((current) => [...current, ...copiedTasks]);
+    }
+  };
+
   const addCustomRoom = () => {
     const name = customRoomName.trim();
     if (!name) {
@@ -1146,9 +1183,19 @@ export function RoomSetupWizard({
                         onChange={(event) =>
                           renameRoom(room.key, event.target.value)
                         }
-                        className="h-7 w-36 rounded-md bg-transparent px-1 text-[11.5px] font-medium text-deep focus:bg-wash focus:outline-none"
+                        className="h-7 w-40 rounded-md border border-transparent bg-transparent px-1.5 text-[11.5px] font-medium text-deep transition-colors hover:border-line hover:bg-wash/50 focus:border-seaglass focus:bg-wash focus:outline-none"
                         aria-label={`Rename ${room.name}`}
+                        placeholder="Area name"
                       />
+                      <button
+                        type="button"
+                        onClick={() => duplicateSelectedRoom(room)}
+                        className="rounded-md px-1.5 py-1 text-[10px] font-semibold text-muted hover:bg-mist hover:text-deep"
+                        aria-label={`Duplicate ${room.name}`}
+                        title="Duplicate area"
+                      >
+                        Copy
+                      </button>
                       <button
                         type="button"
                         onClick={() => toggleRoom(room)}
@@ -1202,13 +1249,19 @@ export function RoomSetupWizard({
                     className="rounded-3xl border border-line bg-wash/50 p-2 sm:p-2.5"
                   >
                     <div className="flex items-center justify-between gap-2 px-2 py-1">
-                      <p className="flex items-center gap-2 text-[12.5px] font-semibold text-deep">
+                      <div className="flex min-w-0 items-center gap-2 text-[12.5px] font-semibold text-deep">
                         <span className="text-base" aria-hidden="true">
                           {room.emoji}
                         </span>
-                        {room.name}
-                      </p>
-                      <span className="text-[10px] text-muted">
+                        <input
+                          value={room.name}
+                          onChange={(event) => renameRoom(room.key, event.target.value)}
+                          className="min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-1 py-0.5 text-[12.5px] font-semibold text-deep transition-colors hover:border-line hover:bg-white/70 focus:border-seaglass focus:bg-white focus:outline-none"
+                          aria-label={`Rename ${room.name}`}
+                          placeholder="Area name"
+                        />
+                      </div>
+                      <span className="shrink-0 text-[10px] text-muted">
                         {chosen} of {tasks.length} chosen
                       </span>
                     </div>

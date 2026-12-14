@@ -475,6 +475,96 @@ export async function addSuggestedTaskAction(
   return { success: `${parsed.data.title} added.` };
 }
 
+export async function duplicateRoomAction(
+  _previousState: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const context = await getActionContext();
+  if ("error" in context) return { error: context.error };
+  if (!isAdmin(context.member)) {
+    return { error: "Only household admins can duplicate areas." };
+  }
+
+  const parsed = z
+    .object({
+      roomId: z.string().uuid(),
+      name: roomNameSchema,
+    })
+    .safeParse({
+      roomId: formData.get("roomId"),
+      name: formData.get("name"),
+    });
+
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Check the area." };
+  }
+
+  const { data: source } = await context.supabase
+    .from("rooms")
+    .select("id, name, emoji, sort_order")
+    .eq("id", parsed.data.roomId)
+    .eq("household_id", context.household.id)
+    .maybeSingle();
+  if (!source) return { error: "We couldn’t find that area." };
+
+  const { data: last } = await context.supabase
+    .from("rooms")
+    .select("sort_order")
+    .eq("household_id", context.household.id)
+    .order("sort_order", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  const { data: newRoom, error: roomError } = await context.supabase
+    .from("rooms")
+    .insert({
+      household_id: context.household.id,
+      name: parsed.data.name,
+      emoji: source.emoji,
+      sort_order: ((last?.sort_order as number | undefined) ?? 0) + 1,
+    })
+    .select("id")
+    .single();
+
+  if (roomError || !newRoom) {
+    return { error: friendlySupabaseError(roomError?.message ?? "Could not duplicate area.") };
+  }
+
+  const { data: sourceTasks } = await context.supabase
+    .from("tasks")
+    .select("title, notes, category, status, priority, points, duration_minutes, frequency_interval, frequency_unit, created_by")
+    .eq("household_id", context.household.id)
+    .eq("room_id", source.id)
+    .neq("status", "done");
+
+  const toCopy = (sourceTasks ?? []).filter((t) => String(t.title ?? "").trim().length > 0);
+  if (toCopy.length > 0) {
+    const { error: taskError } = await context.supabase.from("tasks").insert(
+      toCopy.map((task) => ({
+        household_id: context.household.id,
+        room_id: newRoom.id,
+        title: task.title,
+        notes: task.notes ?? null,
+        category: task.category,
+        status: "todo",
+        priority: task.priority ?? "medium",
+        points: task.points ?? 10,
+        duration_minutes: task.duration_minutes ?? null,
+        frequency_interval: task.frequency_interval ?? null,
+        frequency_unit: task.frequency_unit ?? null,
+        due_date: toDateKey(new Date()),
+        created_by: task.created_by ?? context.user.id,
+      })),
+    );
+    if (taskError) {
+      return { error: friendlySupabaseError(taskError.message) };
+    }
+  }
+
+  refreshApp();
+  return { success: `${parsed.data.name} was added.` };
+}
+
 export async function completeRoutineReviewAction(): Promise<ActionState> {
   const context = await getActionContext();
   if ("error" in context) return { error: context.error };
