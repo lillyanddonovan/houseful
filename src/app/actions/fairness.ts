@@ -161,6 +161,7 @@ export async function submitPerceivedSplitAction(
 
   if (error) return schemaError(error);
 
+  revalidatePath("/app", "layout");
   revalidatePath("/app/insights");
   return { success: "Check-in saved. You'll see everyone's view once all adults have checked in." };
 }

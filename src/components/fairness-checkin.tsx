@@ -1,7 +1,8 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { Check, Loader2 } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { submitPerceivedSplitAction } from "@/app/actions/fairness";
 import { Button, Card, inputClass } from "@/components/ui";
 import type { ActionState, FairnessCheckin, HouseholdMember } from "@/lib/types";
@@ -30,7 +31,11 @@ export function FairnessCheckinCard({
   periodKey: string;
 }) {
   const mine = checkins.find((c) => c.member_id === currentMemberId);
+  const router = useRouter();
   const [state, formAction, pending] = useActionState(submitPerceivedSplitAction, null);
+  useEffect(() => {
+    if (state?.success) router.refresh();
+  }, [state, router]);
   const [values, setValues] = useState<Record<string, string>>(() => {
     const next: Record<string, string> = {};
     for (const adult of adults) {
