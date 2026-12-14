@@ -720,6 +720,25 @@ export function RoomSetupWizard({
     setStep((current) => Math.max(0, current - 1));
   };
 
+  const roomsWithJobs = selectedRooms.filter((room) =>
+    draftTasks.some((task) => task.roomKey === room.key),
+  );
+  const currentRoomKey =
+    roomsWithJobs.find((room) => room.key === openRoomKey)?.key ??
+    roomsWithJobs[0]?.key ??
+    null;
+  const currentRoomIndex = roomsWithJobs.findIndex(
+    (room) => room.key === currentRoomKey,
+  );
+  const nextRoom = () => {
+    const next = roomsWithJobs[currentRoomIndex + 1];
+    if (next) {
+      setOpenRoomKey(next.key);
+      return;
+    }
+    goNext();
+  };
+
   const updateTask = (id: string, patch: Partial<DraftTask>) => {
     setDraftTasks((current) =>
       current.map((task) => (task.id === id ? { ...task, ...patch } : task)),
@@ -960,14 +979,7 @@ export function RoomSetupWizard({
                 Which areas make up your home?
               </h2>
               <p className="mt-1.5 max-w-xl text-[12px] leading-5 text-muted">
-                Start with the spaces you use most. You can rename, copy, or add
-                more areas later — we’ll suggest the jobs so you don’t have to
-                list everything yourself.
-              </p>
-              <p className="mt-2 max-w-xl text-[10.5px] leading-5 text-muted">
-                Houseful includes the planning and remembering too — the “what’s
-                running low?” and “who’s doing what?” work that is easy to miss.
-                You can keep just a few to start.
+                Pick a few. You can add more later.
               </p>
             </div>
 
@@ -1009,38 +1021,18 @@ export function RoomSetupWizard({
                     >
                       {suggestion.emoji}
                     </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="flex items-center justify-between gap-2">
-                        <span className="text-[13px] font-semibold">
-                          {suggestion.name}
-                        </span>
-                        <span
-                          className={cn(
-                            "flex h-4 w-4 items-center justify-center rounded-full border",
-                            active
-                              ? "border-white/60 bg-white text-deep"
-                              : "border-line text-transparent",
-                          )}
-                        >
-                          <Check className="h-2.5 w-2.5" strokeWidth={3} />
-                        </span>
-                      </span>
-                      <span
-                        className={cn(
-                          "mt-0.5 block text-[10.5px] leading-4",
-                          active ? "text-white/80" : "text-muted",
-                        )}
-                      >
-                        {suggestion.blurb}
-                      </span>
-                      <span
-                        className={cn(
-                          "mt-1.5 block text-[9.5px] font-medium uppercase tracking-[0.1em]",
-                          active ? "text-seaglass" : "text-teal",
-                        )}
-                      >
-                        {suggestion.tasks.filter((task) => task.stage === 1).length} to begin · {suggestion.tasks.length} jobs
-                      </span>
+                    <span className="min-w-0 flex-1 text-[13px] font-semibold">
+                      {suggestion.name}
+                    </span>
+                    <span
+                      className={cn(
+                        "flex h-4 w-4 shrink-0 items-center justify-center rounded-full border",
+                        active
+                          ? "border-white/60 bg-white text-deep"
+                          : "border-line text-transparent",
+                      )}
+                    >
+                      <Check className="h-2.5 w-2.5" strokeWidth={3} />
                     </span>
                   </button>
                 );
@@ -1250,96 +1242,79 @@ export function RoomSetupWizard({
           <div className="space-y-5">
             <div>
               <h2 className="font-display text-2xl font-medium tracking-[-0.03em] text-deep">
-                Pick the jobs to start with.
+                Jobs in each area.
               </h2>
               <p className="mt-1.5 max-w-xl text-[12px] leading-5 text-muted">
-                Every area has a full list ready to go. A few are ticked to
-                begin — tick or untick anything, or choose the whole list. For
-                the ones you keep, set the effort, how long it takes, how often
-                it comes round, and how clean things are right now.
+                Tick the jobs you want to start with. We’ll take you through one
+                area at a time.
               </p>
-              <div className="mt-3 rounded-2xl bg-mist/60 px-3.5 py-3 text-[11px] leading-5 text-muted">
-                <span className="font-semibold text-deep">
-                  Pick as many as you like.
-                </span>{" "}
-                We recommend starting small. Whatever you choose is spread
-                across the first month: no more than three jobs a day in the
-                first week, then enough each day to finish everything within the
-                month. Recurring jobs return on their own rhythm — a weekly job
-                comes back next week, not tomorrow. We will prompt a short
-                review every week for the first month, and you can return here
-                any time to add more.
-              </div>
             </div>
 
-            <div className="space-y-3">
-              {selectedRooms.map((room) => {
-                const tasks = draftTasks.filter((task) => task.roomKey === room.key);
-                if (tasks.length === 0) return null;
-                const chosen = tasks.filter((task) => task.selected).length;
-                const isOpen = openRoomKey === room.key;
-                return (
-                  <section
+            {roomsWithJobs.length > 1 && (
+              <div className="flex flex-wrap gap-1.5">
+                {roomsWithJobs.map((room, index) => (
+                  <button
                     key={room.key}
-                    className="rounded-3xl border border-line bg-wash/50 p-2 sm:p-2.5"
+                    type="button"
+                    onClick={() => setOpenRoomKey(room.key)}
+                    className={cn(
+                      "rounded-full border px-3 py-1.5 text-[11px] font-semibold transition-colors",
+                      room.key === currentRoomKey
+                        ? "border-deep bg-deep text-white"
+                        : "border-line bg-paper text-muted hover:border-seaglass hover:text-deep",
+                    )}
                   >
-                    <div className="flex items-center gap-2 px-2 py-1">
-                      <button
-                        type="button"
-                        onClick={() => setOpenRoomKey(isOpen ? null : room.key)}
-                        className="flex min-w-0 flex-1 items-center gap-2 text-left"
-                        aria-expanded={isOpen}
-                        aria-controls={`setup-room-${room.key}`}
-                      >
-                        <ChevronDown
-                          className={cn(
-                            "h-4 w-4 shrink-0 text-muted transition-transform",
-                            !isOpen && "-rotate-90",
-                          )}
+                    {index + 1}. {room.name || "Area"}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {roomsWithJobs.length === 0 ? (
+              <p className="rounded-2xl bg-wash px-4 py-3 text-[11.5px] text-muted">
+                No jobs to set up yet. Add one below or go back and choose an
+                area.
+              </p>
+            ) : (
+              (() => {
+                const room = roomsWithJobs[currentRoomIndex];
+                const tasks = draftTasks.filter((task) => task.roomKey === room.key);
+                const chosen = tasks.filter((task) => task.selected).length;
+                return (
+                  <section className="rounded-3xl border border-line bg-wash/50 p-2 sm:p-2.5">
+                    <div className="flex items-center justify-between gap-2 px-2 py-1">
+                      <div className="flex min-w-0 items-center gap-2 text-[12.5px] font-semibold text-deep">
+                        <span className="text-base" aria-hidden="true">{room.emoji}</span>
+                        <input
+                          value={room.name}
+                          onChange={(event) => renameRoom(room.key, event.target.value)}
+                          className="min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-1 py-0.5 text-[12.5px] font-semibold text-deep transition-colors hover:border-line hover:bg-white/70 focus:border-seaglass focus:bg-white focus:outline-none"
+                          aria-label={`Rename ${room.name}`}
+                          placeholder="Area name"
                         />
-                        <span className="text-base" aria-hidden="true">
-                          {room.emoji}
-                        </span>
-                        <span className="min-w-0 truncate text-[12.5px] font-semibold text-deep">
-                          {room.name || "Area"}
-                        </span>
-                      </button>
+                      </div>
                       <span className="shrink-0 text-[10px] text-muted">
                         {chosen} of {tasks.length} chosen
                       </span>
                     </div>
-                    {isOpen && (
-                      <div id={`setup-room-${room.key}`} className="mt-1 space-y-0.5">
-                        <div className="px-2 pb-2">
-                          <label className="text-[9.5px] font-semibold uppercase tracking-[0.12em] text-muted">
-                            Area name
-                          </label>
-                          <input
-                            value={room.name}
-                            onChange={(event) => renameRoom(room.key, event.target.value)}
-                            className="mt-1 h-8 w-full max-w-xs rounded-md border border-transparent bg-white/70 px-2 text-[12px] font-medium text-deep transition-colors hover:border-line focus:border-seaglass focus:bg-white focus:outline-none"
-                            aria-label={`Rename ${room.name}`}
-                            placeholder="Area name"
-                          />
-                        </div>
-                        {tasks.map((task) => (
-                          <SetupTaskRow
-                            key={task.id}
-                            task={task}
-                            onUpdate={(patch) => updateTask(task.id, patch)}
-                            onRemove={() =>
-                              setDraftTasks((current) =>
-                                current.filter((item) => item.id !== task.id),
-                              )
-                            }
-                          />
-                        ))}
-                      </div>
-                    )}
+                    <div className="mt-1 space-y-0.5">
+                      {tasks.map((task) => (
+                        <SetupTaskRow
+                          key={task.id}
+                          task={task}
+                          onUpdate={(patch) => updateTask(task.id, patch)}
+                          onRemove={() =>
+                            setDraftTasks((current) =>
+                              current.filter((item) => item.id !== task.id),
+                            )
+                          }
+                        />
+                      ))}
+                    </div>
                   </section>
                 );
-              })}
-            </div>
+              })()
+            )}
 
             <div className="rounded-2xl border border-dashed border-seaglass bg-wash/50 p-4">
               <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
@@ -1846,8 +1821,16 @@ export function RoomSetupWizard({
               <ArrowLeft className="h-4 w-4" />
               Back
             </Button>
-            <Button type="button" onClick={goNext}>
-              {step === 0 ? "Choose the jobs" : "Deal the cards"}
+            <Button
+              type="button"
+              onClick={step === 1 ? nextRoom : goNext}
+              disabled={step === 1 && roomsWithJobs.length === 0}
+            >
+              {step === 0
+                ? "Choose the jobs"
+                : currentRoomIndex < roomsWithJobs.length - 1
+                  ? "Next area"
+                  : "Deal the cards"}
               <ArrowRight className="h-4 w-4" />
             </Button>
           </div>
