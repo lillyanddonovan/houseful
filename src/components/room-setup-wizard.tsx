@@ -6,6 +6,7 @@ import {
   ArrowRight,
   Check,
   CheckCircle2,
+  ChevronDown,
   Clock,
   Layers,
   Loader2,
@@ -499,6 +500,7 @@ export function RoomSetupWizard({
   );
 
   const [step, setStep] = useState(0);
+  const [openRoomKey, setOpenRoomKey] = useState<string | null>(null);
   const [selectedRooms, setSelectedRooms] = useState<WizardRoom[]>(() => {
     if (rooms.length > 0) return [];
     return ROOM_SUGGESTIONS.filter((room) => PREFERRED_ROOMS.includes(room.key))
@@ -682,6 +684,7 @@ export function RoomSetupWizard({
         return;
       }
       syncDraftTasks();
+      setOpenRoomKey((current) => current ?? selectedRooms[0]?.key ?? null);
       setStep(1);
       return;
     }
@@ -1243,42 +1246,65 @@ export function RoomSetupWizard({
                 const tasks = draftTasks.filter((task) => task.roomKey === room.key);
                 if (tasks.length === 0) return null;
                 const chosen = tasks.filter((task) => task.selected).length;
+                const isOpen = openRoomKey === room.key;
                 return (
                   <section
                     key={room.key}
                     className="rounded-3xl border border-line bg-wash/50 p-2 sm:p-2.5"
                   >
-                    <div className="flex items-center justify-between gap-2 px-2 py-1">
-                      <div className="flex min-w-0 items-center gap-2 text-[12.5px] font-semibold text-deep">
+                    <div className="flex items-center gap-2 px-2 py-1">
+                      <button
+                        type="button"
+                        onClick={() => setOpenRoomKey(isOpen ? null : room.key)}
+                        className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                        aria-expanded={isOpen}
+                        aria-controls={`setup-room-${room.key}`}
+                      >
+                        <ChevronDown
+                          className={cn(
+                            "h-4 w-4 shrink-0 text-muted transition-transform",
+                            !isOpen && "-rotate-90",
+                          )}
+                        />
                         <span className="text-base" aria-hidden="true">
                           {room.emoji}
                         </span>
-                        <input
-                          value={room.name}
-                          onChange={(event) => renameRoom(room.key, event.target.value)}
-                          className="min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-1 py-0.5 text-[12.5px] font-semibold text-deep transition-colors hover:border-line hover:bg-white/70 focus:border-seaglass focus:bg-white focus:outline-none"
-                          aria-label={`Rename ${room.name}`}
-                          placeholder="Area name"
-                        />
-                      </div>
+                        <span className="min-w-0 truncate text-[12.5px] font-semibold text-deep">
+                          {room.name || "Area"}
+                        </span>
+                      </button>
                       <span className="shrink-0 text-[10px] text-muted">
                         {chosen} of {tasks.length} chosen
                       </span>
                     </div>
-                    <div className="space-y-0.5">
-                      {tasks.map((task) => (
-                        <SetupTaskRow
-                          key={task.id}
-                          task={task}
-                          onUpdate={(patch) => updateTask(task.id, patch)}
-                          onRemove={() =>
-                            setDraftTasks((current) =>
-                              current.filter((item) => item.id !== task.id),
-                            )
-                          }
-                        />
-                      ))}
-                    </div>
+                    {isOpen && (
+                      <div id={`setup-room-${room.key}`} className="mt-1 space-y-0.5">
+                        <div className="px-2 pb-2">
+                          <label className="text-[9.5px] font-semibold uppercase tracking-[0.12em] text-muted">
+                            Area name
+                          </label>
+                          <input
+                            value={room.name}
+                            onChange={(event) => renameRoom(room.key, event.target.value)}
+                            className="mt-1 h-8 w-full max-w-xs rounded-md border border-transparent bg-white/70 px-2 text-[12px] font-medium text-deep transition-colors hover:border-line focus:border-seaglass focus:bg-white focus:outline-none"
+                            aria-label={`Rename ${room.name}`}
+                            placeholder="Area name"
+                          />
+                        </div>
+                        {tasks.map((task) => (
+                          <SetupTaskRow
+                            key={task.id}
+                            task={task}
+                            onUpdate={(patch) => updateTask(task.id, patch)}
+                            onRemove={() =>
+                              setDraftTasks((current) =>
+                                current.filter((item) => item.id !== task.id),
+                              )
+                            }
+                          />
+                        ))}
+                      </div>
+                    )}
                   </section>
                 );
               })}
