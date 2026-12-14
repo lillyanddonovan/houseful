@@ -35,7 +35,6 @@ import {
   formatPoints,
   roomHeat,
   startOfWeek,
-  toDateKey,
 } from "@/lib/utils";
 import type { MemberStats } from "@/lib/types";
 
@@ -152,7 +151,8 @@ function ContributionRow({
 export default async function InsightsPage() {
   const { supabase, household, member, members } = await requireHousehold();
   const weekStart = startOfWeek();
-  const periodKey = toDateKey(weekStart);
+  // "current" = one-time check-in (redoable), not a weekly prompt.
+  const periodKey = "current";
   const [tasks, rooms, fairnessReady] = await Promise.all([
     getHouseholdTasks(supabase, household.id),
     getHouseholdRooms(supabase, household.id),

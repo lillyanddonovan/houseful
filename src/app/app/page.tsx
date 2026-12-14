@@ -11,7 +11,7 @@ import {
   getHouseholdTasks,
 } from "@/lib/data";
 import { showKidsCorner } from "@/lib/permissions";
-import { greeting, startOfWeek, toDateKey } from "@/lib/utils";
+import { greeting } from "@/lib/utils";
 
 export const metadata = { title: "Areas" };
 
@@ -25,7 +25,8 @@ export default async function AppHomePage() {
 
   const kids = members.filter((person) => person.role === "child");
   const adults = members.filter((person) => person.role !== "child");
-  const periodKey = toDateKey(startOfWeek());
+  // "current" = one-time check-in (redoable in Insights), not a weekly prompt.
+  const periodKey = "current";
   const fairnessEnabled = household.fairness_enabled ?? true;
   const checkins =
     fairnessReady && fairnessEnabled && adults.length >= 2
@@ -38,8 +39,9 @@ export default async function AppHomePage() {
     ? checkins
     : checkins.filter((c) => c.member_id === member.id);
   const myCheckin = visibleCheckins.find((c) => c.member_id === member.id);
+  // Show only at the beginning (until this adult has checked in). Redo lives in Insights.
   const showCheckinPrompt =
-    fairnessEnabled && adults.length >= 2 && member.role !== "child";
+    fairnessEnabled && adults.length >= 2 && member.role !== "child" && !myCheckin;
   const timeZone = (await headers()).get("x-vercel-ip-timezone");
 
   return (
@@ -62,7 +64,7 @@ export default async function AppHomePage() {
             This check-in needs the latest database update. Run the newest Supabase migration, then each adult can privately share how the load feels.
           </p>
         </div>
-      ) : (!myCheckin || !revealed) ? (
+      ) : (
         <div className="mb-5">
           <FairnessCheckinCard
             adults={adults}
@@ -72,7 +74,7 @@ export default async function AppHomePage() {
             periodKey={periodKey}
           />
         </div>
-      ) : null)}
+      ))}
       <RoomsHome
         rooms={rooms}
         tasks={tasks}

@@ -6,7 +6,9 @@ import { friendlySupabaseError, getActionContext } from "@/lib/action-context";
 import { isAdmin, isAdult } from "@/lib/permissions";
 import { isMissingSchemaError, SCHEMA_UPGRADE_HINT } from "@/lib/schema";
 import type { ActionState } from "@/lib/types";
-import { startOfWeek, toDateKey } from "@/lib/utils";
+// A stable period key keeps the check-in as a one-time (redoable) signal,
+// not a recurring weekly prompt.
+const CHECKIN_PERIOD_KEY = "current";
 
 const shareSchema = z.object({
   memberId: z.string().uuid(),
@@ -148,12 +150,11 @@ export async function submitPerceivedSplitAction(
     return { error: `Your check-in needs to add up to 100%. Right now it adds up to ${total}%.` };
   }
 
-  const periodKey = toDateKey(startOfWeek(new Date()));
   const { error } = await context.supabase.from("fairness_checkins").upsert(
     {
       household_id: context.household.id,
       member_id: context.member.id,
-      period_key: periodKey,
+      period_key: CHECKIN_PERIOD_KEY,
       perceived,
     },
     { onConflict: "household_id,member_id,period_key" },

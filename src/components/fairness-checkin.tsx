@@ -22,7 +22,7 @@ export function FairnessCheckinCard({
   currentMemberId,
   checkins,
   revealed,
-  periodKey,
+  periodKey: _periodKey,
 }: {
   adults: HouseholdMember[];
   currentMemberId: string;
@@ -33,8 +33,12 @@ export function FairnessCheckinCard({
   const mine = checkins.find((c) => c.member_id === currentMemberId);
   const router = useRouter();
   const [state, formAction, pending] = useActionState(submitPerceivedSplitAction, null);
+  const [editing, setEditing] = useState(false);
   useEffect(() => {
-    if (state?.success) router.refresh();
+    if (state?.success) {
+      setEditing(false);
+      router.refresh();
+    }
   }, [state, router]);
   const [values, setValues] = useState<Record<string, string>>(() => {
     const next: Record<string, string> = {};
@@ -50,6 +54,7 @@ export function FairnessCheckinCard({
     return sum + (Number.isFinite(n) && values[a.id] !== "" ? n : 0);
   }, 0);
   const submittedCount = new Set(checkins.map((c) => c.member_id)).size;
+  const showForm = !mine || editing;
 
   return (
     <Card className="p-5">
@@ -63,7 +68,7 @@ export function FairnessCheckinCard({
         Privately share how you think household responsibilities are currently divided. Your answer stays private until every adult has checked in. There are no wrong answers.
       </p>
 
-      {!mine ? (
+      {showForm ? (
         <form action={formAction} className="mt-4 space-y-3">
           {adults.map((adult) => (
             <div key={adult.id} className="flex items-center gap-3">
@@ -94,19 +99,41 @@ export function FairnessCheckinCard({
             <span className={cn("font-semibold", total !== 100 ? "text-[#98543f]" : "text-deep")}>{total}%</span>
           </div>
           <InlineMessage state={state} />
-          <Button type="submit" size="sm" disabled={pending}>
-            {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
-            Save my check-in
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button type="submit" size="sm" disabled={pending}>
+              {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+              Save my check-in
+            </Button>
+            {mine && (
+              <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(false)}>
+                Cancel
+              </Button>
+            )}
+          </div>
         </form>
       ) : (
         <div className="mt-4 rounded-xl bg-wash px-3.5 py-3 text-[11px] leading-5 text-muted">
-          <p className="font-medium text-deep">Your check-in is saved for this week.</p>
+          <p className="font-medium text-deep">Your check-in is saved.</p>
           <p className="mt-1">
             {revealed
               ? "Everyone has checked in — you can compare views below."
               : `Waiting for ${Math.max(0, adults.length - submittedCount)} more ${adults.length - submittedCount === 1 ? "person" : "people"} to check in before answers are shown.`}
           </p>
+          <button
+            type="button"
+            onClick={() => {
+              const next: Record<string, string> = {};
+              for (const adult of adults) {
+                const existing = mine?.perceived?.[adult.id];
+                next[adult.id] = typeof existing === "number" ? String(existing) : "";
+              }
+              setValues(next);
+              setEditing(true);
+            }}
+            className="mt-2 text-[10.5px] font-semibold text-teal underline-offset-2 hover:underline"
+          >
+            Redo check-in
+          </button>
         </div>
       )}
 
