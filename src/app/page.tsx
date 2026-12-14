@@ -161,7 +161,7 @@ export default function LandingPage() {
             <div className="animate-rise">
               <Badge className="border border-[#d8e4e3] bg-white/70 text-teal">
                 <Sparkles className="h-3 w-3" />
-                The shared household list
+                Shared care for your home
               </Badge>
               <h1 className="mt-4 font-display text-[clamp(2.6rem,5.4vw,4.3rem)] font-medium leading-[0.98] tracking-[-0.045em] text-deep text-balance">
                 The home you run{" "}
