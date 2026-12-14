@@ -324,7 +324,7 @@ export function RoomPlanner({
   const [addOpen, setAddOpen] = useState(false);
   const [editingRoom, setEditingRoom] = useState<Room | null>(null);
   const [newRoomName, setNewRoomName] = useState("");
-  const [newRoomEmoji, setNewRoomEmoji] = useState("🏠");
+  const [newRoomEmoji, setNewRoomEmoji] = useState("");
 
   const reviewDue = routineReviewDue(household);
   const reviewDate = nextReviewDate(household);
@@ -403,7 +403,7 @@ export function RoomPlanner({
     }
     const formData = new FormData();
     formData.set("name", newRoomName);
-    formData.set("emoji", newRoomEmoji.trim() || "🏠");
+    formData.set("emoji", newRoomEmoji.trim());
     if (room) formData.set("roomId", room.id);
 
     run(room ? `update-${room.id}` : "create-room", async () => {
@@ -412,7 +412,7 @@ export function RoomPlanner({
         : await createRoomAction(null, formData);
       if (!result?.error) {
         setNewRoomName("");
-        setNewRoomEmoji("🏠");
+        setNewRoomEmoji("");
         setAddOpen(false);
         setEditingRoom(null);
       }
@@ -472,7 +472,7 @@ export function RoomPlanner({
     setAddOpen(false);
     setEditingRoom(null);
     setNewRoomName("");
-    setNewRoomEmoji("🏠");
+    setNewRoomEmoji("");
   };
 
   const modalOpen = addOpen || Boolean(editingRoom);
@@ -548,7 +548,7 @@ export function RoomPlanner({
             variant="secondary"
             onClick={() => {
               setNewRoomName("");
-              setNewRoomEmoji("🏠");
+              setNewRoomEmoji("");
               setAddOpen(true);
             }}
           >
@@ -625,9 +625,22 @@ export function RoomPlanner({
           </Field>
           <div>
             <p className="mb-2 text-[12px] font-semibold uppercase tracking-[0.12em] text-muted">
-              Emoji
+              Emoji — optional
             </p>
             <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => setNewRoomEmoji("")}
+                className={cn(
+                  "h-9 rounded-xl border px-3 text-[10.5px] font-semibold transition-colors",
+                  newRoomEmoji === ""
+                    ? "border-deep bg-deep text-white"
+                    : "border-line bg-paper text-muted hover:border-seaglass hover:text-deep",
+                )}
+                aria-pressed={newRoomEmoji === ""}
+              >
+                No emoji
+              </button>
               {ROOM_EMOJIS.map((emoji) => (
                 <button
                   key={emoji}
@@ -640,6 +653,7 @@ export function RoomPlanner({
                       : "border-line bg-paper hover:border-seaglass",
                   )}
                   aria-label={`Use ${emoji}`}
+                  title={`Use ${emoji}`}
                 >
                   {emoji}
                 </button>
@@ -651,13 +665,13 @@ export function RoomPlanner({
                 value={newRoomEmoji}
                 onChange={(event) => setNewRoomEmoji(event.target.value)}
                 maxLength={12}
-                placeholder="Or type your own"
+                placeholder="Type any emoji"
                 aria-label="Custom area emoji"
                 aria-describedby="room-emoji-hint"
                 className={cn(inputClass, "h-9 w-36 text-center text-lg")}
               />
               <p id="room-emoji-hint" className="text-[10px] leading-4 text-muted">
-                Use your phone’s emoji keyboard for anything else.
+                Tap an emoji to choose it, or type your own. Leave empty for no emoji.
               </p>
             </div>
           </div>

@@ -14,7 +14,7 @@ import type { ActionState, RoomSetupPayload } from "@/lib/types";
 
 type ActionClient = Awaited<ReturnType<typeof createClient>>;
 
-const emojiSchema = z.string().trim().min(1).max(12).default("🏠");
+const emojiSchema = z.string().trim().max(12).default("🏠");
 const roomNameSchema = z
   .string()
   .trim()

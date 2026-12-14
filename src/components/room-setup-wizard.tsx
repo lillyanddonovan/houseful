@@ -522,7 +522,7 @@ export function RoomSetupWizard({
   });
   const [draftTasks, setDraftTasks] = useState<DraftTask[]>([]);
   const [customRoomName, setCustomRoomName] = useState("");
-  const [customRoomEmoji, setCustomRoomEmoji] = useState("🏠");
+  const [customRoomEmoji, setCustomRoomEmoji] = useState("");
   const [addMode, setAddMode] = useState<"new" | "duplicate">("new");
   const [duplicateSource, setDuplicateSource] = useState("");
   const [duplicateName, setDuplicateName] = useState("");
@@ -626,7 +626,7 @@ export function RoomSetupWizard({
       {
         key: `custom-${Date.now()}`,
         name,
-        emoji: customRoomEmoji.trim() || "🏠",
+        emoji: customRoomEmoji.trim(),
         custom: true,
       },
     ]);
@@ -1085,7 +1085,23 @@ export function RoomSetupWizard({
               {addMode === "new" ? (
                 <div className="mt-3 flex flex-col gap-2 sm:flex-row">
                   <div className="flex min-w-0 flex-1 flex-col gap-2">
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
+                      Emoji for this area — optional
+                    </p>
                     <div className="flex flex-wrap gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setCustomRoomEmoji("")}
+                        className={cn(
+                          "h-8 rounded-lg border px-2 text-[10.5px] font-semibold transition-colors",
+                          customRoomEmoji === ""
+                            ? "border-deep bg-deep text-white"
+                            : "border-line bg-paper text-muted hover:border-seaglass hover:text-deep",
+                        )}
+                        aria-pressed={customRoomEmoji === ""}
+                      >
+                        No emoji
+                      </button>
                       {ROOM_EMOJIS.slice(0, 10).map((emoji) => (
                         <button
                           key={emoji}
@@ -1098,6 +1114,7 @@ export function RoomSetupWizard({
                               : "border-line bg-paper hover:border-seaglass",
                           )}
                           aria-label={`Use ${emoji}`}
+                          title={`Use ${emoji}`}
                         >
                           {emoji}
                         </button>
@@ -1107,10 +1124,14 @@ export function RoomSetupWizard({
                       value={customRoomEmoji}
                       onChange={(event) => setCustomRoomEmoji(event.target.value)}
                       maxLength={12}
-                      placeholder="Or type your own emoji"
+                      placeholder="Type any emoji (or leave empty)"
                       className={cn(inputClass, "h-8 w-full text-center text-base sm:w-44")}
                       aria-label="Custom area emoji"
+                      aria-describedby="setup-emoji-hint"
                     />
+                    <p id="setup-emoji-hint" className="text-[10px] leading-4 text-muted">
+                      Tap an emoji to choose it, or use your keyboard to type your own. “No emoji” is fine.
+                    </p>
                   </div>
                   <div className="flex gap-2">
                     <input
