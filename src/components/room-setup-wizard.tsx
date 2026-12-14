@@ -69,16 +69,16 @@ type DraftTask = {
   custom?: boolean;
 };
 
-const PREFERRED_ROOMS = ["kitchen", "bathroom", "living-room", "laundry"];
-const FEATURED_AREA_KEYS = [
+const PREFERRED_ROOMS = [
   "kitchen",
+  "bathroom",
   "living-room",
   "bedroom",
-  "bathroom",
   "laundry",
   "meals-and-food",
 ];
-const STEPS = ["Areas", "The jobs", "Deal the cards"];
+const FEATURED_AREA_KEYS = PREFERRED_ROOMS;
+const STEPS = ["Areas & jobs", "Deal the cards"];
 
 function shuffleIds(ids: string[]) {
   const copy = [...ids];
@@ -98,6 +98,20 @@ function suggestionRoom(suggestionKey: string): WizardRoom | null {
     emoji: suggestion.emoji,
     suggestionKey: suggestion.key,
   };
+}
+
+function initialSetupRoom(rooms: Room[]): WizardRoom | null {
+  const existing = new Set(
+    rooms.map((room) => room.name.trim().toLowerCase()),
+  );
+  for (const key of PREFERRED_ROOMS) {
+    const suggestion = ROOM_SUGGESTIONS.find((room) => room.key === key);
+    if (!suggestion || existing.has(suggestion.name.trim().toLowerCase())) {
+      continue;
+    }
+    return suggestionRoom(suggestion.key);
+  }
+  return null;
 }
 
 function tasksForRoom(room: WizardRoom): DraftTask[] {
@@ -504,29 +518,26 @@ export function RoomSetupWizard({
     [rooms],
   );
   const [showAllAreas, setShowAllAreas] = useState(false);
-  const availableSuggestions = ROOM_SUGGESTIONS.filter(
-    (room) => !existingNames.has(room.name.trim().toLowerCase()),
-  );
-  const featuredSuggestions = FEATURED_AREA_KEYS.map((key) =>
-    availableSuggestions.find((room) => room.key === key),
-  ).filter((room): room is (typeof availableSuggestions)[number] => Boolean(room));
-  const visibleSuggestions = showAllAreas ? availableSuggestions : featuredSuggestions;
-
   const [step, setStep] = useState(0);
-  const [openRoomKey, setOpenRoomKey] = useState<string | null>(null);
+  const [activeRoomKey, setActiveRoomKey] = useState<string | null>(
+    () => initialSetupRoom(rooms)?.key ?? null,
+  );
+  const [addingArea, setAddingArea] = useState(
+    () => initialSetupRoom(rooms) === null,
+  );
   const [selectedRooms, setSelectedRooms] = useState<WizardRoom[]>(() => {
-    if (rooms.length > 0) return [];
-    return ROOM_SUGGESTIONS.filter((room) => PREFERRED_ROOMS.includes(room.key))
-      .map((room) => suggestionRoom(room.key))
-      .filter((room): room is WizardRoom => Boolean(room));
+    const room = initialSetupRoom(rooms);
+    return room ? [room] : [];
   });
-  const [draftTasks, setDraftTasks] = useState<DraftTask[]>([]);
+  const [draftTasks, setDraftTasks] = useState<DraftTask[]>(() => {
+    const room = initialSetupRoom(rooms);
+    return room ? tasksForRoom(room) : [];
+  });
   const [customRoomName, setCustomRoomName] = useState("");
   const [customRoomEmoji, setCustomRoomEmoji] = useState("");
   const [addMode, setAddMode] = useState<"new" | "duplicate">("new");
   const [duplicateSource, setDuplicateSource] = useState("");
   const [duplicateName, setDuplicateName] = useState("");
-  const [taskRoom, setTaskRoom] = useState("");
   const [taskTitle, setTaskTitle] = useState("");
   const [taskCategory, setTaskCategory] = useState<TaskCategory>("cleaning");
   const [taskPoints, setTaskPoints] = useState(10);
@@ -554,13 +565,38 @@ export function RoomSetupWizard({
     (task) => task.selected && task.title.trim().length > 0,
   );
   const currentPlayer = players.length ? players[turn % players.length] : null;
+  const currentRoom =
+    selectedRooms.find((room) => room.key === activeRoomKey) ??
+    selectedRooms[0] ??
+    null;
+  const currentRoomIndex = currentRoom
+    ? selectedRooms.findIndex((room) => room.key === currentRoom.key)
+    : -1;
+  const hasPreviousArea = currentRoomIndex > 0;
+  const hasNextArea =
+    currentRoomIndex >= 0 && currentRoomIndex < selectedRooms.length - 1;
 
-  const toggleRoom = (room: WizardRoom) => {
-    setSelectedRooms((current) =>
-      current.some((item) => item.key === room.key)
-        ? current.filter((item) => item.key !== room.key)
-        : [...current, room],
-    );
+  const takenNames = new Set([
+    ...existingNames,
+    ...selectedRooms.map((room) => room.name.trim().toLowerCase()),
+  ]);
+  const availableSuggestions = ROOM_SUGGESTIONS.filter(
+    (room) => !takenNames.has(room.name.trim().toLowerCase()),
+  );
+  const featuredSuggestions = FEATURED_AREA_KEYS.map((key) =>
+    availableSuggestions.find((room) => room.key === key),
+  ).filter((room): room is (typeof availableSuggestions)[number] => Boolean(room));
+  const visibleSuggestions = showAllAreas ? availableSuggestions : featuredSuggestions;
+
+  const addSuggestionRoom = (suggestionKey: string) => {
+    const room = suggestionRoom(suggestionKey);
+    if (!room) return;
+    const newTasks = tasksForRoom(room);
+    setSelectedRooms((current) => [...current, room]);
+    setDraftTasks((current) => [...current, ...newTasks]);
+    setActiveRoomKey(room.key);
+    setAddingArea(false);
+    setWizardError(null);
   };
 
   const renameRoom = (key: string, name: string) => {
@@ -572,18 +608,13 @@ export function RoomSetupWizard({
   const duplicateSelectedRoom = (room: WizardRoom) => {
     const key = `copy-${room.key}-${Date.now()}`;
     const baseName = room.name.trim() || "Area";
-    const existing = new Set([
-      ...selectedRooms.map((r) => r.name.trim().toLowerCase()),
-      ...[...existingNames].map((n) => n.toLowerCase()),
-    ]);
     let name = `${baseName} (copy)`;
-    if (existing.has(name.toLowerCase())) {
+    if (takenNames.has(name.toLowerCase())) {
       let i = 2;
-      while (existing.has(`${baseName} (copy ${i})`.toLowerCase())) i += 1;
+      while (takenNames.has(`${baseName} (copy ${i})`.toLowerCase())) i += 1;
       name = `${baseName} (copy ${i})`;
     }
 
-    // Copy tasks from the draft (if already synced) or from the suggestion.
     const sourceDrafts = draftTasks.filter((task) => task.roomKey === room.key);
     const source = sourceDrafts.length > 0 ? sourceDrafts : tasksForRoom(room);
     const copiedTasks: DraftTask[] = source.map((task) => ({
@@ -601,9 +632,10 @@ export function RoomSetupWizard({
       custom: true,
     };
     setSelectedRooms((current) => [...current, nextRoom]);
-    if (sourceDrafts.length > 0) {
-      setDraftTasks((current) => [...current, ...copiedTasks]);
-    }
+    setDraftTasks((current) => [...current, ...copiedTasks]);
+    setActiveRoomKey(key);
+    setAddingArea(false);
+    setWizardError(null);
   };
 
   const addCustomRoom = () => {
@@ -612,26 +644,24 @@ export function RoomSetupWizard({
       setWizardError("Give the area a name first.");
       return;
     }
-    if (
-      selectedRooms.some(
-        (room) => room.name.trim().toLowerCase() === name.toLowerCase(),
-      ) ||
-      existingNames.has(name.toLowerCase())
-    ) {
+    if (takenNames.has(name.toLowerCase())) {
       setWizardError("That area is already in the house.");
       return;
     }
+    const key = `custom-${Date.now()}`;
     setSelectedRooms((current) => [
       ...current,
       {
-        key: `custom-${Date.now()}`,
+        key,
         name,
         emoji: customRoomEmoji.trim(),
         custom: true,
       },
     ]);
+    setActiveRoomKey(key);
+    setAddingArea(false);
     setCustomRoomName("");
-    setCustomRoomEmoji("🏠");
+    setCustomRoomEmoji("");
     setWizardError(null);
   };
 
@@ -642,12 +672,7 @@ export function RoomSetupWizard({
       return;
     }
     const name = duplicateName.trim() || `${source.name} copy`;
-    if (
-      selectedRooms.some(
-        (room) => room.name.trim().toLowerCase() === name.toLowerCase(),
-      ) ||
-      existingNames.has(name.toLowerCase())
-    ) {
+    if (takenNames.has(name.toLowerCase())) {
       setWizardError("That area is already in the house.");
       return;
     }
@@ -667,84 +692,72 @@ export function RoomSetupWizard({
       },
     ]);
     setDraftTasks((current) => [...current, ...copied]);
+    setActiveRoomKey(key);
+    setAddingArea(false);
     setDuplicateSource("");
     setDuplicateName("");
     setWizardError(null);
   };
 
-  const syncDraftTasks = () => {
-    setDraftTasks((current) => {
-      const kept = current.filter((task) =>
-        selectedRooms.some((room) => room.key === task.roomKey),
+  const removeArea = (room: WizardRoom) => {
+    const index = selectedRooms.findIndex((item) => item.key === room.key);
+    const remaining = selectedRooms.filter((item) => item.key !== room.key);
+    setSelectedRooms(remaining);
+    setDraftTasks((current) =>
+      current.filter((task) => task.roomKey !== room.key),
+    );
+    if (remaining.length === 0) {
+      setActiveRoomKey(null);
+      setAddingArea(true);
+    } else {
+      setActiveRoomKey(
+        remaining[Math.min(index, remaining.length - 1)].key,
       );
-      const next = [...kept];
-      for (const room of selectedRooms) {
-        for (const task of tasksForRoom(room)) {
-          if (!next.some((existing) => existing.id === task.id)) {
-            next.push(task);
-          }
-        }
-      }
-      return next;
-    });
+      setAddingArea(false);
+    }
+    setWizardError(null);
   };
 
-  const goNext = () => {
+  const goToPreviousArea = () => {
+    if (!hasPreviousArea) return;
+    setActiveRoomKey(selectedRooms[currentRoomIndex - 1].key);
+    setAddingArea(false);
     setWizardError(null);
-    if (step === 0) {
-      if (selectedRooms.length === 0) {
-        setWizardError("Choose at least one area to get started.");
-        return;
-      }
-      syncDraftTasks();
-      setOpenRoomKey((current) => current ?? selectedRooms[0]?.key ?? null);
-      setStep(1);
+  };
+
+  const goToNextArea = () => {
+    if (!hasNextArea) return;
+    setActiveRoomKey(selectedRooms[currentRoomIndex + 1].key);
+    setAddingArea(false);
+    setWizardError(null);
+  };
+
+  const goToDeal = () => {
+    setWizardError(null);
+    if (selectedDraftTasks.length === 0) {
+      setWizardError("Keep at least one job on the table.");
       return;
     }
-    if (step === 1) {
-      if (selectedDraftTasks.length === 0) {
-        setWizardError("Keep at least one job on the table.");
-        return;
-      }
-      setAssignments({});
-      setSetAsideIds([]);
-      setDealHistory([]);
-      setDeckOrder(selectedDraftTasks.map((task) => task.id));
-      setTurn(0);
-      setStep(2);
-    }
+    setAssignments({});
+    setSetAsideIds([]);
+    setDealHistory([]);
+    setDeckOrder(selectedDraftTasks.map((task) => task.id));
+    setTurn(0);
+    setStep(1);
   };
 
-  const goBack = () => {
+  const backToAreas = () => {
     setWizardError(null);
-    setStep((current) => Math.max(0, current - 1));
-  };
-
-  const roomsWithJobs = selectedRooms.filter((room) =>
-    draftTasks.some((task) => task.roomKey === room.key),
-  );
-  const currentRoomKey =
-    roomsWithJobs.find((room) => room.key === openRoomKey)?.key ??
-    roomsWithJobs[0]?.key ??
-    null;
-  const currentRoomIndex = roomsWithJobs.findIndex(
-    (room) => room.key === currentRoomKey,
-  );
-  const nextRoom = () => {
-    const next = roomsWithJobs[currentRoomIndex + 1];
-    if (next) {
-      setOpenRoomKey(next.key);
-      return;
-    }
-    goNext();
+    setActiveRoomKey((current) => current ?? selectedRooms[0]?.key ?? null);
+    setAddingArea(false);
+    setStep(0);
   };
 
   const skipAllSuggestedTasks = () => {
-    const room = roomsWithJobs[currentRoomIndex];
-    if (!room) return;
+    if (!currentRoom) return;
     setDraftTasks((current) =>
       current.map((task) =>
-        task.roomKey === room.key ? { ...task, selected: false } : task,
+        task.roomKey === currentRoom.key ? { ...task, selected: false } : task,
       ),
     );
   };
@@ -757,15 +770,15 @@ export function RoomSetupWizard({
 
   const addCustomTask = () => {
     const title = taskTitle.trim();
-    if (!title || !taskRoom) {
-      setWizardError("Pick an area and name the job.");
+    if (!title || !currentRoom) {
+      setWizardError("Name the job first.");
       return;
     }
     setDraftTasks((current) => [
       ...current,
       {
         id: `custom-${Date.now()}-${current.length}`,
-        roomKey: taskRoom,
+        roomKey: currentRoom.key,
         title,
         notes: null,
         category: taskCategory,
@@ -983,286 +996,389 @@ export function RoomSetupWizard({
         )}
 
         {step === 0 && (
-          <div className="space-y-6">
-            <div>
-              <h2 className="font-display text-2xl font-medium tracking-[-0.03em] text-deep">
-                Which areas do you want to set up?
-              </h2>
-              <p className="mt-1.5 max-w-xl text-[12px] leading-5 text-muted">
-                Pick one or a few. Next you’ll choose jobs area by area.
-              </p>
-            </div>
-
-            {rooms.length > 0 && (
-              <div className="rounded-2xl bg-wash p-3.5 text-[11px] text-muted">
-                Already set up:{" "}
-                <span className="font-medium text-deep">
-                  {rooms.map((room) => `${room.emoji} ${room.name}`).join(" · ")}
-                </span>
-                . You can add more areas here, or manage their jobs in{" "}
-                <span className="font-medium text-deep">Areas</span>.
-              </div>
-            )}
-
-            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-              {visibleSuggestions.map((suggestion) => {
-                const wizardRoom = suggestionRoom(suggestion.key);
-                if (!wizardRoom) return null;
-                const active = selectedRooms.some(
-                  (room) => room.key === wizardRoom.key,
-                );
-                return (
-                  <button
-                    key={suggestion.key}
-                    type="button"
-                    onClick={() => toggleRoom(wizardRoom)}
-                    className={cn(
-                      "flex items-start gap-3 rounded-2xl border p-3 text-left transition-all",
-                      active
-                        ? "border-deep bg-deep text-white shadow-soft"
-                        : "border-line bg-paper text-deep hover:border-seaglass hover:bg-wash",
-                    )}
-                  >
-                    <span
-                      className={cn(
-                        "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xl",
-                        active ? "bg-white/10" : "bg-mist",
-                      )}
-                    >
-                      {suggestion.emoji}
-                    </span>
-                    <span className="min-w-0 flex-1 text-[13px] font-semibold">
-                      {suggestion.name}
-                    </span>
-                    <span
-                      className={cn(
-                        "flex h-4 w-4 shrink-0 items-center justify-center rounded-full border",
-                        active
-                          ? "border-white/60 bg-white text-deep"
-                          : "border-line text-transparent",
-                      )}
-                    >
-                      <Check className="h-2.5 w-2.5" strokeWidth={3} />
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {availableSuggestions.length > featuredSuggestions.length && (
-              <button
-                type="button"
-                onClick={() => setShowAllAreas((value) => !value)}
-                className="w-full rounded-2xl border border-line bg-paper px-4 py-3 text-[11.5px] font-semibold text-deep transition-colors hover:border-seaglass hover:bg-wash"
-                aria-expanded={showAllAreas}
-              >
-                {showAllAreas
-                  ? "Show fewer suggested areas"
-                  : `Show all ${availableSuggestions.length} suggested areas (including household life)`}
-              </button>
-            )}
-
-            <div className="rounded-3xl border border-dashed border-seaglass bg-wash/50 p-4">
-              <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
-                  Add an area
-                </p>
-                <div className="inline-flex rounded-full border border-line bg-paper p-0.5">
-                  {(
-                    [
-                      ["new", "New area"],
-                      ["duplicate", "Duplicate existing"],
-                    ] as const
-                  ).map(([value, label]) => (
-                    <button
-                      key={value}
-                      type="button"
-                      onClick={() => setAddMode(value)}
-                      className={cn(
-                        "rounded-full px-3 py-1 text-[10.5px] font-semibold transition-colors",
-                        addMode === value
-                          ? "bg-deep text-white"
-                          : "text-muted hover:text-deep",
-                      )}
-                      aria-pressed={addMode === value}
-                    >
-                      {label}
-                    </button>
-                  ))}
+          <div className="space-y-5">
+            {addingArea || !currentRoom ? (
+              <div className="space-y-4">
+                <div>
+                  <h2 className="font-display text-2xl font-medium tracking-[-0.03em] text-deep">
+                    Add the next area
+                  </h2>
+                  <p className="mt-1.5 text-[12px] leading-5 text-muted">
+                    Pick a suggested area, or make your own.
+                  </p>
                 </div>
-              </div>
 
-              {addMode === "new" ? (
-                <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-                  <div className="flex min-w-0 flex-1 flex-col gap-2">
-                    <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
-                      Emoji for this area — optional
+                {availableSuggestions.length > 0 && (
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
+                      Suggested areas
                     </p>
-                    <div className="flex flex-wrap gap-1">
-                      <button
-                        type="button"
-                        onClick={() => setCustomRoomEmoji("")}
-                        className={cn(
-                          "h-8 rounded-lg border px-2 text-[10.5px] font-semibold transition-colors",
-                          customRoomEmoji === ""
-                            ? "border-deep bg-deep text-white"
-                            : "border-line bg-paper text-muted hover:border-seaglass hover:text-deep",
-                        )}
-                        aria-pressed={customRoomEmoji === ""}
-                      >
-                        No emoji
-                      </button>
-                      {ROOM_EMOJIS.slice(0, 10).map((emoji) => (
+                    <div className="mt-2 grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
+                      {visibleSuggestions.map((suggestion) => (
                         <button
-                          key={emoji}
+                          key={suggestion.key}
                           type="button"
-                          onClick={() => setCustomRoomEmoji(emoji)}
-                          className={cn(
-                            "flex h-8 w-8 items-center justify-center rounded-lg border text-base transition-colors",
-                            customRoomEmoji === emoji
-                              ? "border-deep bg-deep"
-                              : "border-line bg-paper hover:border-seaglass",
-                          )}
-                          aria-label={`Use ${emoji}`}
-                          title={`Use ${emoji}`}
+                          onClick={() => addSuggestionRoom(suggestion.key)}
+                          className="flex items-center gap-2 rounded-xl border border-line bg-paper px-3 py-2 text-left text-[12px] font-semibold text-deep transition-colors hover:border-seaglass hover:bg-wash"
                         >
-                          {emoji}
+                          <span className="text-base" aria-hidden="true">
+                            {suggestion.emoji}
+                          </span>
+                          <span className="min-w-0 truncate">
+                            {suggestion.name}
+                          </span>
                         </button>
                       ))}
                     </div>
-                    <input
-                      value={customRoomEmoji}
-                      onChange={(event) => setCustomRoomEmoji(event.target.value)}
-                      maxLength={12}
-                      placeholder="Type any emoji (or leave empty)"
-                      className={cn(inputClass, "h-8 w-full text-center text-base sm:w-44")}
-                      aria-label="Custom area emoji"
-                      aria-describedby="setup-emoji-hint"
-                    />
-                    <p id="setup-emoji-hint" className="text-[10px] leading-4 text-muted">
-                      Tap an emoji to choose it, or use your keyboard to type your own. “No emoji” is fine.
-                    </p>
+                    {availableSuggestions.length > featuredSuggestions.length && (
+                      <button
+                        type="button"
+                        onClick={() => setShowAllAreas((value) => !value)}
+                        className="mt-2 text-[10.5px] font-semibold text-teal underline-offset-2 hover:underline"
+                        aria-expanded={showAllAreas}
+                      >
+                        {showAllAreas
+                          ? "Show fewer suggested areas"
+                          : `Show all ${availableSuggestions.length} suggested areas`}
+                      </button>
+                    )}
                   </div>
-                  <div className="flex gap-2">
+                )}
+
+                <div className="rounded-3xl border border-dashed border-seaglass bg-wash/50 p-4">
+                  <div className="inline-flex rounded-full border border-line bg-paper p-0.5">
+                    {(
+                      [
+                        ["new", "New area"],
+                        ["duplicate", "Duplicate existing"],
+                      ] as const
+                    ).map(([value, label]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        onClick={() => setAddMode(value)}
+                        className={cn(
+                          "rounded-full px-3 py-1 text-[10.5px] font-semibold transition-colors",
+                          addMode === value
+                            ? "bg-deep text-white"
+                            : "text-muted hover:text-deep",
+                        )}
+                        aria-pressed={addMode === value}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {addMode === "new" ? (
+                    <div className="mt-3 space-y-2">
+                      <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
+                        Emoji — optional
+                      </p>
+                      <div className="flex flex-wrap gap-1">
+                        <button
+                          type="button"
+                          onClick={() => setCustomRoomEmoji("")}
+                          className={cn(
+                            "h-8 rounded-lg border px-2 text-[10.5px] font-semibold transition-colors",
+                            customRoomEmoji === ""
+                              ? "border-deep bg-deep text-white"
+                              : "border-line bg-paper text-muted hover:border-seaglass hover:text-deep",
+                          )}
+                          aria-pressed={customRoomEmoji === ""}
+                        >
+                          No emoji
+                        </button>
+                        {ROOM_EMOJIS.slice(0, 10).map((emoji) => (
+                          <button
+                            key={emoji}
+                            type="button"
+                            onClick={() => setCustomRoomEmoji(emoji)}
+                            className={cn(
+                              "flex h-8 w-8 items-center justify-center rounded-lg border text-base transition-colors",
+                              customRoomEmoji === emoji
+                                ? "border-deep bg-deep"
+                                : "border-line bg-paper hover:border-seaglass",
+                            )}
+                            aria-label={`Use ${emoji}`}
+                            title={`Use ${emoji}`}
+                          >
+                            {emoji}
+                          </button>
+                        ))}
+                      </div>
+                      <input
+                        value={customRoomEmoji}
+                        onChange={(event) => setCustomRoomEmoji(event.target.value)}
+                        maxLength={12}
+                        placeholder="Type any emoji (or leave empty)"
+                        className={cn(inputClass, "h-8 w-full text-center text-base sm:w-48")}
+                        aria-label="Custom area emoji"
+                        aria-describedby="setup-emoji-hint"
+                      />
+                      <p id="setup-emoji-hint" className="text-[10px] leading-4 text-muted">
+                        Tap an emoji to choose it, or type your own. “No emoji” is fine.
+                      </p>
+                      <div className="flex gap-2">
+                        <input
+                          value={customRoomName}
+                          onChange={(event) => setCustomRoomName(event.target.value)}
+                          placeholder="e.g. Childcare"
+                          className={cn(inputClass, "h-9 flex-1")}
+                          aria-label="New area name"
+                        />
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          onClick={addCustomRoom}
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                          Add
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="mt-3 space-y-2">
+                      <select
+                        value={duplicateSource}
+                        onChange={(event) => {
+                          const id = event.target.value;
+                          setDuplicateSource(id);
+                          const source = rooms.find((room) => room.id === id);
+                          setDuplicateName(source ? `${source.name} copy` : "");
+                        }}
+                        className={cn(selectClass, "h-9 py-0")}
+                        aria-label="Area to copy"
+                      >
+                        <option value="">Choose an area to copy</option>
+                        {rooms.map((room) => (
+                          <option key={room.id} value={room.id}>
+                            {room.emoji} {room.name}
+                          </option>
+                        ))}
+                      </select>
+                      <div className="flex gap-2">
+                        <input
+                          value={duplicateName}
+                          onChange={(event) => setDuplicateName(event.target.value)}
+                          placeholder="e.g. Second bedroom"
+                          className={cn(inputClass, "h-9 flex-1")}
+                          aria-label="Name for the copied area"
+                        />
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          onClick={addDuplicateRoom}
+                          disabled={rooms.length === 0}
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                          Add
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {selectedRooms.length > 0 && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setAddingArea(false)}
+                  >
+                    <ArrowLeft className="h-4 w-4" />
+                    Back to {currentRoom?.name}
+                  </Button>
+                )}
+              </div>
+            ) : (
+              <div className="space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="text-lg" aria-hidden="true">
+                      {currentRoom.emoji}
+                    </span>
                     <input
-                      value={customRoomName}
-                      onChange={(event) => setCustomRoomName(event.target.value)}
-                      placeholder="e.g. Childcare"
-                      className={cn(inputClass, "h-9 flex-1 sm:w-44")}
-                      aria-label="New area name"
+                      value={currentRoom.name}
+                      onChange={(event) => renameRoom(currentRoom.key, event.target.value)}
+                      className="min-w-0 rounded-md border border-transparent bg-transparent px-1 py-0.5 font-display text-xl font-medium tracking-[-0.02em] text-deep transition-colors hover:border-line hover:bg-wash/50 focus:border-seaglass focus:bg-wash focus:outline-none"
+                      aria-label={`Rename ${currentRoom.name}`}
+                      placeholder="Area name"
                     />
-                    <Button
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] text-muted">
+                      Area {currentRoomIndex + 1} of {selectedRooms.length}
+                    </span>
+                    <button
                       type="button"
-                      size="sm"
-                      variant="secondary"
-                      onClick={addCustomRoom}
+                      onClick={() => duplicateSelectedRoom(currentRoom)}
+                      className="rounded-md px-2 py-1 text-[10px] font-semibold text-muted hover:bg-mist hover:text-deep"
+                      aria-label={`Copy ${currentRoom.name}`}
                     >
-                      <Plus className="h-3.5 w-3.5" />
-                      Add
-                    </Button>
+                      Copy
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => removeArea(currentRoom)}
+                      className="flex h-6 w-6 items-center justify-center rounded-md text-muted hover:bg-mist hover:text-deep"
+                      aria-label={`Remove ${currentRoom.name}`}
+                      title="Remove area"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
                   </div>
                 </div>
-              ) : (
-                <div className="mt-3 space-y-2.5">
-                  <label className="block">
-                    <span className="block text-[9.5px] font-semibold uppercase tracking-[0.14em] text-muted">
-                      Type
-                    </span>
+
+                <p className="text-[12px] leading-5 text-muted">
+                  Tick the jobs you want to start with in this area.
+                </p>
+
+                {(() => {
+                  const tasks = draftTasks.filter(
+                    (task) => task.roomKey === currentRoom.key,
+                  );
+                  return (
+                    <section className="rounded-3xl border border-line bg-wash/50 p-2 sm:p-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2 px-2 pb-2 pt-1">
+                        <p className="text-[10px] leading-4 text-muted">
+                          Untick any suggested job you don’t want to start with.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={skipAllSuggestedTasks}
+                          className="shrink-0 rounded-lg border border-line bg-paper px-2.5 py-1 text-[10px] font-semibold text-muted transition-colors hover:border-seaglass hover:text-deep"
+                        >
+                          Skip all suggested jobs in this area
+                        </button>
+                      </div>
+                      {tasks.length === 0 ? (
+                        <p className="rounded-xl bg-paper px-3 py-2 text-[11px] text-muted">
+                          No suggested jobs yet. Add one below.
+                        </p>
+                      ) : (
+                        <div className="space-y-0.5">
+                          {tasks.map((task) => (
+                            <SetupTaskRow
+                              key={task.id}
+                              task={task}
+                              onUpdate={(patch) => updateTask(task.id, patch)}
+                              onRemove={() =>
+                                setDraftTasks((current) =>
+                                  current.filter((item) => item.id !== task.id),
+                                )
+                              }
+                            />
+                          ))}
+                        </div>
+                      )}
+                    </section>
+                  );
+                })()}
+
+                <div className="rounded-2xl border border-dashed border-seaglass bg-wash/50 p-4">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
+                    Add a job in {currentRoom.name}
+                  </p>
+                  <div className="mt-2 flex gap-2">
+                    <input
+                      value={taskTitle}
+                      onChange={(event) => setTaskTitle(event.target.value)}
+                      placeholder="What needs doing?"
+                      className={cn(inputClass, "h-9 flex-1")}
+                      aria-label="New job title"
+                    />
+                    <Button type="button" size="sm" variant="secondary" onClick={addCustomTask}>
+                      <Plus className="h-3.5 w-3.5" />
+                      Add job
+                    </Button>
+                  </div>
+                  <div className="mt-2 grid gap-2 sm:grid-cols-[1fr_1fr_1fr_1.2fr]">
                     <select
-                      value={duplicateSource}
-                      onChange={(event) => {
-                        const id = event.target.value;
-                        setDuplicateSource(id);
-                        const source = rooms.find((room) => room.id === id);
-                        setDuplicateName(source ? `${source.name} copy` : "");
-                      }}
-                      className={cn(selectClass, "mt-1 h-9 py-0")}
-                      aria-label="Area to copy"
+                      value={taskCategory}
+                      onChange={(event) =>
+                        setTaskCategory(event.target.value as TaskCategory)
+                      }
+                      className={cn(selectClass, "h-9 py-0")}
+                      aria-label="Category"
                     >
-                      <option value="">Choose an area to copy</option>
-                      {rooms.map((room) => (
-                        <option key={room.id} value={room.id}>
-                          {room.emoji} {room.name}
+                      {CATEGORY_ORDER.map((category) => (
+                        <option key={category} value={category}>
+                          {CATEGORY_META[category].emoji} {CATEGORY_META[category].label}
                         </option>
                       ))}
                     </select>
-                  </label>
-                  <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
-                    <label className="flex-1">
-                      <span className="block text-[9.5px] font-semibold uppercase tracking-[0.14em] text-muted">
-                        Name
-                      </span>
+                    <label className="flex h-9 items-center gap-1 rounded-xl border border-line bg-paper px-2 text-[11px] text-muted">
+                      <Star className="h-3 w-3 fill-[#d3a35d] text-[#d3a35d]" />
                       <input
-                        value={duplicateName}
-                        onChange={(event) => setDuplicateName(event.target.value)}
-                        placeholder="e.g. Second bedroom"
-                        className={cn(inputClass, "mt-1 h-9")}
-                        aria-label="Name for the copied area"
+                        type="number"
+                        min={1}
+                        max={1000}
+                        value={taskPoints}
+                        onChange={(event) => setTaskPoints(Number(event.target.value) || 1)}
+                        className="w-12 bg-transparent text-center font-semibold text-deep focus:outline-none"
+                        aria-label="New task points"
                       />
+                      points
                     </label>
+                    <label className="flex h-9 items-center gap-1 rounded-xl border border-line bg-paper px-2 text-[11px] text-muted">
+                      <Clock className="h-3 w-3" />
+                      <input
+                        type="number"
+                        min={1}
+                        max={1440}
+                        value={taskDuration}
+                        onChange={(event) =>
+                          setTaskDuration(Number(event.target.value) || 1)
+                        }
+                        className="w-12 bg-transparent text-center font-semibold text-deep focus:outline-none"
+                        aria-label="New task minutes"
+                      />
+                      min
+                    </label>
+                    <FrequencyEditor
+                      interval={taskInterval}
+                      unit={taskUnit}
+                      onChange={(interval, unit) => {
+                        setTaskInterval(interval ?? 1);
+                        setTaskUnit(unit ?? "week");
+                      }}
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-col-reverse gap-2 border-t border-line pt-4 sm:flex-row sm:items-center sm:justify-between">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={goToPreviousArea}
+                    disabled={!hasPreviousArea}
+                  >
+                    <ArrowLeft className="h-4 w-4" />
+                    Previous area
+                  </Button>
+                  <div className="flex flex-wrap items-center justify-end gap-2">
                     <Button
                       type="button"
-                      size="sm"
                       variant="secondary"
-                      onClick={addDuplicateRoom}
-                      disabled={rooms.length === 0}
+                      onClick={() => {
+                        setAddingArea(true);
+                        setWizardError(null);
+                      }}
                     >
                       <Plus className="h-3.5 w-3.5" />
-                      Add
+                      Add another area
+                    </Button>
+                    <Button
+                      type="button"
+                      onClick={hasNextArea ? goToNextArea : goToDeal}
+                    >
+                      {hasNextArea ? "Next area" : "Deal the cards"}
+                      <ArrowRight className="h-4 w-4" />
                     </Button>
                   </div>
-                  <p className="text-[10px] leading-4 text-muted">
-                    Copies every open job in that area, with the same effort,
-                    timing and rhythm. You can change anything afterwards.
-                  </p>
-                </div>
-              )}
-            </div>
-
-            {selectedRooms.length > 0 && (
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
-                  Areas in your setup
-                </p>
-                <p className="mt-1 text-[10.5px] text-muted">
-                  Rename any area to match your home — for example “Bedroom” to
-                  “Master bedroom”.
-                </p>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {selectedRooms.map((room) => (
-                    <div
-                      key={room.key}
-                      className="flex items-center gap-1 rounded-xl border border-line bg-paper py-1 pl-2 pr-1"
-                    >
-                      <span className="text-sm">{room.emoji}</span>
-                      <input
-                        value={room.name}
-                        onChange={(event) =>
-                          renameRoom(room.key, event.target.value)
-                        }
-                        className="h-7 w-40 rounded-md border border-transparent bg-transparent px-1.5 text-[11.5px] font-medium text-deep transition-colors hover:border-line hover:bg-wash/50 focus:border-seaglass focus:bg-wash focus:outline-none"
-                        aria-label={`Rename ${room.name}`}
-                        placeholder="Area name"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => duplicateSelectedRoom(room)}
-                        className="rounded-md px-1.5 py-1 text-[10px] font-semibold text-muted hover:bg-mist hover:text-deep"
-                        aria-label={`Duplicate ${room.name}`}
-                        title="Duplicate area"
-                      >
-                        Copy
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => toggleRoom(room)}
-                        className="flex h-6 w-6 items-center justify-center rounded-md text-muted hover:bg-mist hover:text-deep"
-                        aria-label={`Remove ${room.name}`}
-                      >
-                        <X className="h-3 w-3" />
-                      </button>
-                    </div>
-                  ))}
                 </div>
               </div>
             )}
@@ -1270,182 +1386,6 @@ export function RoomSetupWizard({
         )}
 
         {step === 1 && (
-          <div className="space-y-5">
-            <div>
-              <h2 className="font-display text-2xl font-medium tracking-[-0.03em] text-deep">
-                Jobs in each area.
-              </h2>
-              <p className="mt-1.5 max-w-xl text-[12px] leading-5 text-muted">
-                Tick the jobs you want to start with. We’ll take you through one
-                area at a time.
-              </p>
-            </div>
-
-            {roomsWithJobs.length > 1 && (
-              <div className="flex flex-wrap gap-1.5">
-                {roomsWithJobs.map((room, index) => (
-                  <button
-                    key={room.key}
-                    type="button"
-                    onClick={() => setOpenRoomKey(room.key)}
-                    className={cn(
-                      "rounded-full border px-3 py-1.5 text-[11px] font-semibold transition-colors",
-                      room.key === currentRoomKey
-                        ? "border-deep bg-deep text-white"
-                        : "border-line bg-paper text-muted hover:border-seaglass hover:text-deep",
-                    )}
-                  >
-                    {index + 1}. {room.name || "Area"}
-                  </button>
-                ))}
-              </div>
-            )}
-
-            {roomsWithJobs.length === 0 ? (
-              <p className="rounded-2xl bg-wash px-4 py-3 text-[11.5px] text-muted">
-                No jobs to set up yet. Add one below or go back and choose an
-                area.
-              </p>
-            ) : (
-              (() => {
-                const room = roomsWithJobs[currentRoomIndex];
-                const tasks = draftTasks.filter((task) => task.roomKey === room.key);
-                const chosen = tasks.filter((task) => task.selected).length;
-                return (
-                  <section className="rounded-3xl border border-line bg-wash/50 p-2 sm:p-2.5">
-                    <div className="flex items-center justify-between gap-2 px-2 py-1">
-                      <div className="flex min-w-0 items-center gap-2 text-[12.5px] font-semibold text-deep">
-                        <span className="text-base" aria-hidden="true">{room.emoji}</span>
-                        <input
-                          value={room.name}
-                          onChange={(event) => renameRoom(room.key, event.target.value)}
-                          className="min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-1 py-0.5 text-[12.5px] font-semibold text-deep transition-colors hover:border-line hover:bg-white/70 focus:border-seaglass focus:bg-white focus:outline-none"
-                          aria-label={`Rename ${room.name}`}
-                          placeholder="Area name"
-                        />
-                      </div>
-                      <span className="shrink-0 text-[10px] text-muted">
-                        {chosen} of {tasks.length} chosen
-                      </span>
-                    </div>
-                    <div className="flex flex-wrap items-center justify-between gap-2 px-2 pb-2 pt-1">
-                      <p className="text-[10px] leading-4 text-muted">
-                        Untick any suggested job you don’t want to start with.
-                      </p>
-                      <button
-                        type="button"
-                        onClick={skipAllSuggestedTasks}
-                        className="shrink-0 rounded-lg border border-line bg-paper px-2.5 py-1 text-[10px] font-semibold text-muted transition-colors hover:border-seaglass hover:text-deep"
-                      >
-                        Skip all suggested jobs in this area
-                      </button>
-                    </div>
-                    <div className="space-y-0.5">
-                      {tasks.map((task) => (
-                        <SetupTaskRow
-                          key={task.id}
-                          task={task}
-                          onUpdate={(patch) => updateTask(task.id, patch)}
-                          onRemove={() =>
-                            setDraftTasks((current) =>
-                              current.filter((item) => item.id !== task.id),
-                            )
-                          }
-                        />
-                      ))}
-                    </div>
-                  </section>
-                );
-              })()
-            )}
-
-            <div className="rounded-2xl border border-dashed border-seaglass bg-wash/50 p-4">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
-                Add a job of your own
-              </p>
-              <div className="mt-2 grid gap-2 sm:grid-cols-[1.4fr_1fr_auto]">
-                <input
-                  value={taskTitle}
-                  onChange={(event) => setTaskTitle(event.target.value)}
-                  placeholder="What needs doing?"
-                  className={cn(inputClass, "h-9")}
-                  aria-label="New job title"
-                />
-                <select
-                  value={taskRoom}
-                  onChange={(event) => setTaskRoom(event.target.value)}
-                  className={cn(selectClass, "h-9 py-0")}
-                  aria-label="Area"
-                >
-                  <option value="">Choose an area</option>
-                  {selectedRooms.map((room) => (
-                    <option key={room.key} value={room.key}>
-                      {room.emoji} {room.name}
-                    </option>
-                  ))}
-                </select>
-                <Button type="button" size="sm" variant="secondary" onClick={addCustomTask}>
-                  <Plus className="h-3.5 w-3.5" />
-                  Add job
-                </Button>
-              </div>
-              <div className="mt-2 grid gap-2 sm:grid-cols-[1fr_1fr_1fr_1.2fr]">
-                <select
-                  value={taskCategory}
-                  onChange={(event) =>
-                    setTaskCategory(event.target.value as TaskCategory)
-                  }
-                  className={cn(selectClass, "h-9 py-0")}
-                  aria-label="Category"
-                >
-                  {CATEGORY_ORDER.map((category) => (
-                    <option key={category} value={category}>
-                      {CATEGORY_META[category].emoji} {CATEGORY_META[category].label}
-                    </option>
-                  ))}
-                </select>
-                <label className="flex h-9 items-center gap-1 rounded-xl border border-line bg-paper px-2 text-[11px] text-muted">
-                  <Star className="h-3 w-3 fill-[#d3a35d] text-[#d3a35d]" />
-                  <input
-                    type="number"
-                    min={1}
-                    max={1000}
-                    value={taskPoints}
-                    onChange={(event) => setTaskPoints(Number(event.target.value) || 1)}
-                    className="w-12 bg-transparent text-center font-semibold text-deep focus:outline-none"
-                    aria-label="New task points"
-                  />
-                  points
-                </label>
-                <label className="flex h-9 items-center gap-1 rounded-xl border border-line bg-paper px-2 text-[11px] text-muted">
-                  <Clock className="h-3 w-3" />
-                  <input
-                    type="number"
-                    min={1}
-                    max={1440}
-                    value={taskDuration}
-                    onChange={(event) =>
-                      setTaskDuration(Number(event.target.value) || 1)
-                    }
-                    className="w-12 bg-transparent text-center font-semibold text-deep focus:outline-none"
-                    aria-label="New task minutes"
-                  />
-                  min
-                </label>
-                <FrequencyEditor
-                  interval={taskInterval}
-                  unit={taskUnit}
-                  onChange={(interval, unit) => {
-                    setTaskInterval(interval ?? 1);
-                    setTaskUnit(unit ?? "week");
-                  }}
-                />
-              </div>
-            </div>
-          </div>
-        )}
-
-        {step === 2 && (
           <div className="space-y-5">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
               <div>
@@ -1824,9 +1764,9 @@ export function RoomSetupWizard({
             <form action={formAction} className="space-y-3">
               <input type="hidden" name="payload" value={JSON.stringify(payload)} />
               <div className="flex flex-col-reverse gap-2 border-t border-line pt-4 sm:flex-row sm:items-center sm:justify-between">
-                <Button type="button" variant="ghost" onClick={goBack}>
+                <Button type="button" variant="ghost" onClick={backToAreas}>
                   <ArrowLeft className="h-4 w-4" />
-                  Back to the jobs
+                  Back to areas
                 </Button>
                 <div className="flex items-center gap-2 sm:justify-end">
                   <Button
@@ -1850,32 +1790,6 @@ export function RoomSetupWizard({
                 </p>
               )}
             </form>
-          </div>
-        )}
-
-        {step < 2 && (
-          <div className="mt-6 flex flex-col-reverse gap-2 border-t border-line pt-4 sm:flex-row sm:items-center sm:justify-between">
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={goBack}
-              disabled={step === 0}
-            >
-              <ArrowLeft className="h-4 w-4" />
-              Back
-            </Button>
-            <Button
-              type="button"
-              onClick={step === 1 ? nextRoom : goNext}
-              disabled={step === 1 && roomsWithJobs.length === 0}
-            >
-              {step === 0
-                ? "Choose the jobs"
-                : currentRoomIndex < roomsWithJobs.length - 1
-                  ? "Next area"
-                  : "Deal the cards"}
-              <ArrowRight className="h-4 w-4" />
-            </Button>
           </div>
         )}
 

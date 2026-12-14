@@ -25,7 +25,7 @@ export default async function SetupPage() {
       <PageHeader
         eyebrow="Area setup"
         title="Give every job a place to live."
-        description="Walk through the house area by area. Pick the spaces that matter, choose the jobs that fit, and share them out across the household."
+        description="One area at a time. Pick its jobs, then add the next."
         action={
           <div className="flex flex-wrap items-center gap-2">
             <ButtonLink href="/app/areas" variant="secondary" size="sm">
@@ -92,12 +92,8 @@ export default async function SetupPage() {
       )}
 
       <div className="mt-5 rounded-2xl bg-mist/60 px-4 py-3.5 text-[11px] leading-5 text-muted">
-        <span className="font-semibold text-deep">One month, not one night.</span>{" "}
-        Pick as many jobs as you like. We recommend starting small. Whatever you
-        choose is spread across the first month: no more than three jobs a day in
-        the first week, then enough each day to finish everything within the
-        month. We will prompt a short review every week for the first month, then
-        settle into the usual two-month rhythm.
+        <span className="font-semibold text-deep">Start small.</span>{" "}
+        Chosen jobs are spread across the first month. You can add more later.
       </div>
     </div>
   );
