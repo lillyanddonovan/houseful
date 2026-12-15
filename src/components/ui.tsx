@@ -244,14 +244,15 @@ export function ProgressBar({
 }
 
 const ATTENTION_TONES = [
-  { min: 85, bar: "bg-[#b85a4a]", text: "text-[#9c4537]" },
-  { min: 65, bar: "bg-[#c97e4c]", text: "text-[#9c523e]" },
-  { min: 40, bar: "bg-[#d3a35d]", text: "text-[#7e5c2c]" },
-  { min: 0, bar: "bg-[#679c7e]", text: "text-[#46765b]" },
-];
+  { min: 85, bar: "bg-[#b85a4a]", text: "text-[#9c4537]", label: "Red" },
+  { min: 65, bar: "bg-[#d97845]", text: "text-[#a6532a]", label: "Orange" },
+  { min: 40, bar: "bg-[#d3a35d]", text: "text-[#7e5c2c]", label: "Yellow" },
+  { min: 20, bar: "bg-[#7fb08a]", text: "text-[#4f7a60]", label: "Green" },
+  { min: 0,  bar: "bg-[#5cc7a3]", text: "text-[#2f7a61]", label: "Shiny green" },
+] as const;
 
 export function attentionTone(score: number) {
-  return ATTENTION_TONES.find((tone) => score >= tone.min) ?? ATTENTION_TONES[3];
+  return ATTENTION_TONES.find((tone) => score >= tone.min) ?? ATTENTION_TONES[4];
 }
 
 export function AttentionBar({

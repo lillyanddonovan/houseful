@@ -105,9 +105,10 @@ describe("taskHeat", () => {
       }),
       REFERENCE,
     );
-    assert.equal(heat.tone, "critical");
+    // 10 days elapsed on a 7-day cycle = 3 days overdue (43% over) => Orange/overdue.
+    assert.equal(heat.tone, "hot");
     assert.equal(heat.daysOverdue, 3);
-    assert.ok(heat.score >= 85);
+    assert.ok(heat.score >= 65);
   });
 
   it("respects an explicit due date when there is no rhythm", () => {
@@ -116,7 +117,7 @@ describe("taskHeat", () => {
       REFERENCE,
     );
     assert.equal(heat.daysOverdue, 3);
-    assert.ok(heat.score >= 80);
+    assert.ok(heat.score >= 65);
   });
 
   it("keeps a scheduled job calm until its day", () => {
@@ -137,8 +138,8 @@ describe("taskHeat", () => {
       REFERENCE,
     );
 
-    assert.ok(tomorrow.score < 65);
-    assert.ok(today.score >= 65);
+    assert.ok(tomorrow.score < 40);
+    assert.ok(today.score >= 40); // due today = yellow (beginning to fall behind)
     assert.ok(today.score > tomorrow.score);
   });
 

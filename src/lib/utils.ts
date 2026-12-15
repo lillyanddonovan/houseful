@@ -493,10 +493,83 @@ export function formatMinutes(minutes: number) {
   return rest === 0 ? `${hours} hr` : `${hours} hr ${rest} min`;
 }
 
-function heatFromProgress(progress: number) {
-  if (progress <= 0) return 0;
-  if (progress <= 1) return Math.round(progress * 80);
-  return Math.round(80 + clamp((progress - 1) / 0.5, 0, 1) * 20);
+export type EffortLevel = 1 | 2 | 3;
+
+/** Consistent time-and-effort points: light=1x, medium=2x, heavy=3x minutes. */
+export function pointsForEffortMinutes(
+  effort: EffortLevel,
+  durationMinutes: number,
+) {
+  const minutes = clamp(Math.round(durationMinutes || 5), 1, 240);
+  const raw = effort * minutes;
+  // Round to nearest 5 for friendly numbers; keep within sensible bounds.
+  return clamp(Math.round(raw / 5) * 5 || 5, 5, 120);
+}
+
+export function effortFromPointsDuration(
+  points: number,
+  durationMinutes: number | null | undefined,
+): EffortLevel {
+  const minutes = Math.max(1, durationMinutes || 10);
+  const ratio = points / minutes;
+  if (ratio >= 2.5) return 3;
+  if (ratio >= 1.5) return 2;
+  return 1;
+}
+
+/**
+ * Auto-calculate an agreed/expected split from assigned responsibility points.
+ * Includes adult members only (fairness is an adult concept in this app).
+ */
+export function assignedPointsSplit(
+  members: HouseholdMember[],
+  tasks: Task[],
+) {
+  const adults = members.filter(
+    (m) => m.role === "owner" || m.role === "admin" || m.role === "adult",
+  );
+  const totals = new Map<string, number>();
+  for (const adult of adults) totals.set(adult.id, 0);
+
+  for (const task of tasks) {
+    if (task.status === "done") continue;
+    const assignees = (task.assignees ?? []).filter((a) => totals.has(a.id));
+    if (assignees.length === 0) continue;
+    const share = task.points / assignees.length;
+    for (const assignee of assignees) {
+      totals.set(assignee.id, (totals.get(assignee.id) ?? 0) + share);
+    }
+  }
+
+  const totalPoints = [...totals.values()].reduce((sum, v) => sum + v, 0);
+  const result = new Map<string, number>();
+  if (adults.length === 0) return result;
+
+  if (totalPoints <= 0) {
+    const even = Math.floor(100 / adults.length);
+    let remainder = 100 - even * adults.length;
+    for (const adult of adults) {
+      result.set(adult.id, even + (remainder > 0 ? 1 : 0));
+      if (remainder > 0) remainder -= 1;
+    }
+    return result;
+  }
+
+  // Largest-remainder rounding to total exactly 100.
+  const raw = adults.map((adult) => {
+    const points = totals.get(adult.id) ?? 0;
+    const exact = (points / totalPoints) * 100;
+    const floor = Math.floor(exact);
+    return { id: adult.id, floor, remainder: exact - floor };
+  });
+  let remaining = 100 - raw.reduce((sum, r) => sum + r.floor, 0);
+  raw.sort((a, b) => b.remainder - a.remainder);
+  const pct = new Map<string, number>();
+  for (const r of raw) {
+    pct.set(r.id, r.floor + (remaining > 0 ? 1 : 0));
+    if (remaining > 0) remaining -= 1;
+  }
+  return pct;
 }
 
 function relativeLastDone(value: string | null) {
@@ -613,10 +686,25 @@ export function inSeason(task: Task, reference = new Date()) {
   return months.includes(reference.getMonth() + 1);
 }
 
+function heatFromProgress(progress: number) {
+  // Map progress (0 = just done, 1 = due, >1 overdue) to a 0-100 score.
+  // Thresholds are proportional to the recurrence interval (the caller computes
+  // progress relative to the cycle), so a daily job reaches "due" in 1 day and
+  // a monthly job in ~30 days.
+  if (progress <= 0) return 0;
+  if (progress < 0.5) return Math.round((progress / 0.5) * 19); // shiny green
+  if (progress < 0.9) return Math.round(20 + ((progress - 0.5) / 0.4) * 19); // green
+  if (progress < 1.15) return Math.round(40 + ((progress - 0.9) / 0.25) * 24); // yellow
+  if (progress < 1.6) return Math.round(65 + ((progress - 1.15) / 0.45) * 19); // orange
+  return Math.round(85 + clamp((progress - 1.6) / 0.9, 0, 1) * 15); // red
+}
 
 /**
- * Priority is never typed in by hand. It is derived from how long it has been
- * since the job was last done compared with how often it should happen.
+ * Centralized responsibility status calculation.
+ *
+ * Status is proportional to the recurrence interval (not fixed days). Progress
+ * is measured as elapsed time / cycle length, so a daily job deteriorates much
+ * faster than a monthly one. When a due date exists it is the plan of record.
  */
 export function taskHeat(task: Task, reference = new Date()): TaskHeat {
   const today = toDateKey(reference);
@@ -636,23 +724,24 @@ export function taskHeat(task: Task, reference = new Date()): TaskHeat {
 
   const cycle = frequencyDays(task.frequency_interval, task.frequency_unit);
   const dueIn = task.due_date ? daysBetween(today, task.due_date) : null;
-  // A repeating job that has never been done starts its clock when it is
+  // A repeating job that has never been done starts its clock when it was
   // created, so it still warms up on its own rhythm.
   const lastDoneAt = task.last_completed_at ?? task.created_at;
   const daysSinceLast = lastDoneAt
     ? Math.max(0, daysBetween(toDateKey(new Date(lastDoneAt)), today))
     : null;
 
+  // Progress: 0 = just done, 1 = due now, >1 = overdue. Proportional to cycle.
   let progress = 0;
   if (dueIn !== null) {
-    // An explicit due date is the plan of record. Keep future jobs calm until
-    // their day, then let them turn red and keep climbing while overdue.
-    progress =
-      dueIn <= 0
-        ? 1 + Math.max(0, -dueIn) / 14
-        : Math.max(0, 1 - dueIn / 3);
+    const window = cycle ?? 7;
+    // 1 - dueIn/window => 0 when a full cycle remains, 1 when due today.
+    progress = 1 - dueIn / window;
   } else if (cycle && daysSinceLast !== null) {
     progress = daysSinceLast / cycle;
+  } else if (daysSinceLast !== null) {
+    // One-off with no due date: stay calm unless it's very old.
+    progress = 0;
   }
 
   const score = task.status === "done" ? 0 : clamp(heatFromProgress(progress), 0, 100);
@@ -667,20 +756,24 @@ export function taskHeat(task: Task, reference = new Date()): TaskHeat {
             ? "warming"
             : "cool";
 
+  const daysOverdue =
+    dueIn !== null
+      ? Math.max(0, -dueIn)
+      : cycle && daysSinceLast !== null
+        ? Math.max(0, daysSinceLast - cycle)
+        : 0;
+
   return {
     score,
     tone,
     label: {
       cool: "On track",
-      warming: "Coming due",
+      warming: "Coming up",
       warm: "Due soon",
-      hot: "Due now",
-      critical: "Overdue",
+      hot: "Overdue",
+      critical: "Very overdue",
     }[tone],
-    daysOverdue:
-      dueIn !== null ? Math.max(0, -dueIn) : cycle && daysSinceLast !== null
-        ? Math.max(0, daysSinceLast - cycle)
-        : 0,
+    daysOverdue,
     lastDoneLabel: relativeLastDone(task.last_completed_at),
   };
 }

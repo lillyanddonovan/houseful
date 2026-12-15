@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useMemo, useState } from "react";
+import { useActionState, useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -37,17 +37,22 @@ import {
   clamp,
   cn,
   daysBetween,
+  effortFromPointsDuration,
   frequencyDays,
   frequencyLabel,
+  pointsForEffortMinutes,
   toDateKey,
   todayKey,
 } from "@/lib/utils";
+import type { EffortLevel } from "@/lib/utils";
 
 type WizardRoom = {
   key: string;
   name: string;
   emoji: string;
   suggestionKey?: string;
+  /** Existing saved room being edited in setup. */
+  existingRoomId?: string;
   /** Jobs copied from an existing room when duplicating. */
   copiedTasks?: DraftTask[];
   custom?: boolean;
@@ -55,6 +60,8 @@ type WizardRoom = {
 
 type DraftTask = {
   id: string;
+  /** Existing saved task id when editing. */
+  taskId?: string;
   roomKey: string;
   title: string;
   notes: string | null;
@@ -89,12 +96,25 @@ function shuffleIds(ids: string[]) {
   return copy;
 }
 
-function suggestionRoom(suggestionKey: string): WizardRoom | null {
+function uniqueRoomName(name: string, takenNames: Set<string>) {
+  const base = name.trim() || "Area";
+  if (!takenNames.has(base.toLowerCase())) return base;
+  let i = 2;
+  while (takenNames.has(`${base} ${i}`.toLowerCase())) i += 1;
+  return `${base} ${i}`;
+}
+
+function suggestionRoom(suggestionKey: string, takenNames: Set<string>): WizardRoom | null {
   const suggestion = ROOM_SUGGESTIONS.find((room) => room.key === suggestionKey);
   if (!suggestion) return null;
+  const name = uniqueRoomName(suggestion.name, takenNames);
+  const key =
+    name === suggestion.name
+      ? suggestion.key
+      : `${suggestion.key}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
   return {
-    key: suggestion.key,
-    name: suggestion.name,
+    key,
+    name,
     emoji: suggestion.emoji,
     suggestionKey: suggestion.key,
   };
@@ -109,7 +129,13 @@ function initialSetupRoom(rooms: Room[]): WizardRoom | null {
     if (!suggestion || existing.has(suggestion.name.trim().toLowerCase())) {
       continue;
     }
-    return suggestionRoom(suggestion.key);
+    return suggestionRoom(suggestion.key, existing);
+  }
+  // Fall back to any suggestion not already present.
+  for (const suggestion of ROOM_SUGGESTIONS) {
+    if (!existing.has(suggestion.name.trim().toLowerCase())) {
+      return suggestionRoom(suggestion.key, existing);
+    }
   }
   return null;
 }
@@ -272,14 +298,12 @@ function FrequencyEditor({
   );
 }
 
-const EFFORT_POINTS = [5, 10, 15] as const;
-
-/** Effort is just points in a smaller hat: 1 dot = 5, 2 = 10, 3 = 15. */
-function effortLevel(points: number) {
-  if (points >= 15) return 3;
-  if (points >= 10) return 2;
-  return 1;
-}
+const EFFORT_LEVELS: EffortLevel[] = [1, 2, 3];
+const EFFORT_LABEL: Record<EffortLevel, string> = {
+  1: "Light",
+  2: "Medium",
+  3: "Heavy",
+};
 
 /**
  * The "current state" slider runs from dirty to clean. It writes a
@@ -321,7 +345,8 @@ function SetupTaskRow({
   onRemove: () => void;
 }) {
   const repeating = Boolean(task.interval && task.unit);
-  const level = effortLevel(task.points);
+  const level = effortFromPointsDuration(task.points, task.durationMinutes);
+  const duration = task.durationMinutes ?? 10;
 
   return (
     <div
@@ -382,25 +407,30 @@ function SetupTaskRow({
                 Effort
               </p>
               <div className="mt-1.5 flex items-center gap-1.5">
-                {EFFORT_POINTS.map((points, index) => (
+                {EFFORT_LEVELS.map((value) => (
                   <button
-                    key={points}
+                    key={value}
                     type="button"
-                    onClick={() => onUpdate({ points })}
+                    onClick={() =>
+                      onUpdate({
+                        points: pointsForEffortMinutes(value, duration),
+                      })
+                    }
                     className={cn(
                       "h-2.5 w-2.5 rounded-full border transition-colors",
-                      level > index
+                      level >= value
                         ? "border-deep bg-deep"
                         : "border-seaglass bg-transparent hover:border-teal",
                     )}
-                    aria-label={`Effort ${index + 1}: ${points} points`}
-                    aria-pressed={level === index + 1}
+                    aria-label={`${EFFORT_LABEL[value]} effort`}
+                    aria-pressed={level === value}
                   />
                 ))}
                 <span className="ml-1 text-[10px] font-semibold text-deep">
-                  {task.points} pts
+                  {EFFORT_LABEL[level]} · {task.points} pts
                 </span>
               </div>
+              <p className="mt-1 text-[9.5px] text-muted">Points are based on effort and time.</p>
             </div>
 
             <label className="text-right">
@@ -412,15 +442,14 @@ function SetupTaskRow({
                   type="number"
                   min={1}
                   max={1440}
-                  value={task.durationMinutes ?? 10}
-                  onChange={(event) =>
+                  value={duration}
+                  onChange={(event) => {
+                    const nextDuration = Math.max(1, Number(event.target.value) || 1);
                     onUpdate({
-                      durationMinutes: Math.max(
-                        1,
-                        Number(event.target.value) || 1,
-                      ),
-                    })
-                  }
+                      durationMinutes: nextDuration,
+                      points: pointsForEffortMinutes(level, nextDuration),
+                    });
+                  }}
                   className="h-7 w-11 rounded-lg border border-line bg-paper text-center text-[11px] font-semibold text-deep focus:border-teal focus:outline-none"
                   aria-label={`Minutes for ${task.title}`}
                 />
@@ -540,7 +569,7 @@ export function RoomSetupWizard({
   const [duplicateName, setDuplicateName] = useState("");
   const [taskTitle, setTaskTitle] = useState("");
   const [taskCategory, setTaskCategory] = useState<TaskCategory>("cleaning");
-  const [taskPoints, setTaskPoints] = useState(10);
+  const [taskEffort, setTaskEffort] = useState<EffortLevel>(2);
   const [taskDuration, setTaskDuration] = useState(15);
   const [taskInterval, setTaskInterval] = useState(1);
   const [taskUnit, setTaskUnit] = useState<FrequencyUnit>("week");
@@ -555,6 +584,53 @@ export function RoomSetupWizard({
     saveRoomSetupAction,
     null,
   );
+  const storageKey = `houseful-setup-${household.id}`;
+
+  // Restore in-progress setup draft (so progress isn't lost on refresh).
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(storageKey);
+      if (!raw) return;
+      const saved = JSON.parse(raw) as {
+        selectedRooms?: WizardRoom[];
+        draftTasks?: DraftTask[];
+        assignments?: Record<string, string[]>;
+        activeRoomKey?: string | null;
+        step?: number;
+        includeKids?: boolean;
+      };
+      if (Array.isArray(saved.selectedRooms) && saved.selectedRooms.length > 0) {
+        setSelectedRooms(saved.selectedRooms);
+        setDraftTasks(Array.isArray(saved.draftTasks) ? saved.draftTasks : []);
+        setAssignments(saved.assignments && typeof saved.assignments === "object" ? saved.assignments : {});
+        setActiveRoomKey(saved.activeRoomKey ?? saved.selectedRooms[0]?.key ?? null);
+        setStep(saved.step === 1 ? 1 : 0);
+        setIncludeKids(Boolean(saved.includeKids));
+        setAddingArea(false);
+      }
+    } catch {
+      // Ignore invalid saved drafts.
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [storageKey]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        storageKey,
+        JSON.stringify({
+          selectedRooms,
+          draftTasks,
+          assignments,
+          activeRoomKey,
+          step,
+          includeKids,
+        }),
+      );
+    } catch {
+      // Ignore storage errors.
+    }
+  }, [storageKey, selectedRooms, draftTasks, assignments, activeRoomKey, step, includeKids]);
 
   const adults = members.filter(
     (member) => member.role === "owner" || member.role === "admin" || member.role === "adult",
@@ -580,16 +656,19 @@ export function RoomSetupWizard({
     ...existingNames,
     ...selectedRooms.map((room) => room.name.trim().toLowerCase()),
   ]);
-  const availableSuggestions = ROOM_SUGGESTIONS.filter(
-    (room) => !takenNames.has(room.name.trim().toLowerCase()),
-  );
+  // Show all suggestions so households can add multiple instances (e.g. two bathrooms).
+  const availableSuggestions = ROOM_SUGGESTIONS;
   const featuredSuggestions = FEATURED_AREA_KEYS.map((key) =>
     availableSuggestions.find((room) => room.key === key),
   ).filter((room): room is (typeof availableSuggestions)[number] => Boolean(room));
   const visibleSuggestions = showAllAreas ? availableSuggestions : featuredSuggestions;
 
   const addSuggestionRoom = (suggestionKey: string) => {
-    const room = suggestionRoom(suggestionKey);
+    const taken = new Set([
+      ...existingNames,
+      ...selectedRooms.map((room) => room.name.trim().toLowerCase()),
+    ]);
+    const room = suggestionRoom(suggestionKey, taken);
     if (!room) return;
     const newTasks = tasksForRoom(room);
     setSelectedRooms((current) => [...current, room]);
@@ -662,6 +741,47 @@ export function RoomSetupWizard({
     setAddingArea(false);
     setCustomRoomName("");
     setCustomRoomEmoji("");
+    setWizardError(null);
+  };
+
+  const loadExistingRoom = (roomId: string) => {
+    const source = rooms.find((room) => room.id === roomId);
+    if (!source) return;
+    if (selectedRooms.some((room) => room.existingRoomId === roomId)) {
+      setActiveRoomKey(`existing-${roomId}`);
+      setAddingArea(false);
+      return;
+    }
+    const key = `existing-${roomId}`;
+    const roomTasks = tasks
+      .filter((task) => task.room_id === source.id)
+      .map((task) => ({
+        ...copiedTaskFromTask(task, key),
+        id: `existing-task-${task.id}`,
+        taskId: task.id,
+      }));
+    setSelectedRooms((current) => [
+      ...current,
+      {
+        key,
+        name: source.name,
+        emoji: source.emoji,
+        existingRoomId: source.id,
+      },
+    ]);
+    setDraftTasks((current) => [...current, ...roomTasks]);
+    // Pre-fill assignments from existing assignees.
+    setAssignments((current) => {
+      const next = { ...current };
+      for (const task of tasks.filter((t) => t.room_id === source.id)) {
+        const draftId = `existing-task-${task.id}`;
+        const assigneeIds = (task.assignees ?? []).map((member) => member.id);
+        if (assigneeIds.length > 0) next[draftId] = assigneeIds;
+      }
+      return next;
+    });
+    setActiveRoomKey(key);
+    setAddingArea(false);
     setWizardError(null);
   };
 
@@ -782,7 +902,7 @@ export function RoomSetupWizard({
         title,
         notes: null,
         category: taskCategory,
-        points: taskPoints,
+        points: pointsForEffortMinutes(taskEffort, taskDuration),
         durationMinutes: taskDuration,
         interval: taskInterval,
         unit: taskUnit,
@@ -937,11 +1057,13 @@ export function RoomSetupWizard({
   const payload: RoomSetupPayload = {
     rooms: selectedRooms
       .map((room) => ({
+        ...(room.existingRoomId ? { roomId: room.existingRoomId } : {}),
         name: room.name,
         emoji: room.emoji,
         tasks: selectedDraftTasks
           .filter((task) => task.roomKey === room.key)
           .map((task) => ({
+            ...(task.taskId ? { taskId: task.taskId } : {}),
             title: task.title,
             notes: task.notes,
             category: task.category,
@@ -951,11 +1073,9 @@ export function RoomSetupWizard({
             frequencyUnit: task.unit,
             stage: 1 as const,
             assigneeIds: assignments[task.id] ?? [],
-            lastCompletedAt: stateToLastCompleted(
-              task.state,
-              task.interval,
-              task.unit,
-            ),
+            lastCompletedAt: task.taskId
+              ? undefined
+              : stateToLastCompleted(task.state, task.interval, task.unit),
           })),
       }))
       .filter((room) => room.tasks.length > 0),
@@ -1008,6 +1128,34 @@ export function RoomSetupWizard({
                   </p>
                 </div>
 
+                {rooms.filter((room) => !selectedRooms.some((selected) => selected.existingRoomId === room.id)).length > 0 && (
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
+                      Edit an existing area
+                    </p>
+                    <div className="mt-2 grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
+                      {rooms
+                        .filter((room) => !selectedRooms.some((selected) => selected.existingRoomId === room.id))
+                        .map((room) => (
+                          <button
+                            key={room.id}
+                            type="button"
+                            onClick={() => loadExistingRoom(room.id)}
+                            className="flex items-center gap-2 rounded-xl border border-line bg-paper px-3 py-2 text-left text-[12px] font-semibold text-deep transition-colors hover:border-seaglass hover:bg-wash"
+                          >
+                            <span className="text-base" aria-hidden="true">
+                              {room.emoji || "🏠"}
+                            </span>
+                            <span className="min-w-0 truncate">{room.name}</span>
+                          </button>
+                        ))}
+                    </div>
+                    <p className="mt-1.5 text-[10px] text-muted">
+                      Reopen a configured area to edit its jobs and details.
+                    </p>
+                  </div>
+                )}
+
                 {availableSuggestions.length > 0 && (
                   <div>
                     <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
@@ -1027,6 +1175,9 @@ export function RoomSetupWizard({
                           <span className="min-w-0 truncate">
                             {suggestion.name}
                           </span>
+                          {takenNames.has(suggestion.name.trim().toLowerCase()) && (
+                            <span className="ml-auto shrink-0 text-[9px] font-medium text-muted">add another</span>
+                          )}
                         </button>
                       ))}
                     </div>
@@ -1132,6 +1283,7 @@ export function RoomSetupWizard({
                           size="sm"
                           variant="secondary"
                           onClick={addCustomRoom}
+                          disabled={!customRoomName.trim()}
                         >
                           <Plus className="h-3.5 w-3.5" />
                           Add
@@ -1290,7 +1442,7 @@ export function RoomSetupWizard({
                       className={cn(inputClass, "h-9 flex-1")}
                       aria-label="New job title"
                     />
-                    <Button type="button" size="sm" variant="secondary" onClick={addCustomTask}>
+                    <Button type="button" size="sm" variant="secondary" onClick={addCustomTask} disabled={!taskTitle.trim()}>
                       <Plus className="h-3.5 w-3.5" />
                       Add job
                     </Button>
@@ -1311,17 +1463,17 @@ export function RoomSetupWizard({
                       ))}
                     </select>
                     <label className="flex h-9 items-center gap-1 rounded-xl border border-line bg-paper px-2 text-[11px] text-muted">
-                      <Star className="h-3 w-3 fill-[#d3a35d] text-[#d3a35d]" />
-                      <input
-                        type="number"
-                        min={1}
-                        max={1000}
-                        value={taskPoints}
-                        onChange={(event) => setTaskPoints(Number(event.target.value) || 1)}
-                        className="w-12 bg-transparent text-center font-semibold text-deep focus:outline-none"
-                        aria-label="New task points"
-                      />
-                      points
+                      <span className="font-medium">Effort</span>
+                      <select
+                        value={taskEffort}
+                        onChange={(event) => setTaskEffort(Number(event.target.value) as EffortLevel)}
+                        className="bg-transparent text-[11px] font-semibold text-deep focus:outline-none"
+                        aria-label="New task effort"
+                      >
+                        <option value={1}>Light</option>
+                        <option value={2}>Medium</option>
+                        <option value={3}>Heavy</option>
+                      </select>
                     </label>
                     <label className="flex h-9 items-center gap-1 rounded-xl border border-line bg-paper px-2 text-[11px] text-muted">
                       <Clock className="h-3 w-3" />
@@ -1374,6 +1526,8 @@ export function RoomSetupWizard({
                     <Button
                       type="button"
                       onClick={hasNextArea ? goToNextArea : goToDeal}
+                      disabled={!hasNextArea && selectedDraftTasks.length === 0}
+                      title={!hasNextArea && selectedDraftTasks.length === 0 ? "Select at least one job first" : undefined}
                     >
                       {hasNextArea ? "Next area" : "Deal the cards"}
                       <ArrowRight className="h-4 w-4" />
@@ -1761,7 +1915,17 @@ export function RoomSetupWizard({
               </p>
             </div>
 
-            <form action={formAction} className="space-y-3">
+            <form
+              action={formAction}
+              onSubmit={() => {
+                try {
+                  localStorage.removeItem(storageKey);
+                } catch {
+                  // ignore
+                }
+              }}
+              className="space-y-3"
+            >
               <input type="hidden" name="payload" value={JSON.stringify(payload)} />
               <div className="flex flex-col-reverse gap-2 border-t border-line pt-4 sm:flex-row sm:items-center sm:justify-between">
                 <Button type="button" variant="ghost" onClick={backToAreas}>

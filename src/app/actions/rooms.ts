@@ -31,6 +31,7 @@ function nullableInt(min: number, max: number) {
 }
 
 const setupTaskSchema = z.object({
+  taskId: z.string().uuid().optional(),
   title: z.string().trim().min(1, "Give the task a name.").max(160),
   notes: z
     .string()
@@ -58,6 +59,7 @@ const setupTaskSchema = z.object({
 });
 
 const setupRoomSchema = z.object({
+  roomId: z.string().uuid().optional(),
   name: roomNameSchema,
   emoji: emojiSchema,
   tasks: z.array(setupTaskSchema).max(80),
@@ -204,9 +206,20 @@ export async function saveRoomSetupAction(
   }
 
   for (const [index, room] of setup.rooms.entries()) {
-    let roomId = roomIdByName.get(room.name.trim().toLowerCase());
+    let roomId = room.roomId ?? roomIdByName.get(room.name.trim().toLowerCase());
 
-    if (!roomId) {
+    if (roomId) {
+      // Existing area: update name/emoji (idempotent, preserves room id/data).
+      const { error: updateRoomError } = await context.supabase
+        .from("rooms")
+        .update({ name: room.name, emoji: room.emoji })
+        .eq("id", roomId)
+        .eq("household_id", context.household.id);
+      if (updateRoomError) {
+        return { error: friendlySupabaseError(updateRoomError.message) };
+      }
+      roomIdByName.set(room.name.trim().toLowerCase(), roomId);
+    } else {
       const { data, error } = await context.supabase
         .from("rooms")
         .insert({
@@ -235,14 +248,54 @@ export async function saveRoomSetupAction(
     }
 
     for (const task of room.tasks) {
-      const key = taskKey(roomId, task.title);
-      if (existingTaskKeys.has(key)) continue;
-
       const assigneeIds = await filterMemberIds(
         context.supabase,
         context.household.id,
         task.assigneeIds,
       );
+
+      if (task.taskId) {
+        // Edit existing task in place (preserves history/id).
+        const { data: updated, error: updateError } = await context.supabase
+          .from("tasks")
+          .update({
+            room_id: roomId,
+            title: task.title,
+            notes: task.notes,
+            category: task.category,
+            points: task.points,
+            duration_minutes: task.durationMinutes,
+            frequency_interval: task.frequencyInterval,
+            frequency_unit: task.frequencyUnit,
+          })
+          .eq("id", task.taskId)
+          .eq("household_id", context.household.id)
+          .select("id")
+          .maybeSingle();
+
+        if (updateError) return { error: friendlySupabaseError(updateError.message) };
+        if (updated) {
+          await context.supabase
+            .from("task_assignees")
+            .delete()
+            .eq("task_id", task.taskId);
+          if (assigneeIds.length > 0) {
+            await context.supabase.from("task_assignees").insert(
+              assigneeIds.map((memberId) => ({
+                task_id: task.taskId as string,
+                member_id: memberId,
+              })),
+            );
+          }
+          existingTaskKeys.add(taskKey(roomId, task.title));
+          continue;
+        }
+        // If the task id wasn't found (deleted), fall through to create.
+      }
+
+      const key = taskKey(roomId, task.title);
+      if (existingTaskKeys.has(key)) continue;
+
       const dueDate =
         dueDateByKey.get(taskNameKey(room.name, task.title)) ?? today;
       const { data: created, error } = await context.supabase
@@ -326,6 +379,16 @@ export async function createRoomAction(
     return { error: parsed.error.issues[0]?.message ?? "Check the area." };
   }
 
+  const { data: existing } = await context.supabase
+    .from("rooms")
+    .select("id")
+    .eq("household_id", context.household.id)
+    .ilike("name", parsed.data.name)
+    .maybeSingle();
+  if (existing) {
+    return { error: "An area with this name already exists. Pick a different name." };
+  }
+
   const { data: last } = await context.supabase
     .from("rooms")
     .select("sort_order")
@@ -372,6 +435,17 @@ export async function updateRoomAction(
 
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Check the area." };
+  }
+
+  const { data: conflict } = await context.supabase
+    .from("rooms")
+    .select("id")
+    .eq("household_id", context.household.id)
+    .ilike("name", parsed.data.name)
+    .neq("id", parsed.data.roomId)
+    .maybeSingle();
+  if (conflict) {
+    return { error: "An area with this name already exists. Pick a different name." };
   }
 
   const { error } = await context.supabase
@@ -453,6 +527,17 @@ export async function addSuggestedTaskAction(
 
   if (!room) return { error: "Choose an area from this house." };
 
+  const { data: existingTask } = await context.supabase
+    .from("tasks")
+    .select("id")
+    .eq("household_id", context.household.id)
+    .eq("room_id", parsed.data.roomId)
+    .ilike("title", parsed.data.title)
+    .maybeSingle();
+  if (existingTask) {
+    return { error: "That job is already in this area." };
+  }
+
   const { error } = await context.supabase.from("tasks").insert({
     household_id: context.household.id,
     room_id: parsed.data.roomId,
@@ -506,6 +591,16 @@ export async function duplicateRoomAction(
     .eq("household_id", context.household.id)
     .maybeSingle();
   if (!source) return { error: "We couldn’t find that area." };
+
+  const { data: nameConflict } = await context.supabase
+    .from("rooms")
+    .select("id")
+    .eq("household_id", context.household.id)
+    .ilike("name", parsed.data.name)
+    .maybeSingle();
+  if (nameConflict) {
+    return { error: "An area with this name already exists. Pick a different name." };
+  }
 
   const { data: last } = await context.supabase
     .from("rooms")

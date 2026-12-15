@@ -27,6 +27,7 @@ import {
 } from "@/lib/data";
 import { CATEGORY_META } from "@/lib/constants";
 import {
+  assignedPointsSplit,
   buildPulse,
   categoryBreakdown,
   completionSeries,
@@ -194,8 +195,15 @@ export default async function InsightsPage() {
   const totalAdultPoints = stats
     .filter((s) => s.member.role !== "child")
     .reduce((sum, s) => sum + s.completedPoints, 0);
-  const agreedSet = adults.some((a) => typeof a.agreed_share_pct === "number");
-  const agreedTotal = adults.reduce((sum, a) => sum + (a.agreed_share_pct ?? 0), 0);
+  // Agreed split is auto-calculated from assigned responsibility points (Phase 1).
+  const autoAgreed = assignedPointsSplit(members, tasks);
+  const hasAssignments = tasks.some(
+    (task) =>
+      task.status !== "done" &&
+      (task.assignees ?? []).some((a) => adults.some((adult) => adult.id === a.id)),
+  );
+  const agreedSet = hasAssignments || adults.some((a) => typeof a.agreed_share_pct === "number");
+  const agreedTotal = 100;
   const revealed =
     adults.length > 0 && adults.every((adult) => checkins.some((c) => c.member_id === adult.id));
   // Defense in depth: never expose others' responses until everyone has submitted.
@@ -314,14 +322,16 @@ export default async function InsightsPage() {
                   What you agreed, what happened
                 </h2>
                 <p className="mt-1 text-[11px] leading-5 text-muted">
-                  The agreed split is what your household decided feels fair. Tracked is what was recorded this week. A gap is a conversation starter, not a verdict.
+                  The agreed split is calculated automatically from assigned responsibility points. Tracked is what was recorded this week. A gap is a conversation starter, not a verdict.
                 </p>
 
                 <div className="mt-4 space-y-3">
                   {adults.map((adult) => {
                     const stat = stats.find((s) => s.member.id === adult.id);
                     const tracked = totalAdultPoints > 0 ? Math.round(((stat?.completedPoints ?? 0) / totalAdultPoints) * 100) : null;
-                    const agreed = typeof adult.agreed_share_pct === "number" ? adult.agreed_share_pct : null;
+                    const agreed = hasAssignments
+                      ? (autoAgreed.get(adult.id) ?? 0)
+                      : (typeof adult.agreed_share_pct === "number" ? adult.agreed_share_pct : null);
                     return (
                       <div key={adult.id}>
                         <div className="flex items-center justify-between gap-2 text-[11px]">
@@ -349,12 +359,7 @@ export default async function InsightsPage() {
 
                 {!agreedSet && (
                   <p className="mt-3 rounded-xl bg-wash px-3 py-2.5 text-[10.5px] leading-4 text-muted">
-                    No agreed split yet. Set one in <a className="font-medium text-teal underline-offset-2 hover:underline" href="/app/settings">Settings</a> when your household is ready.
-                  </p>
-                )}
-                {agreedSet && agreedTotal !== 100 && (
-                  <p className="mt-3 rounded-xl bg-[#f7efe8] px-3 py-2.5 text-[10.5px] leading-4 text-[#98543f]">
-                    The agreed split adds up to {agreedTotal}%. Adjust it in Settings so it totals 100%.
+                    No assigned responsibilities yet. Once jobs are assigned, the agreed split will be calculated automatically.
                   </p>
                 )}
               </div>

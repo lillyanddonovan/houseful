@@ -931,6 +931,9 @@ function AgreedSplitCard({
   if (!canManage) {
     return (
       <div className="space-y-2">
+        <p className="text-[10.5px] leading-4 text-muted">
+          Houseful also calculates a suggested split automatically from assigned responsibility points in Insights.
+        </p>
         {adults.map((adult) => (
           <div key={adult.id} className="flex items-center justify-between gap-3 rounded-xl bg-wash px-3.5 py-2.5 text-[12px]">
             <span className="text-deep">{adult.emoji} {adult.display_name}</span>
@@ -950,6 +953,9 @@ function AgreedSplitCard({
     <form action={formAction} className="space-y-3">
       <p className="text-[11px] leading-5 text-muted">
         Decide together what feels fair. This doesn’t have to be 50/50 — pick the split that fits your household, and change it when life changes.
+      </p>
+      <p className="rounded-xl bg-wash px-3 py-2 text-[10.5px] leading-4 text-muted">
+        Insights also shows an automatic split calculated from assigned responsibility points.
       </p>
       {adults.map((adult) => (
         <div key={adult.id} className="flex items-center gap-3">

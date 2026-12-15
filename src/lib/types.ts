@@ -161,6 +161,8 @@ export type HouseholdVacation = {
 };
 
 export type RoomSetupTaskInput = {
+  /** Existing task id when editing a previously configured job. */
+  taskId?: string;
   title: string;
   notes?: string | null;
   category: TaskCategory;
@@ -179,6 +181,8 @@ export type RoomSetupTaskInput = {
 };
 
 export type RoomSetupRoomInput = {
+  /** Existing room id when editing a previously configured area. */
+  roomId?: string;
   name: string;
   emoji: string;
   tasks: RoomSetupTaskInput[];
