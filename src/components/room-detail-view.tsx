@@ -264,10 +264,16 @@ export function RoomDetailView({
     try { localStorage.setItem("houseful-task-view", view); } catch {}
   }, [view]);
 
+  // Unassigned jobs stay visible in My Tasks, labeled as unassigned, so they
+  // can be picked up or assigned to someone later.
   const visibleTasks =
     view === "all"
       ? tasks
-      : tasks.filter((task) => task.assignees.some((person) => person.id === currentMember.id));
+      : tasks.filter(
+          (task) =>
+            task.assignees.length === 0 ||
+            task.assignees.some((person) => person.id === currentMember.id),
+        );
   const openTasks = sortByHeat(visibleTasks.filter((task) => task.status !== "done"));
   const doneTasks = visibleTasks.filter((task) => task.status === "done");
   const heat = roomHeat(tasks);

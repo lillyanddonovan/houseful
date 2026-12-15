@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   CheckCircle2,
@@ -20,9 +21,7 @@ import {
 import {
   addSuggestedTaskAction,
   completeRoutineReviewAction,
-  createRoomAction,
   deleteRoomAction,
-  duplicateRoomAction,
   updateRoomAction,
 } from "@/app/actions/rooms";
 import { Modal } from "@/components/modal";
@@ -68,7 +67,7 @@ function RoomCard({
   pendingKey,
   onAddSuggestion,
   onEdit,
-  onDuplicate,
+  duplicateHref,
   onDelete,
 }: {
   room: Room;
@@ -78,7 +77,7 @@ function RoomCard({
   pendingKey: string | null;
   onAddSuggestion: (suggestion: RoomTaskSuggestion) => void;
   onEdit: () => void;
-  onDuplicate: () => void;
+  duplicateHref: string;
   onDelete: () => void;
 }) {
   const [showMore, setShowMore] = useState(false);
@@ -130,20 +129,14 @@ function RoomCard({
               >
                 <Pencil className="h-3.5 w-3.5" />
               </button>
-              <button
-                type="button"
-                onClick={onDuplicate}
-                disabled={pendingKey === `duplicate-${room.id}`}
-                className="flex h-7 w-7 items-center justify-center rounded-lg text-muted transition-colors hover:bg-mist hover:text-deep disabled:opacity-50"
+              <Link
+                href={duplicateHref}
+                className="flex h-7 w-7 items-center justify-center rounded-lg text-muted transition-colors hover:bg-mist hover:text-deep"
                 aria-label={`Duplicate ${room.name}`}
-                title="Duplicate area"
+                title="Duplicate area in the setup guide"
               >
-                {pendingKey === `duplicate-${room.id}` ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Copy className="h-3.5 w-3.5" />
-                )}
-              </button>
+                <Copy className="h-3.5 w-3.5" />
+              </Link>
               <button
                 type="button"
                 onClick={onDelete}
@@ -323,7 +316,6 @@ export function RoomPlanner({
   const [pendingKey, setPendingKey] = useState<string | null>(null);
   const [, startTransition] = useTransition();
   const [message, setMessage] = useState<Message>(null);
-  const [addOpen, setAddOpen] = useState(false);
   const [editingRoom, setEditingRoom] = useState<Room | null>(null);
   const [newRoomName, setNewRoomName] = useState("");
   const [newRoomEmoji, setNewRoomEmoji] = useState("");
@@ -398,7 +390,7 @@ export function RoomPlanner({
     });
   };
 
-  const submitRoom = (room?: Room) => {
+  const submitRoom = (room: Room) => {
     if (!newRoomName.trim()) {
       setMessage({ tone: "error", text: "Give the area a name first." });
       return;
@@ -406,16 +398,13 @@ export function RoomPlanner({
     const formData = new FormData();
     formData.set("name", newRoomName);
     formData.set("emoji", newRoomEmoji.trim());
-    if (room) formData.set("roomId", room.id);
+    formData.set("roomId", room.id);
 
-    run(room ? `update-${room.id}` : "create-room", async () => {
-      const result = room
-        ? await updateRoomAction(null, formData)
-        : await createRoomAction(null, formData);
+    run(`update-${room.id}`, async () => {
+      const result = await updateRoomAction(null, formData);
       if (!result?.error) {
         setNewRoomName("");
         setNewRoomEmoji("");
-        setAddOpen(false);
         setEditingRoom(null);
       }
       return result;
@@ -426,20 +415,6 @@ export function RoomPlanner({
     setEditingRoom(room);
     setNewRoomName(room.name);
     setNewRoomEmoji(room.emoji);
-  };
-
-  const duplicateRoom = (room: Room) => {
-    const name = window.prompt("Name for the duplicated area", `${room.name} (copy)`);
-    if (name === null) return;
-    const trimmed = name.trim();
-    if (!trimmed) {
-      setMessage({ tone: "error", text: "Give the duplicated area a name." });
-      return;
-    }
-    const formData = new FormData();
-    formData.set("roomId", room.id);
-    formData.set("name", trimmed);
-    run(`duplicate-${room.id}`, () => duplicateRoomAction(null, formData));
   };
 
   const removeRoom = (room: Room) => {
@@ -471,13 +446,12 @@ export function RoomPlanner({
   };
 
   const closeRoomModal = () => {
-    setAddOpen(false);
     setEditingRoom(null);
     setNewRoomName("");
     setNewRoomEmoji("");
   };
 
-  const modalOpen = addOpen || Boolean(editingRoom);
+  const modalOpen = Boolean(editingRoom);
 
   return (
     <div className="space-y-5">
@@ -544,19 +518,10 @@ export function RoomPlanner({
           )}
         </p>
         {admin ? (
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            onClick={() => {
-              setNewRoomName("");
-              setNewRoomEmoji("");
-              setAddOpen(true);
-            }}
-          >
+          <ButtonLink href="/app/setup" variant="secondary" size="sm">
             <Plus className="h-3.5 w-3.5" />
             Add an area
-          </Button>
+          </ButtonLink>
         ) : (
           <span className="text-[10px]">
             Areas are managed by the household admins.
@@ -588,7 +553,7 @@ export function RoomPlanner({
               pendingKey={pendingKey}
               onAddSuggestion={(suggestion) => addSuggestion(room, suggestion)}
               onEdit={() => startEdit(room)}
-              onDuplicate={() => duplicateRoom(room)}
+              duplicateHref={`/app/setup?duplicate=${room.id}`}
               onDelete={() => removeRoom(room)}
             />
           ))}
@@ -605,12 +570,8 @@ export function RoomPlanner({
       <Modal
         open={modalOpen}
         onClose={closeRoomModal}
-        title={editingRoom ? "Edit this area" : "Add an area"}
-        description={
-          editingRoom
-            ? "Rename it or choose a different emoji."
-            : "Give a space in your home its own place in the house."
-        }
+        title="Edit this area"
+        description="Rename it or choose a different emoji."
         size="md"
       >
         <div className="space-y-4">
@@ -683,18 +644,15 @@ export function RoomPlanner({
             </Button>
             <Button
               type="button"
-              disabled={pendingKey === "create-room" || pendingKey === `update-${editingRoom?.id}`}
-              onClick={() => submitRoom(editingRoom ?? undefined)}
+              disabled={pendingKey === `update-${editingRoom?.id}`}
+              onClick={() => editingRoom && submitRoom(editingRoom)}
             >
-              {pendingKey === "create-room" ||
-              pendingKey === `update-${editingRoom?.id}` ? (
+              {pendingKey === `update-${editingRoom?.id}` ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
-              ) : editingRoom ? (
-                <Pencil className="h-4 w-4" />
               ) : (
-                <Plus className="h-4 w-4" />
+                <Pencil className="h-4 w-4" />
               )}
-              {editingRoom ? "Save area" : "Add area"}
+              Save area
             </Button>
           </div>
         </div>

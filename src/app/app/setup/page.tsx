@@ -10,7 +10,12 @@ import { isSupabaseConfigured } from "@/lib/supabase/config";
 
 export const metadata = { title: "Set up your areas" };
 
-export default async function SetupPage() {
+export default async function SetupPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ duplicate?: string }>;
+}) {
+  const { duplicate } = await searchParams;
   const { supabase, household, member, members } = await requireHousehold();
   const [rooms, tasks] = await Promise.all([
     getHouseholdRooms(supabase, household.id),
@@ -88,6 +93,7 @@ export default async function SetupPage() {
           members={members}
           rooms={rooms}
           tasks={tasks}
+          duplicateRoomId={duplicate}
         />
       )}
 

@@ -44,36 +44,14 @@ import {
   todayKey,
 } from "@/lib/utils";
 import type { EffortLevel } from "@/lib/utils";
-
-type WizardRoom = {
-  key: string;
-  name: string;
-  emoji: string;
-  suggestionKey?: string;
-  /** Existing saved room being edited in setup. */
-  existingRoomId?: string;
-  /** Jobs copied from an existing room when duplicating. */
-  copiedTasks?: DraftTask[];
-  custom?: boolean;
-};
-
-type DraftTask = {
-  id: string;
-  /** Existing saved task id when editing. */
-  taskId?: string;
-  roomKey: string;
-  title: string;
-  notes: string | null;
-  category: TaskCategory;
-  points: number;
-  durationMinutes: number | null;
-  interval: number | null;
-  unit: FrequencyUnit | null;
-  selected: boolean;
-  /** 0 = dirty, 100 = just cleaned. Drives the back-dated last completion. */
-  state: number;
-  custom?: boolean;
-};
+import {
+  copyDrafts,
+  copyName,
+  requiresEveryMemberJob,
+  roomNameConflicts,
+  type DraftTask,
+  type WizardRoom,
+} from "@/lib/room-setup";
 
 const PREFERRED_ROOMS = [
   "kitchen",
@@ -140,14 +118,6 @@ function initialSetupRoom(rooms: Room[]): WizardRoom | null {
 }
 
 function tasksForRoom(room: WizardRoom): DraftTask[] {
-  if (room.copiedTasks) {
-    return room.copiedTasks.map((task) => ({
-      ...task,
-      id: `${room.key}::${task.title}`,
-      roomKey: room.key,
-      selected: true,
-    }));
-  }
   if (!room.suggestionKey) return [];
   const suggestion = ROOM_SUGGESTIONS.find((item) => item.key === room.suggestionKey);
   if (!suggestion) return [];
@@ -170,7 +140,7 @@ function tasksForRoom(room: WizardRoom): DraftTask[] {
  * Turns a saved job into an editable draft, keeping where it sits on its
  * rhythm so a duplicated room starts at the same point in the cycle.
  */
-function copiedTaskFromTask(task: Task, roomKey: string): DraftTask {
+function copiedTaskFromTask(task: Task, roomKey: string, index: number): DraftTask {
   const cycle = frequencyDays(task.frequency_interval, task.frequency_unit);
   let state = 60;
   if (cycle && task.last_completed_at) {
@@ -185,7 +155,7 @@ function copiedTaskFromTask(task: Task, roomKey: string): DraftTask {
     );
   }
   return {
-    id: `${roomKey}::${task.title}`,
+    id: `${roomKey}::${index}::${task.title}`,
     roomKey,
     title: task.title,
     notes: task.notes ?? null,
@@ -196,6 +166,123 @@ function copiedTaskFromTask(task: Task, roomKey: string): DraftTask {
     unit: task.frequency_unit,
     selected: true,
     state,
+  };
+}
+
+/** Draft jobs and current assignments for a copy of a saved area. */
+function draftsFromSavedArea(savedTasks: Task[], roomKey: string) {
+  const open = savedTasks.filter((task) => task.status !== "done");
+  const drafts = open.map((task, index) => copiedTaskFromTask(task, roomKey, index));
+  const assignments: Record<string, string[]> = {};
+  open.forEach((task, index) => {
+    const memberIds = (task.assignees ?? []).map((member) => member.id);
+    if (memberIds.length > 0) assignments[drafts[index].id] = memberIds;
+  });
+  return { drafts, assignments };
+}
+
+type SavedWizardDraft = {
+  selectedRooms?: WizardRoom[];
+  draftTasks?: DraftTask[];
+  assignments?: Record<string, string[]>;
+  activeRoomKey?: string | null;
+  step?: number;
+  includeKids?: boolean;
+};
+
+function readSavedWizardDraft(storageKey: string): SavedWizardDraft | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = localStorage.getItem(storageKey);
+    if (!raw) return null;
+    return JSON.parse(raw) as SavedWizardDraft;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Where the wizard starts: a saved in-progress draft, a first suggested area
+ * during initial setup, and/or a copy of a saved area when arriving from the
+ * Areas page. Computed once so each piece of state starts from the same view.
+ */
+function startingWizardState({
+  household,
+  rooms,
+  tasks,
+  storageKey,
+  duplicateRoomId,
+}: {
+  household: Household;
+  rooms: Room[];
+  tasks: Task[];
+  storageKey: string;
+  duplicateRoomId?: string;
+}) {
+  const saved = readSavedWizardDraft(storageKey);
+  const hasSavedRooms = Boolean(saved?.selectedRooms?.length);
+
+  let selectedRooms: WizardRoom[] = [];
+  let draftTasks: DraftTask[] = [];
+  let assignments: Record<string, string[]> = {};
+  let activeRoomKey: string | null = null;
+  let step = 0;
+  let includeKids = false;
+
+  if (hasSavedRooms && saved) {
+    selectedRooms = saved.selectedRooms ?? [];
+    draftTasks = Array.isArray(saved.draftTasks) ? saved.draftTasks : [];
+    assignments =
+      saved.assignments && typeof saved.assignments === "object" ? saved.assignments : {};
+    activeRoomKey = saved.activeRoomKey ?? selectedRooms[0]?.key ?? null;
+    step = saved.step === 1 ? 1 : 0;
+    includeKids = Boolean(saved.includeKids);
+  } else if (requiresEveryMemberJob(household)) {
+    const room = initialSetupRoom(rooms);
+    if (room) {
+      selectedRooms = [room];
+      draftTasks = tasksForRoom(room);
+      activeRoomKey = room.key;
+    }
+  }
+
+  const source = duplicateRoomId
+    ? rooms.find((room) => room.id === duplicateRoomId)
+    : undefined;
+  // A stable key stops a reload from adding the same copy twice.
+  const key = source ? `from-area-${source.id}` : "";
+  const alreadyCopied = selectedRooms.some((room) => room.key === key);
+  if (source && !alreadyCopied) {
+    const taken = new Set(
+      [...rooms, ...selectedRooms].map((room) => room.name.trim().toLowerCase()),
+    );
+    const copy = draftsFromSavedArea(
+      tasks.filter((task) => task.room_id === source.id),
+      key,
+    );
+    selectedRooms = [
+      ...selectedRooms,
+      {
+        key,
+        name: copyName(source.name, taken),
+        emoji: source.emoji,
+        custom: true,
+      },
+    ];
+    draftTasks = [...draftTasks, ...copy.drafts];
+    assignments = { ...assignments, ...copy.assignments };
+    activeRoomKey = key;
+    step = 0;
+  }
+
+  return {
+    selectedRooms,
+    draftTasks,
+    assignments,
+    activeRoomKey,
+    addingArea: selectedRooms.length === 0,
+    step,
+    includeKids,
   };
 }
 
@@ -535,60 +622,28 @@ export function RoomSetupWizard({
   members,
   rooms,
   tasks,
+  duplicateRoomId,
 }: {
   household: Household;
   members: HouseholdMember[];
   rooms: Room[];
   tasks: Task[];
+  duplicateRoomId?: string;
 }) {
   const existingNames = useMemo(
     () => new Set(rooms.map((room) => room.name.trim().toLowerCase())),
     [rooms],
   );
   const storageKey = `houseful-setup-${household.id}`;
-  const [savedDraft] = useState(() => {
-    if (typeof window === "undefined") return null;
-    try {
-      const raw = localStorage.getItem(storageKey);
-      if (!raw) return null;
-      const saved = JSON.parse(raw) as {
-        selectedRooms?: WizardRoom[];
-        draftTasks?: DraftTask[];
-        assignments?: Record<string, string[]>;
-        activeRoomKey?: string | null;
-        step?: number;
-        includeKids?: boolean;
-      };
-      if (Array.isArray(saved.selectedRooms) && saved.selectedRooms.length > 0) return saved;
-      return null;
-    } catch {
-      return null;
-    }
-  });
+  const [initial] = useState(() =>
+    startingWizardState({ household, rooms, tasks, storageKey, duplicateRoomId }),
+  );
   const [showAllAreas, setShowAllAreas] = useState(false);
-  const [step, setStep] = useState<number>(savedDraft?.step === 1 ? 1 : 0);
-  const [activeRoomKey, setActiveRoomKey] = useState<string | null>(() => {
-    if (savedDraft?.selectedRooms?.length) {
-      return savedDraft.activeRoomKey ?? savedDraft.selectedRooms[0]?.key ?? null;
-    }
-    return initialSetupRoom(rooms)?.key ?? null;
-  });
-  const [addingArea, setAddingArea] = useState(() => {
-    if (savedDraft?.selectedRooms?.length) return false;
-    return initialSetupRoom(rooms) === null;
-  });
-  const [selectedRooms, setSelectedRooms] = useState<WizardRoom[]>(() => {
-    if (savedDraft?.selectedRooms?.length) return savedDraft.selectedRooms;
-    const room = initialSetupRoom(rooms);
-    return room ? [room] : [];
-  });
-  const [draftTasks, setDraftTasks] = useState<DraftTask[]>(() => {
-    if (savedDraft?.selectedRooms?.length) {
-      return Array.isArray(savedDraft.draftTasks) ? savedDraft.draftTasks : [];
-    }
-    const room = initialSetupRoom(rooms);
-    return room ? tasksForRoom(room) : [];
-  });
+  const [step, setStep] = useState<number>(initial.step);
+  const [activeRoomKey, setActiveRoomKey] = useState<string | null>(initial.activeRoomKey);
+  const [addingArea, setAddingArea] = useState(initial.addingArea);
+  const [selectedRooms, setSelectedRooms] = useState<WizardRoom[]>(initial.selectedRooms);
+  const [draftTasks, setDraftTasks] = useState<DraftTask[]>(initial.draftTasks);
   const [customRoomName, setCustomRoomName] = useState("");
   const [customRoomEmoji, setCustomRoomEmoji] = useState("");
   const [addMode, setAddMode] = useState<"new" | "duplicate">("new");
@@ -600,15 +655,8 @@ export function RoomSetupWizard({
   const [taskDuration, setTaskDuration] = useState(15);
   const [taskInterval, setTaskInterval] = useState(1);
   const [taskUnit, setTaskUnit] = useState<FrequencyUnit>("week");
-  const [assignments, setAssignments] = useState<Record<string, string[]>>(() => {
-    if (savedDraft?.selectedRooms?.length && savedDraft.assignments && typeof savedDraft.assignments === "object") {
-      return savedDraft.assignments;
-    }
-    return {};
-  });
-  const [includeKids, setIncludeKids] = useState(() =>
-    savedDraft?.selectedRooms?.length ? Boolean(savedDraft.includeKids) : false,
-  );
+  const [assignments, setAssignments] = useState<Record<string, string[]>>(initial.assignments);
+  const [includeKids, setIncludeKids] = useState(initial.includeKids);
   const [deckOrder, setDeckOrder] = useState<string[]>([]);
   const [setAsideIds, setSetAsideIds] = useState<string[]>([]);
   const [dealHistory, setDealHistory] = useState<string[]>([]);
@@ -636,6 +684,10 @@ export function RoomSetupWizard({
       // Ignore storage errors.
     }
   }, [storageKey, selectedRooms, draftTasks, assignments, activeRoomKey, step, includeKids]);
+
+  useEffect(() => {
+    if (duplicateRoomId) window.history.replaceState(null, "", "/app/setup");
+  }, [duplicateRoomId]);
 
   const adults = members.filter(
     (member) => member.role === "owner" || member.role === "admin" || member.role === "adult",
@@ -691,32 +743,23 @@ export function RoomSetupWizard({
 
   const duplicateSelectedRoom = (room: WizardRoom) => {
     const key = `copy-${room.key}-${Date.now()}`;
-    const baseName = room.name.trim() || "Area";
-    let name = `${baseName} (copy)`;
-    if (takenNames.has(name.toLowerCase())) {
-      let i = 2;
-      while (takenNames.has(`${baseName} (copy ${i})`.toLowerCase())) i += 1;
-      name = `${baseName} (copy ${i})`;
-    }
-
     const sourceDrafts = draftTasks.filter((task) => task.roomKey === room.key);
-    const source = sourceDrafts.length > 0 ? sourceDrafts : tasksForRoom(room);
-    const copiedTasks: DraftTask[] = source.map((task) => ({
-      ...task,
-      id: `${key}::${task.title}::${Math.random().toString(36).slice(2, 7)}`,
-      roomKey: key,
-      selected: task.selected,
-    }));
+    const sourceAssignments = Object.fromEntries(
+      sourceDrafts
+        .filter((task) => (assignments[task.id] ?? []).length > 0)
+        .map((task) => [task.id, assignments[task.id]]),
+    );
+    const copy = copyDrafts(sourceDrafts, sourceAssignments, key);
 
     const nextRoom: WizardRoom = {
       key,
-      name,
+      name: copyName(room.name, takenNames),
       emoji: room.emoji,
-      copiedTasks,
       custom: true,
     };
     setSelectedRooms((current) => [...current, nextRoom]);
-    setDraftTasks((current) => [...current, ...copiedTasks]);
+    setDraftTasks((current) => [...current, ...copy.tasks]);
+    setAssignments((current) => ({ ...current, ...copy.assignments }));
     setActiveRoomKey(key);
     setAddingArea(false);
     setWizardError(null);
@@ -760,8 +803,8 @@ export function RoomSetupWizard({
     const key = `existing-${roomId}`;
     const roomTasks = tasks
       .filter((task) => task.room_id === source.id)
-      .map((task) => ({
-        ...copiedTaskFromTask(task, key),
+      .map((task, index) => ({
+        ...copiedTaskFromTask(task, key, index),
         id: `existing-task-${task.id}`,
         taskId: task.id,
       }));
@@ -802,9 +845,10 @@ export function RoomSetupWizard({
       return;
     }
     const key = `dup-${Date.now()}`;
-    const copied = tasks
-      .filter((task) => task.room_id === source.id && task.status !== "done")
-      .map((task) => copiedTaskFromTask(task, key));
+    const copy = draftsFromSavedArea(
+      tasks.filter((task) => task.room_id === source.id),
+      key,
+    );
 
     setSelectedRooms((current) => [
       ...current,
@@ -812,11 +856,11 @@ export function RoomSetupWizard({
         key,
         name,
         emoji: source.emoji,
-        copiedTasks: copied,
         custom: true,
       },
     ]);
-    setDraftTasks((current) => [...current, ...copied]);
+    setDraftTasks((current) => [...current, ...copy.drafts]);
+    setAssignments((current) => ({ ...current, ...copy.assignments }));
     setActiveRoomKey(key);
     setAddingArea(false);
     setDuplicateSource("");
@@ -863,7 +907,14 @@ export function RoomSetupWizard({
       setWizardError("Keep at least one job on the table.");
       return;
     }
-    setAssignments({});
+    // Keep who already has each job so existing assignments survive the
+    // round trip. Jobs that are not selected any more drop out of the deal.
+    const selectedIds = new Set(selectedDraftTasks.map((task) => task.id));
+    setAssignments((current) =>
+      Object.fromEntries(
+        Object.entries(current).filter(([id]) => selectedIds.has(id)),
+      ),
+    );
     setSetAsideIds([]);
     setDealHistory([]);
     setDeckOrder(selectedDraftTasks.map((task) => task.id));
@@ -1054,10 +1105,16 @@ export function RoomSetupWizard({
     setWizardError(null);
   };
 
+  // Only the first setup asks everyone to hold a job. After that, people can
+  // have none and jobs can stay unassigned.
+  const setupJobGate = requiresEveryMemberJob(household);
   const minimumMet =
+    !setupJobGate ||
     players.length <= 1 ||
     players.every((player) => pickedCount(player.id) >= 1);
-  const canFinish = minimumMet;
+  const nameConflictKeys = roomNameConflicts(selectedRooms, rooms);
+  const hasNameConflict = nameConflictKeys.size > 0;
+  const canFinish = minimumMet && !hasNameConflict;
 
   const payload: RoomSetupPayload = {
     rooms: selectedRooms
@@ -1388,6 +1445,12 @@ export function RoomSetupWizard({
                     </button>
                   </div>
                 </div>
+
+                {nameConflictKeys.has(currentRoom.key) && (
+                  <p role="alert" className="text-[11px] font-medium text-clay">
+                    Another area already uses this name. Give this one a different name.
+                  </p>
+                )}
 
                 <p className="text-[12px] leading-5 text-muted">
                   Tick the jobs you want to start with in this area.
@@ -1797,12 +1860,14 @@ export function RoomSetupWizard({
               <span
                 className={cn(
                   "text-[10px] font-medium",
-                  minimumMet ? "text-[#3f6668]" : "text-clay",
+                  !setupJobGate ? "text-muted" : minimumMet ? "text-[#3f6668]" : "text-clay",
                 )}
               >
-                {minimumMet
-                  ? "Everyone in the game has at least one card."
-                  : "Each player needs at least one card."}
+                {!setupJobGate
+                  ? "Jobs can stay unassigned. Assign or move them any time."
+                  : minimumMet
+                    ? "Everyone in the game has at least one card."
+                    : "Each player needs at least one card."}
               </span>
             </div>
 
@@ -1953,9 +2018,11 @@ export function RoomSetupWizard({
               </div>
               {!canFinish && (
                 <p className="text-right text-[10px] text-clay">
-                  {players.length > 1
-                    ? "Deal at least one card to each player, or deal the rest evenly."
-                    : "Keep at least one job to save."}
+                  {hasNameConflict
+                    ? "Two areas can’t share a name. Rename one of them."
+                    : players.length > 1
+                      ? "Deal at least one card to each player, or deal the rest evenly."
+                      : "Keep at least one job to save."}
                 </p>
               )}
             </form>
