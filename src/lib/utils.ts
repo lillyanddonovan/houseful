@@ -830,17 +830,25 @@ export type Shortlist = {
  */
 export function buildShortlist(
   tasks: Task[],
-  memberId: string,
+  memberId: string | undefined,
   availableMinutes: number,
 ): Shortlist {
   const open = tasks.filter(
     (task) => task.status !== "done" && !isSnoozed(task) && inSeason(task),
   );
-  const mine = open.filter((task) =>
-    task.assignees.some((member) => member.id === memberId),
+  const mine =
+    memberId === undefined
+      ? open
+      : open.filter((task) =>
+          task.assignees.some((member) => member.id === memberId),
+        );
+  const unassigned =
+    memberId === undefined
+      ? []
+      : open.filter((task) => task.assignees.length === 0);
+  const ranked = sortByHeat(
+    memberId === undefined ? mine : [...mine, ...unassigned],
   );
-  const unassigned = open.filter((task) => task.assignees.length === 0);
-  const ranked = sortByHeat([...mine, ...unassigned]);
 
   const selected: Task[] = [];
   const waiting: Task[] = [];

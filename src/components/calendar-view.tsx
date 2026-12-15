@@ -21,7 +21,6 @@ import {
 } from "lucide-react";
 import {
   rescheduleTaskAction,
-  snoozeTaskAction,
 } from "@/app/actions/tasks";
 import { ButtonLink, ProgressBar, attentionTone } from "@/components/ui";
 import { UndoToast } from "@/components/undo-toast";
@@ -37,6 +36,7 @@ import {
   addDays,
   buildShortlist,
   cn,
+  daysBetween,
   effectiveDuration,
   firstName,
   formatDateTime,
@@ -87,17 +87,26 @@ function budgetWidth(minutes: number, cap: number) {
   return Math.min(100, (minutes / cap) * 100);
 }
 
+type TaskView = "mine" | "all";
+
+const VIEW_KEY = "houseful-task-view";
+
 export function CalendarView({
   tasks,
   member,
   planMinutes,
+  initialView,
+  initialMode,
 }: {
   tasks: Task[];
   member: HouseholdMember;
   planMinutes: number | null;
+  initialView?: TaskView;
+  initialMode?: "day" | "week";
 }) {
   const router = useRouter();
-  const [mode, setMode] = useState<"day" | "week">("day");
+  const [mode, setMode] = useState<"day" | "week">(initialMode ?? "day");
+  const [view, setView] = useState<TaskView>(initialView ?? "mine");
   const [dayOffset, setDayOffset] = useState(0);
   const [weekOffset, setWeekOffset] = useState(0);
   // The budget lives on the household, so every device plans the same day.
@@ -133,6 +142,26 @@ export function CalendarView({
     };
   }, []);
 
+  useEffect(() => {
+    if (initialView === "mine" || initialView === "all") {
+      setView(initialView);
+      try { localStorage.setItem(VIEW_KEY, initialView); } catch {}
+      return;
+    }
+    try {
+      const saved = localStorage.getItem(VIEW_KEY);
+      if (saved === "all" || saved === "mine") setView(saved);
+    } catch {}
+  }, [initialView]);
+
+  useEffect(() => {
+    if (initialMode === "day" || initialMode === "week") setMode(initialMode);
+  }, [initialMode]);
+
+  useEffect(() => {
+    try { localStorage.setItem(VIEW_KEY, view); } catch {}
+  }, [view]);
+
   const isDay = mode === "day";
   const today = useMemo(() => startOfToday(), []);
   const selectedDate = useMemo(
@@ -147,6 +176,7 @@ export function CalendarView({
         : addDays(startOfWeek(), weekOffset * 7),
     [isDay, selectedDate, weekOffset],
   );
+  const activeMemberId = view === "mine" ? member.id : undefined;
   const plan = useMemo(
     () =>
       buildWeekPlan(
@@ -154,16 +184,16 @@ export function CalendarView({
         weekStart,
         windowMinutes,
         new Date(),
-        member.id,
+        activeMemberId,
       ),
-    [visibleTasks, weekStart, windowMinutes, member.id],
+    [visibleTasks, weekStart, windowMinutes, activeMemberId],
   );
   const weekEnd = addDays(weekStart, 6);
   const selectedDay = plan.days.find((day) => day.key === selectedKey) ?? null;
 
   const fitsToday = useMemo(
-    () => buildShortlist(visibleTasks, member.id, windowMinutes),
-    [visibleTasks, member.id, windowMinutes],
+    () => buildShortlist(visibleTasks, activeMemberId, windowMinutes),
+    [visibleTasks, activeMemberId, windowMinutes],
   );
 
   const shift = (delta: number) => {
@@ -176,17 +206,8 @@ export function CalendarView({
     setDayOffset(0);
   };
 
-  const completionTarget = (task: Task) => {
-    if (task.assignees.some((person) => person.id === member.id)) {
-      return member.id;
-    }
-    if (
-      isAdult(member) &&
-      task.assignees.length === 1 &&
-      task.assignees[0].role === "child"
-    ) {
-      return task.assignees[0].id;
-    }
+  const completionTarget = (_task: Task) => {
+    // Attribute completion to the actual completer; original assignee stays on task.
     return member.id;
   };
 
@@ -264,19 +285,6 @@ export function CalendarView({
     reschedule(task, toDateKey(addDays(today, 1)));
   };
 
-  const skipCycle = (task: Task) => {
-    setExpandedId(null);
-    setMessage(null);
-    startTransition(async () => {
-      const result = await snoozeTaskAction(task.id);
-      if (result?.error) {
-        setMessage(result.error);
-        return;
-      }
-      router.refresh();
-    });
-  };
-
   const undoMove = () => {
     if (!lastMove) return;
     startTransition(async () => {
@@ -341,14 +349,7 @@ export function CalendarView({
           >
             Move to tomorrow
           </button>
-          <button
-            type="button"
-            onClick={() => skipCycle(task)}
-            disabled={pending}
-            className="font-semibold text-teal hover:underline disabled:opacity-50"
-          >
-            Skip one cycle
-          </button>
+
           {!isDay && (
             <button
               type="button"
@@ -445,16 +446,48 @@ export function CalendarView({
           </div>
         </div>
 
-        <Link
-          href="/app"
-          className="inline-flex items-center gap-1.5 rounded-full border border-line bg-paper px-3 py-1.5 text-[10.5px] font-medium text-muted transition-colors hover:border-seaglass hover:text-deep"
-          title="Your daily time budget is set on the Areas page"
-        >
-          <Clock className="h-3.5 w-3.5 text-teal" />
-          Planning {windowMinutes} min a day
-          <span className="text-seaglass">·</span>
-          <span className="font-semibold text-teal">Change in Areas</span>
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <div
+            className="inline-flex rounded-xl border border-line bg-paper p-0.5"
+            role="tablist"
+            aria-label="Task visibility"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={view === "mine"}
+              onClick={() => setView("mine")}
+              className={cn(
+                "rounded-[10px] px-3 py-1.5 text-[11px] font-semibold transition-colors",
+                view === "mine" ? "bg-deep text-white shadow-sm" : "text-muted hover:text-deep",
+              )}
+            >
+              My Tasks
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={view === "all"}
+              onClick={() => setView("all")}
+              className={cn(
+                "rounded-[10px] px-3 py-1.5 text-[11px] font-semibold transition-colors",
+                view === "all" ? "bg-deep text-white shadow-sm" : "text-muted hover:text-deep",
+              )}
+            >
+              All Household Tasks
+            </button>
+          </div>
+          <Link
+            href="/app"
+            className="inline-flex items-center gap-1.5 rounded-full border border-line bg-paper px-3 py-1.5 text-[10.5px] font-medium text-muted transition-colors hover:border-seaglass hover:text-deep"
+            title="Your daily time budget is set on the Areas page"
+          >
+            <Clock className="h-3.5 w-3.5 text-teal" />
+            Planning {windowMinutes} min a day
+            <span className="text-seaglass">·</span>
+            <span className="font-semibold text-teal">Change in Areas</span>
+          </Link>
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px] text-muted">
@@ -485,7 +518,7 @@ export function CalendarView({
         <span>
           {isDay
             ? "Tap a job for details, or move it to tomorrow"
-            : "Tap a job for details, move or snooze"}
+            : "Tap a job for details, or move it to a day"}
         </span>
       </div>
 
@@ -639,6 +672,14 @@ export function CalendarView({
                             )}
                           >
                             {task.title}
+                            {view === "all" && task.assignees.length > 0 && (
+                              <span className="ml-1 text-[9px] font-normal text-muted">
+                                · {task.assignees.map((p) => firstName(p.display_name)).join(", ")}
+                              </span>
+                            )}
+                            {view === "all" && task.assignees.length === 0 && (
+                              <span className="ml-1 text-[9px] font-normal text-muted">· Unassigned</span>
+                            )}
                           </span>
                         </span>
                       </button>
@@ -748,29 +789,39 @@ export function CalendarView({
                     day.isPast && "bg-wash/40",
                   )}
                 >
-                  <div className="flex items-baseline justify-between gap-1">
-                    <p
-                      className={cn(
-                        "text-[9.5px] font-semibold uppercase tracking-[0.14em]",
-                        day.isToday ? "text-teal" : "text-muted",
-                      )}
-                    >
-                      {day.weekday}
-                      {day.isToday && " · Today"}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode("day");
+                      setDayOffset(daysBetween(toDateKey(today), day.key));
+                    }}
+                    className="text-left"
+                    title={`Open ${day.weekday} ${day.dayNumber} in day view`}
+                  >
+                    <div className="flex items-baseline justify-between gap-1">
+                      <p
+                        className={cn(
+                          "text-[9.5px] font-semibold uppercase tracking-[0.14em]",
+                          day.isToday ? "text-teal" : "text-muted",
+                        )}
+                      >
+                        {day.weekday}
+                        {day.isToday && " · Today"}
+                      </p>
+                      <p
+                        className={cn(
+                          "text-[9.5px] font-medium tabular-nums",
+                          over ? "text-[#98543f]" : "text-muted",
+                        )}
+                        title={`${day.minutes} of ${windowMinutes} minutes planned`}
+                      >
+                        {day.minutes > 0 ? `${day.minutes}/${windowMinutes}m` : "—"}
+                      </p>
+                    </div>
+                    <p className="font-display text-lg font-medium leading-tight text-deep">
+                      {day.dayNumber}
                     </p>
-                    <p
-                      className={cn(
-                        "text-[9.5px] font-medium tabular-nums",
-                        over ? "text-[#98543f]" : "text-muted",
-                      )}
-                      title={`${day.minutes} of ${windowMinutes} minutes planned`}
-                    >
-                      {day.minutes > 0 ? `${day.minutes}/${windowMinutes}m` : "—"}
-                    </p>
-                  </div>
-                  <p className="font-display text-lg font-medium leading-tight text-deep">
-                    {day.dayNumber}
-                  </p>
+                  </button>
                   <ProgressBar
                     value={Math.min(100, ratio * 100)}
                     className="mt-1 h-1"
@@ -827,6 +878,14 @@ export function CalendarView({
                             </span>
                             <span className="min-w-0 flex-1 truncate text-[10.5px] font-medium text-deep">
                               {task.title}
+                              {view === "all" && task.assignees.length > 0 && (
+                                <span className="ml-1 text-[9px] font-normal text-muted">
+                                  · {task.assignees.map((p) => firstName(p.display_name)).join(", ")}
+                                </span>
+                              )}
+                              {view === "all" && task.assignees.length === 0 && (
+                                <span className="ml-1 text-[9px] font-normal text-muted">· Unassigned</span>
+                              )}
                             </span>
                             <span className="shrink-0 text-[9px] tabular-nums text-muted">
                               {formatMinutes(minutes)}
@@ -879,7 +938,7 @@ export function CalendarView({
         <p>
           {isDay
             ? "The day’s list is your to-do list. Tap a job for details, move it to tomorrow, or switch to Week to see the whole rhythm."
-            : "Tap a job for details, or use its move and skip controls. Today uses the same time budget."}
+            : "Tap a job for details, or move it to another day. Today uses the same time budget."}
         </p>
         <ButtonLink href="/app/areas" variant="ghost" size="sm">
           See every area

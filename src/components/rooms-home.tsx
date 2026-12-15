@@ -379,7 +379,7 @@ export function RoomsHome({
               </p>
             </div>
             <ButtonLink
-              href="/app/calendar"
+              href="/app/calendar?mode=week"
               variant="secondary"
               size="sm"
               className="h-8 shrink-0 px-2.5 text-[11px]"
@@ -506,11 +506,11 @@ export function RoomsHome({
                 : ""}
             </p>
             <Link
-              href="/app/calendar"
+              href="/app/calendar?mode=week"
               className="inline-flex items-center gap-1 text-[10px] font-semibold text-secondary hover:underline"
             >
               <CalendarDays className="h-3 w-3" />
-              Move or snooze
+              Move jobs
             </Link>
           </div>
 

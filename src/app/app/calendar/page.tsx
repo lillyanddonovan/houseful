@@ -5,7 +5,12 @@ import { getHouseholdTasks } from "@/lib/data";
 
 export const metadata = { title: "Calendar" };
 
-export default async function CalendarPage() {
+export default async function CalendarPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ view?: string; mode?: string }>;
+}) {
+  const { view, mode } = await searchParams;
   const { supabase, household, member } = await requireHousehold();
   const tasks = await getHouseholdTasks(supabase, household.id);
 
@@ -20,6 +25,8 @@ export default async function CalendarPage() {
         tasks={tasks}
         member={member}
         planMinutes={household.plan_minutes}
+        initialView={view === "all" ? "all" : view === "mine" ? "mine" : undefined}
+        initialMode={mode === "week" ? "week" : mode === "day" ? "day" : undefined}
       />
     </div>
   );

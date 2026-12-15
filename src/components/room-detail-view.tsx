@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
@@ -14,11 +14,7 @@ import {
   Star,
   Sunrise,
 } from "lucide-react";
-import {
-  completeTaskAction,
-  snoozeTaskAction,
-  unsnoozeTaskAction,
-} from "@/app/actions/tasks";
+import { completeTaskAction } from "@/app/actions/tasks";
 import { addSuggestedTaskAction } from "@/app/actions/rooms";
 import { Modal } from "@/components/modal";
 import { TaskForm } from "@/components/task-form";
@@ -45,7 +41,6 @@ import {
   formatMinutes,
   attentionLabel,
   frequencyLabel,
-  isSnoozed,
   roomHeat,
   seasonMonths,
   seasonalLabel,
@@ -55,17 +50,9 @@ import {
 } from "@/lib/utils";
 import { suggestionForRoomName } from "@/lib/room-catalog";
 
-function completionTarget(task: Task, currentMember: HouseholdMember) {
-  if (task.assignees.some((member) => member.id === currentMember.id)) {
-    return currentMember.id;
-  }
-  if (
-    isAdult(currentMember) &&
-    task.assignees.length === 1 &&
-    task.assignees[0].role === "child"
-  ) {
-    return task.assignees[0].id;
-  }
+function completionTarget(_task: Task, currentMember: HouseholdMember) {
+  // Attribute completion to the person who actually completed it (Phase 2).
+  // Original assignee remains on the task.
   return currentMember.id;
 }
 
@@ -89,7 +76,6 @@ function RoomTaskCard({
   const tone = attentionTone(heat.score);
   const canComplete = canCompleteTask(currentMember, household, task);
   const canEdit = canEditTask(currentMember, household, task, currentMember.user_id ?? "");
-  const snoozed = isSnoozed(task);
   const months = seasonMonths(task.notes);
 
   const complete = () => {
@@ -99,17 +85,6 @@ function RoomTaskCard({
         task.id,
         completionTarget(task, currentMember),
       );
-      if (result?.error) setError(result.error);
-      else router.refresh();
-    });
-  };
-
-  const toggleSnooze = () => {
-    setError(null);
-    startTransition(async () => {
-      const result = snoozed
-        ? await unsnoozeTaskAction(task.id)
-        : await snoozeTaskAction(task.id);
       if (result?.error) setError(result.error);
       else router.refresh();
     });
@@ -177,6 +152,18 @@ function RoomTaskCard({
                   <Clock className="h-3 w-3" />
                   {formatMinutes(effectiveDuration(task))}
                 </span>
+                {task.assignees.length > 0 && (
+                  <>
+                    <span className="h-0.5 w-0.5 rounded-full bg-seaglass" />
+                    <span className="truncate">Assigned to {task.assignees.map((p) => p.display_name).join(", ")}</span>
+                  </>
+                )}
+                {task.assignees.length === 0 && (
+                  <>
+                    <span className="h-0.5 w-0.5 rounded-full bg-seaglass" />
+                    <span>Unassigned</span>
+                  </>
+                )}
               </div>
             </div>
 
@@ -218,21 +205,13 @@ function RoomTaskCard({
               {canEdit && (
                 <button
                   type="button"
-                  onClick={toggleSnooze}
+                  onClick={onEdit}
                   disabled={pending}
                   className="inline-flex shrink-0 items-center gap-1 rounded-full border border-line bg-paper px-2 py-1 text-[9.5px] font-semibold text-muted transition-colors hover:border-seaglass hover:text-deep disabled:opacity-50"
-                  title={
-                    snoozed
-                      ? "Bring this job back now"
-                      : "Skip one cycle without losing its history"
-                  }
+                  title="Move this job to a specific date"
                 >
-                  {pending ? (
-                    <Loader2 className="h-3 w-3 animate-spin" />
-                  ) : (
-                    <Sunrise className="h-3 w-3" />
-                  )}
-                  {snoozed ? "Wake it up" : "Not now"}
+                  <Clock className="h-3 w-3" />
+                  Move
                 </button>
               )}
             </div>
@@ -272,9 +251,25 @@ export function RoomDetailView({
   const [pickerMessage, setPickerMessage] = useState<string | null>(null);
   const [pickerRunning, startPicker] = useTransition();
   const router = useRouter();
+  const [view, setView] = useState<"mine" | "all">("mine");
 
-  const openTasks = sortByHeat(tasks.filter((task) => task.status !== "done"));
-  const doneTasks = tasks.filter((task) => task.status === "done");
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("houseful-task-view");
+      if (saved === "all" || saved === "mine") setView(saved);
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    try { localStorage.setItem("houseful-task-view", view); } catch {}
+  }, [view]);
+
+  const visibleTasks =
+    view === "all"
+      ? tasks
+      : tasks.filter((task) => task.assignees.some((person) => person.id === currentMember.id));
+  const openTasks = sortByHeat(visibleTasks.filter((task) => task.status !== "done"));
+  const doneTasks = visibleTasks.filter((task) => task.status === "done");
   const heat = roomHeat(tasks);
   const allowCreate = canCreateTask(currentMember, household);
 
@@ -362,6 +357,10 @@ export function RoomDetailView({
           </ButtonLink>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-xl border border-line bg-paper p-0.5" role="tablist" aria-label="Task visibility">
+            <button type="button" role="tab" aria-selected={view === "mine"} onClick={() => setView("mine")} className={cn("rounded-[10px] px-3 py-1.5 text-[11px] font-semibold transition-colors", view === "mine" ? "bg-deep text-white shadow-sm" : "text-muted hover:text-deep")}>My Tasks</button>
+            <button type="button" role="tab" aria-selected={view === "all"} onClick={() => setView("all")} className={cn("rounded-[10px] px-3 py-1.5 text-[11px] font-semibold transition-colors", view === "all" ? "bg-deep text-white shadow-sm" : "text-muted hover:text-deep")}>All Household Tasks</button>
+          </div>
           {room ? (
             <Button
               type="button"
@@ -391,6 +390,12 @@ export function RoomDetailView({
               Choose areas
             </ButtonLink>
           )}
+          <ButtonLink href="/app/calendar?mode=week" variant="secondary" size="sm">
+            Week
+          </ButtonLink>
+          <ButtonLink href="/app/calendar?mode=day" variant="secondary" size="sm">
+            Today
+          </ButtonLink>
           {allowCreate && (
             <Button
               type="button"
