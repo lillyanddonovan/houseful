@@ -33,6 +33,8 @@ function normalizeTask(row: RawTask): Task {
 
 const taskSelect = "*, room:rooms(*), assignees:task_assignees(member:household_members(*))";
 
+const readySchemas = new Set<string>();
+
 /**
  * The Feed tab needs the feed migration. When it has not been applied yet we
  * want the rest of the house to keep working, so this check is deliberately
@@ -43,6 +45,7 @@ export async function feedSchemaReady(
   householdId: string,
 ): Promise<boolean> {
   if (!isSupabaseConfigured()) return true;
+  if (readySchemas.has("feed_posts")) return true;
 
   const { error } = await supabase
     .from("feed_posts")
@@ -50,6 +53,7 @@ export async function feedSchemaReady(
     .eq("household_id", householdId)
     .limit(1);
 
+  if (!error) readySchemas.add("feed_posts");
   return !error;
 }
 
@@ -64,6 +68,7 @@ export async function displayPreferencesReady(
   householdId: string,
 ): Promise<boolean> {
   if (!isSupabaseConfigured()) return true;
+  if (readySchemas.has("display_preferences")) return true;
 
   const { error } = await supabase
     .from("households")
@@ -74,20 +79,31 @@ export async function displayPreferencesReady(
     .eq("id", householdId)
     .limit(1);
 
+  if (!error) readySchemas.add("display_preferences");
   return !error;
 }
+
+const RECENT_DONE_WINDOW_DAYS = 60;
 
 export async function getHouseholdTasks(
   supabase: HouseholdContext["supabase"],
   householdId: string,
+  options: { includeAllDone?: boolean } = {},
 ): Promise<Task[]> {
   if (!isSupabaseConfigured()) return DEMO_TASKS;
 
-  const { data, error } = await supabase
+  let query = supabase
     .from("tasks")
     .select(taskSelect)
-    .eq("household_id", householdId)
-    .order("created_at", { ascending: false });
+    .eq("household_id", householdId);
+
+  if (!options.includeAllDone) {
+    const cutoff = new Date();
+    cutoff.setDate(cutoff.getDate() - RECENT_DONE_WINDOW_DAYS);
+    query = query.or(`status.neq.done,completed_at.gte.${cutoff.toISOString()}`);
+  }
+
+  const { data, error } = await query.order("created_at", { ascending: false });
 
   if (error) {
     throw new Error(`Could not load household tasks: ${error.message}`);
@@ -101,6 +117,7 @@ export async function rewardsSchemaReady(
   householdId: string,
 ): Promise<boolean> {
   if (!isSupabaseConfigured()) return false;
+  if (readySchemas.has("kid_rewards")) return true;
 
   const { error } = await supabase
     .from("kid_rewards")
@@ -108,6 +125,7 @@ export async function rewardsSchemaReady(
     .eq("household_id", householdId)
     .limit(1);
 
+  if (!error) readySchemas.add("kid_rewards");
   return !error;
 }
 
@@ -132,6 +150,7 @@ export async function vacationsSchemaReady(
   householdId: string,
 ): Promise<boolean> {
   if (!isSupabaseConfigured()) return false;
+  if (readySchemas.has("household_vacations")) return true;
 
   const { error } = await supabase
     .from("household_vacations")
@@ -139,6 +158,7 @@ export async function vacationsSchemaReady(
     .eq("household_id", householdId)
     .limit(1);
 
+  if (!error) readySchemas.add("household_vacations");
   return !error;
 }
 
@@ -163,6 +183,7 @@ export async function fairnessSchemaReady(
   householdId: string,
 ): Promise<boolean> {
   if (!isSupabaseConfigured()) return false;
+  if (readySchemas.has("fairness_checkins")) return true;
 
   const { error } = await supabase
     .from("fairness_checkins")
@@ -170,6 +191,7 @@ export async function fairnessSchemaReady(
     .eq("household_id", householdId)
     .limit(1);
 
+  if (!error) readySchemas.add("fairness_checkins");
   return !error;
 }
 

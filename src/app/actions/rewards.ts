@@ -113,7 +113,9 @@ export async function claimRewardAction(rewardId: string): Promise<ActionState> 
   }
 
   const [tasks, rewards] = await Promise.all([
-    getHouseholdTasks(context.supabase, context.household.id),
+    getHouseholdTasks(context.supabase, context.household.id, {
+      includeAllDone: true,
+    }),
     getHouseholdRewards(context.supabase, context.household.id),
   ]);
 

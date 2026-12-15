@@ -22,12 +22,12 @@ export const metadata = { title: "Feed" };
 
 export default async function FeedPage() {
   const { supabase, household, member, members } = await requireHousehold();
-  const [tasks, rooms] = await Promise.all([
-    getHouseholdTasks(supabase, household.id),
+  const [tasks, rooms, feedReady, headerList] = await Promise.all([
+    getHouseholdTasks(supabase, household.id, { includeAllDone: true }),
     getHouseholdRooms(supabase, household.id),
+    feedSchemaReady(supabase, household.id),
+    headers(),
   ]);
-
-  const feedReady = await feedSchemaReady(supabase, household.id);
 
   if (!feedReady) {
     return (
@@ -90,7 +90,7 @@ export default async function FeedPage() {
     );
   }
 
-  const timeZone = (await headers()).get("x-vercel-ip-timezone");
+  const timeZone = headerList.get("x-vercel-ip-timezone");
   await ensureFeedAutopost(supabase, household, members, tasks, timeZone);
   await ensureFeedSummary(supabase, household, members, tasks);
   await ensureFeedShares(supabase, household, tasks, members);

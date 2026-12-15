@@ -55,6 +55,7 @@ import {
   roomHeat,
   routineReviewDue,
   sortByHeat,
+  taskHeat,
 } from "@/lib/utils";
 
 type Message = { tone: "error" | "success"; text: string } | null;
@@ -187,7 +188,8 @@ function RoomCard({
           </p>
         ) : (
           top.map((task) => {
-            const taskTone = attentionTone(roomHeat([task]).score);
+            const taskScore = taskHeat(task).score;
+            const taskTone = attentionTone(taskScore);
             return (
               <div
                 key={task.id}
@@ -201,7 +203,7 @@ function RoomCard({
                 </span>
                 <span className="inline-flex w-10 shrink-0 items-center">
                   <AttentionBar
-                    score={roomHeat([task]).score}
+                    score={taskScore}
                     className="w-full"
                     label={`${task.title} attention`}
                   />

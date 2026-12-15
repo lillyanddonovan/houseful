@@ -15,11 +15,11 @@ export const metadata = { title: "Kids’ corner" };
 export default async function KidsPage() {
   const { supabase, household, member, members } = await requireHousehold();
   if (!showKidsCorner(household, members)) redirect("/app");
-  const tasks = await getHouseholdTasks(supabase, household.id);
-  const rewardsReady = await rewardsSchemaReady(supabase, household.id);
-  const rewards = rewardsReady
-    ? await getHouseholdRewards(supabase, household.id)
-    : [];
+  const [tasks, rewardsReady, rewards] = await Promise.all([
+    getHouseholdTasks(supabase, household.id, { includeAllDone: true }),
+    rewardsSchemaReady(supabase, household.id),
+    getHouseholdRewards(supabase, household.id),
+  ]);
   const kids = members.filter((person) => person.role === "child");
 
   return (

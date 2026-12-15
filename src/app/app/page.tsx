@@ -17,21 +17,23 @@ export const metadata = { title: "Areas" };
 
 export default async function AppHomePage() {
   const { supabase, household, member, members } = await requireHousehold();
-  const [tasks, rooms, fairnessReady] = await Promise.all([
-    getHouseholdTasks(supabase, household.id),
-    getHouseholdRooms(supabase, household.id),
-    fairnessSchemaReady(supabase, household.id),
-  ]);
-
-  const kids = members.filter((person) => person.role === "child");
   const adults = members.filter((person) => person.role !== "child");
   // "current" = one-time check-in (redoable in Insights), not a weekly prompt.
   const periodKey = "current";
   const fairnessEnabled = household.fairness_enabled ?? true;
-  const checkins =
-    fairnessReady && fairnessEnabled && adults.length >= 2
-      ? await getFairnessCheckins(supabase, household.id, periodKey)
-      : [];
+  const shouldFetchCheckins = fairnessEnabled && adults.length >= 2;
+
+  const [tasks, rooms, fairnessReady, checkins, headerList] = await Promise.all([
+    getHouseholdTasks(supabase, household.id, { includeAllDone: true }),
+    getHouseholdRooms(supabase, household.id),
+    fairnessSchemaReady(supabase, household.id),
+    shouldFetchCheckins
+      ? getFairnessCheckins(supabase, household.id, periodKey)
+      : Promise.resolve([]),
+    headers(),
+  ]);
+
+  const kids = members.filter((person) => person.role === "child");
   const revealed =
     adults.length > 0 && adults.every((adult) => checkins.some((c) => c.member_id === adult.id));
   // Defense in depth: never expose others' responses until everyone has submitted.
@@ -42,7 +44,7 @@ export default async function AppHomePage() {
   // Show only at the beginning (until this adult has checked in). Redo lives in Insights.
   const showCheckinPrompt =
     fairnessEnabled && adults.length >= 2 && member.role !== "child" && !myCheckin;
-  const timeZone = (await headers()).get("x-vercel-ip-timezone");
+  const timeZone = headerList.get("x-vercel-ip-timezone");
 
   return (
     <div>

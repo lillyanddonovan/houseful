@@ -132,13 +132,21 @@ export function CalendarView({
     title: string;
   } | null>(null);
   const [pending, startTransition] = useTransition();
+  const [optimisticDue, setOptimisticDue] = useState<Record<string, string | null>>({});
   const completion = useTaskCompletion(setMessage);
 
-  // Completed tasks leave the plan immediately; the server catches up behind it.
+  // Completed tasks leave the plan immediately, and moved tasks jump right away;
+  // the server catches up behind them.
   const visibleTasks = useMemo(
     () =>
-      tasks.filter((task) => !completion.optimisticDone.includes(task.id)),
-    [tasks, completion.optimisticDone],
+      tasks
+        .filter((task) => !completion.optimisticDone.includes(task.id))
+        .map((task) =>
+          task.id in optimisticDue
+            ? { ...task, due_date: optimisticDue[task.id] }
+            : task,
+        ),
+    [tasks, completion.optimisticDone, optimisticDue],
   );
 
   const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -176,17 +184,17 @@ export function CalendarView({
         visibleTasks,
         weekStart,
         windowMinutes,
-        new Date(),
+        today,
         activeMemberId,
       ),
-    [visibleTasks, weekStart, windowMinutes, activeMemberId],
+    [visibleTasks, weekStart, windowMinutes, today, activeMemberId],
   );
   const weekEnd = addDays(weekStart, 6);
   const selectedDay = plan.days.find((day) => day.key === selectedKey) ?? null;
 
   const fitsToday = useMemo(
-    () => buildShortlist(visibleTasks, activeMemberId, windowMinutes),
-    [visibleTasks, activeMemberId, windowMinutes],
+    () => buildShortlist(visibleTasks, activeMemberId, windowMinutes, today),
+    [visibleTasks, activeMemberId, windowMinutes, today],
   );
 
   const shift = (delta: number) => {
@@ -249,17 +257,25 @@ export function CalendarView({
   const reschedule = (task: Task, dateKey: string) => {
     setExpandedId(null);
     setMessage(null);
+    const previousDue = task.due_date ?? null;
+    setOptimisticDue((current) => ({ ...current, [task.id]: dateKey }));
+    setLastMove({
+      taskId: task.id,
+      previousDue,
+      title: task.title,
+    });
     startTransition(async () => {
       const result = await rescheduleTaskAction(task.id, dateKey);
       if (result?.error) {
+        setOptimisticDue((current) => {
+          const next = { ...current };
+          delete next[task.id];
+          return next;
+        });
+        setLastMove(null);
         setMessage(result.error);
         return;
       }
-      setLastMove({
-        taskId: task.id,
-        previousDue: task.due_date ?? null,
-        title: task.title,
-      });
       router.refresh();
     });
   };
@@ -281,23 +297,35 @@ export function CalendarView({
 
   const undoMove = () => {
     if (!lastMove) return;
+    const move = lastMove;
+    setLastMove(null);
+    setMessage(null);
+    setOptimisticDue((current) => ({
+      ...current,
+      [move.taskId]: move.previousDue,
+    }));
     startTransition(async () => {
       const result = await rescheduleTaskAction(
-        lastMove.taskId,
-        lastMove.previousDue,
+        move.taskId,
+        move.previousDue,
       );
       if (result?.error) {
+        setOptimisticDue((current) => {
+          const next = { ...current };
+          delete next[move.taskId];
+          return next;
+        });
         setMessage(result.error);
         return;
       }
-      setLastMove(null);
-      setMessage(null);
       router.refresh();
     });
   };
 
   const details = (entry: PlannedTask, fromKey: string) => {
     const { task, minutes, moved } = entry;
+    const heat = taskHeat(task, today);
+    const tone = attentionTone(heat.score);
     const assigneeLabel =
       task.assignees.length > 0
         ? task.assignees
@@ -310,6 +338,16 @@ export function CalendarView({
           <span className="font-semibold">{formatMinutes(minutes)}</span>
           <span className="text-seaglass">·</span>
           <span>{task.points} pts</span>
+          <span className="text-seaglass">·</span>
+          <span className={cn("font-semibold", tone.text)}>{heat.label}</span>
+          {heat.daysOverdue > 0 && (
+            <>
+              <span className="text-seaglass">·</span>
+              <span className="font-semibold text-clay">
+                {heat.daysOverdue}d overdue
+              </span>
+            </>
+          )}
           <span className="text-seaglass">·</span>
           <span className="truncate">{assigneeLabel}</span>
         </p>
@@ -360,7 +398,7 @@ export function CalendarView({
           <span
             className={cn(
               "ml-auto h-1.5 w-6 rounded-full",
-              attentionTone(taskHeat(task).score).bar,
+              attentionTone(taskHeat(task, today).score).bar,
             )}
             aria-hidden="true"
           />
@@ -617,13 +655,16 @@ export function CalendarView({
 
               {selectedDay.planned.map((entry) => {
                 const { task, minutes } = entry;
-                const expanded = expandedId === task.id;
+                const entryKey = `${selectedDay.key}:${task.id}`;
+                const expanded = expandedId === entryKey;
                 const finishing = completion.finishing.includes(task.id);
+                const heat = taskHeat(task, today);
+                const tone = attentionTone(heat.score);
                 const mine = task.assignees.some(
                   (person) => person.id === member.id,
                 );
                 return (
-                  <div key={task.id}>
+                  <div key={entryKey}>
                     <div
                       className={cn(
                         "flex items-center gap-2 rounded-xl border px-2.5 py-2.5 transition-all duration-300",
@@ -649,12 +690,17 @@ export function CalendarView({
                       <button
                         type="button"
                         onClick={() =>
-                          setExpandedId(expanded ? null : task.id)
+                          setExpandedId(expanded ? null : entryKey)
                         }
                         className="min-w-0 flex-1 text-left"
                         aria-expanded={expanded}
                       >
                         <span className="flex items-center gap-1.5">
+                          <span
+                            className={cn("h-2 w-2 shrink-0 rounded-full", tone.bar)}
+                            title={heat.label}
+                            aria-hidden="true"
+                          />
                           <span className="text-[12px]" aria-hidden="true">
                             {task.room?.emoji ?? "🏠"}
                           </span>
@@ -677,6 +723,9 @@ export function CalendarView({
                           </span>
                         </span>
                       </button>
+                      <span className={cn("hidden shrink-0 text-[9.5px] font-medium sm:inline", tone.text)}>
+                        {heat.label}
+                      </span>
                       <span className="shrink-0 text-[9.5px] tabular-nums text-muted">
                         {formatMinutes(minutes)}
                       </span>
@@ -832,12 +881,15 @@ export function CalendarView({
 
                     {day.planned.map((entry) => {
                       const { task, minutes } = entry;
-                      const expanded = expandedId === task.id;
+                      const entryKey = `${day.key}:${task.id}`;
+                      const expanded = expandedId === entryKey;
+                      const heat = taskHeat(task, today);
+                      const tone = attentionTone(heat.score);
                       const mine = task.assignees.some(
                         (person) => person.id === member.id,
                       );
                       return (
-                        <div key={task.id}>
+                        <div key={entryKey}>
                           <button
                             type="button"
                             onPointerDown={startPress(task, day.key)}
@@ -851,7 +903,7 @@ export function CalendarView({
                                 suppressClick.current = false;
                                 return;
                               }
-                              setExpandedId(expanded ? null : task.id);
+                              setExpandedId(expanded ? null : entryKey);
                             }}
                             className={cn(
                               "flex w-full select-none items-center gap-1.5 rounded-lg border px-1.5 py-1 text-left transition-colors",
@@ -861,9 +913,13 @@ export function CalendarView({
                               mine && !expanded && "border-teal/30",
                             )}
                             style={{ WebkitTouchCallout: "none" }}
-                            title={`${task.title} — ${formatMinutes(minutes)}. Tap for details, hold to move.`}
+                            title={`${task.title} (${heat.label}) — ${formatMinutes(minutes)}. Tap for details, hold to move.`}
                             aria-expanded={expanded}
                           >
+                            <span
+                              className={cn("h-1.5 w-1.5 shrink-0 rounded-full", tone.bar)}
+                              aria-hidden="true"
+                            />
                             <span
                               className="text-[11px] leading-none"
                               aria-hidden="true"

@@ -24,19 +24,18 @@ export default async function AppLayout({
   const { supabase, household, member, members } = await requireHousehold();
   const preview = !isSupabaseConfigured();
 
-  let hasAreas = true;
-  if (!preview && !household.setup_completed_at) {
-    const { count } = await supabase
-      .from("rooms")
-      .select("id", { count: "exact", head: true })
-      .eq("household_id", household.id);
-    hasAreas = (count ?? 0) > 0;
-  }
-
-  const vacationsReady = await vacationsSchemaReady(supabase, household.id);
-  const vacations = vacationsReady
-    ? await getHouseholdVacations(supabase, household.id)
-    : [];
+  const [hasAreas, vacations] = await Promise.all([
+    !preview && !household.setup_completed_at
+      ? supabase
+          .from("rooms")
+          .select("id", { count: "exact", head: true })
+          .eq("household_id", household.id)
+          .then(({ count }) => (count ?? 0) > 0)
+      : Promise.resolve(true),
+    vacationsSchemaReady(supabase, household.id).then((ready) =>
+      ready ? getHouseholdVacations(supabase, household.id) : [],
+    ),
+  ]);
   const awayNow = activeVacations(vacations);
   const wholeHouseAway = awayNow.find((vacation) => !vacation.member_id);
   const memberAway = awayNow.find(

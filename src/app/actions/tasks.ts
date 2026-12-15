@@ -18,11 +18,14 @@ import { isMissingScheduleColumn } from "@/lib/schema";
 import {
   addDays,
   composeTaskNotes,
+  delayedFromDue,
+  expectedDueDateKey,
   frequencyDays,
   nextScheduledDate,
   nextTaskDueKey,
   seasonMonths,
   shareToFeed,
+  snoozedUntil,
   toDateKey,
 } from "@/lib/utils";
 
@@ -486,9 +489,21 @@ export async function rescheduleTaskAction(
     return { error: "You do not have permission to move this job." };
   }
 
+  const expectedDue = expectedDueDateKey(task);
+  const preserveDue =
+    parsedDate.data && expectedDue && parsedDate.data > expectedDue
+      ? expectedDue
+      : null;
+  const notes = composeTaskNotes(task.notes, {
+    seasonMonths: seasonMonths(task.notes),
+    snoozedUntil: snoozedUntil(task.notes),
+    shareToFeed: shareToFeed(task.notes),
+    delayedFromDue: preserveDue,
+  });
+
   const { error } = await context.supabase
     .from("tasks")
-    .update({ due_date: parsedDate.data })
+    .update({ due_date: parsedDate.data, notes })
     .eq("id", taskId)
     .eq("household_id", context.household.id);
 
@@ -526,6 +541,7 @@ export async function snoozeTaskAction(
     seasonMonths: seasonMonths(task.notes),
     snoozedUntil: until,
     shareToFeed: shareToFeed(task.notes),
+    delayedFromDue: delayedFromDue(task.notes) ?? expectedDueDateKey(task),
   });
 
   const { error } = await context.supabase
@@ -566,6 +582,7 @@ export async function unsnoozeTaskAction(
     seasonMonths: seasonMonths(task.notes),
     snoozedUntil: null,
     shareToFeed: shareToFeed(task.notes),
+    delayedFromDue: delayedFromDue(task.notes),
   });
 
   const { error } = await context.supabase

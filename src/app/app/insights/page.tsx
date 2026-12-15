@@ -155,7 +155,7 @@ export default async function InsightsPage() {
   // "current" = one-time check-in (redoable), not a weekly prompt.
   const periodKey = "current";
   const [tasks, rooms, fairnessReady] = await Promise.all([
-    getHouseholdTasks(supabase, household.id),
+    getHouseholdTasks(supabase, household.id, { includeAllDone: true }),
     getHouseholdRooms(supabase, household.id),
     fairnessSchemaReady(supabase, household.id),
   ]);

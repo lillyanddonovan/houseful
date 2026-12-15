@@ -1,14 +1,14 @@
 import type { Task } from "@/lib/types";
 import {
   addDays,
+  compareTaskPriority,
   daysBetween,
   effectiveDuration,
   frequencyDays,
   inSeason,
   isSnoozed,
   nextScheduledDate,
-  sortByHeat,
-  taskHeat,
+  sortByPriority,
   toDateKey,
 } from "@/lib/utils";
 
@@ -114,11 +114,15 @@ export function buildWeekPlan(
   }
 
   const open = tasks.filter(
-    (task) => task.status !== "done" && !isSnoozed(task) && inSeason(task, reference),
+    (task) =>
+      task.status !== "done" &&
+      !isSnoozed(task, reference) &&
+      inSeason(task, reference),
   );
-  const ranked = sortByHeat(open);
+  const ranked = sortByPriority(open, reference);
   const unscheduled: Task[] = [];
   const todayIndex = days.findIndex((day) => day.isToday);
+  const dailyProjected: { task: Task; minutes: number; fromIndex: number }[] = [];
 
   for (const task of ranked) {
     const anchorKey = taskAnchorKey(task);
@@ -180,12 +184,30 @@ export function buildWeekPlan(
     });
     day.minutes += minutes;
     day.points += task.points;
+
+    if (task.frequency_interval === 1 && task.frequency_unit === "day") {
+      dailyProjected.push({ task, minutes, fromIndex: target + 1 });
+    }
+  }
+
+  for (const { task, minutes, fromIndex } of dailyProjected) {
+    const start = Math.max(fromIndex, todayIndex >= 0 ? todayIndex : 0);
+    for (let index = start; index < days.length; index += 1) {
+      const day = days[index];
+      if (day.planned.some((entry) => entry.task.id === task.id)) continue;
+      day.planned.push({
+        task,
+        minutes,
+        projected: true,
+        moved: false,
+      });
+      day.minutes += minutes;
+      day.points += task.points;
+    }
   }
 
   for (const day of days) {
-    day.planned.sort(
-      (a, b) => taskHeat(b.task).score - taskHeat(a.task).score,
-    );
+    day.planned.sort((a, b) => compareTaskPriority(a.task, b.task, reference));
     day.completed.sort((a, b) =>
       (b.completed_at ?? "").localeCompare(a.completed_at ?? ""),
     );

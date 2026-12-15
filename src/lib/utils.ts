@@ -117,11 +117,12 @@ export function formatLongDate(date = new Date()) {
 }
 
 export function dueMeta(task: Task, reference = new Date()) {
-  if (!task.due_date) {
+  const effectiveDue = expectedDueDateKey(task) ?? task.due_date;
+  if (!effectiveDue) {
     return { label: "No date", tone: "muted" as const, overdue: false };
   }
 
-  const diff = daysBetween(toDateKey(reference), task.due_date);
+  const diff = daysBetween(toDateKey(reference), effectiveDue);
   if (diff < 0) {
     const days = Math.abs(diff);
     return {
@@ -138,13 +139,13 @@ export function dueMeta(task: Task, reference = new Date()) {
   }
   if (diff <= 6) {
     return {
-      label: formatWeekday(parseDateOnly(task.due_date)),
+      label: formatWeekday(parseDateOnly(effectiveDue)),
       tone: "soon" as const,
       overdue: false,
     };
   }
   return {
-    label: formatDate(task.due_date),
+    label: formatDate(effectiveDue),
     tone: "muted" as const,
     overdue: false,
   };
@@ -420,14 +421,15 @@ export function frequencyFromTask(task: Task): TaskFrequency | null {
 }
 
 /**
- * Plain-language state of a room or job. Deliberately not "hot"/"warm":
- * the attention bar carries the urgency, the words just say how it is.
+ * Plain-language maintenance state of a room or job, matching the 5-tier
+ * colour progression (Shiny green -> Green -> Yellow -> Orange -> Red).
  */
 export function attentionLabel(score: number, openCount?: number) {
   if (openCount === 0) return "All caught up";
   if (score >= 85) return "Needs attention";
-  if (score >= 65) return "Getting due";
-  if (score >= 40) return "Good enough";
+  if (score >= 65) return "Overdue";
+  if (score >= 40) return "Due soon";
+  if (score >= 20) return "Good enough";
   return "Shiny clean";
 }
 
@@ -589,6 +591,7 @@ function relativeLastDone(value: string | null) {
 const SEASON_MARKER = /\[\[season:([0-9,]*)\]\]/;
 const SNOOZE_MARKER = /\[\[snooze:(\d{4}-\d{2}-\d{2})\]\]/;
 const FEED_MARKER = /\[\[feed:(on|off)\]\]/;
+const DUE_MARKER = /\[\[due:(\d{4}-\d{2}-\d{2})\]\]/;
 
 export const MONTH_LABELS = [
   "Jan",
@@ -611,10 +614,17 @@ export function cleanNotes(notes: string | null | undefined) {
     .replace(SEASON_MARKER, "")
     .replace(SNOOZE_MARKER, "")
     .replace(FEED_MARKER, "")
+    .replace(DUE_MARKER, "")
     .replace(/[ \t]+\n/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
   return cleaned || null;
+}
+
+export function delayedFromDue(notes: string | null | undefined) {
+  if (!notes) return null;
+  const match = notes.match(DUE_MARKER);
+  return match ? match[1] : null;
 }
 
 export function shareToFeed(notes: string | null | undefined) {
@@ -658,6 +668,7 @@ export function composeTaskNotes(
     seasonMonths?: number[];
     snoozedUntil?: string | null;
     shareToFeed?: boolean;
+    delayedFromDue?: string | null;
   },
 ) {
   const base = cleanNotes(notes) ?? "";
@@ -667,6 +678,9 @@ export function composeTaskNotes(
   }
   if (meta.snoozedUntil) {
     parts.push(`[[snooze:${meta.snoozedUntil}]]`);
+  }
+  if (meta.delayedFromDue) {
+    parts.push(`[[due:${meta.delayedFromDue}]]`);
   }
   if (meta.shareToFeed === false) {
     parts.push("[[feed:off]]");
@@ -700,11 +714,51 @@ function heatFromProgress(progress: number) {
 }
 
 /**
+ * Intended recurrence due date for a responsibility.
+ *
+ * Delaying a task moves `task.due_date` (its planned day on the calendar) but
+ * must not erase its intended recurrence rhythm or overdue status.
+ */
+export function expectedDueDateKey(task: Task): string | null {
+  const marker = delayedFromDue(task.notes);
+  if (
+    marker &&
+    (!task.last_completed_at ||
+      toDateKey(new Date(task.last_completed_at)) < marker)
+  ) {
+    return marker;
+  }
+
+  const cycle = frequencyDays(task.frequency_interval, task.frequency_unit);
+  const hasFixedDay =
+    (task.frequency_weekday !== null && task.frequency_weekday !== undefined) ||
+    (task.frequency_monthday !== null && task.frequency_monthday !== undefined);
+
+  if (task.last_completed_at && (cycle || hasFixedDay)) {
+    const rhythmDue = nextTaskDueKey(task, new Date(task.last_completed_at));
+    if (rhythmDue) {
+      if (task.due_date && task.due_date < rhythmDue) {
+        return task.due_date;
+      }
+      return rhythmDue;
+    }
+  }
+
+  if (task.due_date) return task.due_date;
+
+  if (task.created_at && (cycle || hasFixedDay)) {
+    return nextTaskDueKey(task, new Date(task.created_at));
+  }
+
+  return null;
+}
+
+/**
  * Centralized responsibility status calculation.
  *
  * Status is proportional to the recurrence interval (not fixed days). Progress
  * is measured as elapsed time / cycle length, so a daily job deteriorates much
- * faster than a monthly one. When a due date exists it is the plan of record.
+ * faster than a monthly one. Delaying `due_date` does not reset status.
  */
 export function taskHeat(task: Task, reference = new Date()): TaskHeat {
   const today = toDateKey(reference);
@@ -723,9 +777,8 @@ export function taskHeat(task: Task, reference = new Date()): TaskHeat {
   }
 
   const cycle = frequencyDays(task.frequency_interval, task.frequency_unit);
-  const dueIn = task.due_date ? daysBetween(today, task.due_date) : null;
-  // A repeating job that has never been done starts its clock when it was
-  // created, so it still warms up on its own rhythm.
+  const expectedDue = expectedDueDateKey(task);
+  const dueIn = expectedDue ? daysBetween(today, expectedDue) : null;
   const lastDoneAt = task.last_completed_at ?? task.created_at;
   const daysSinceLast = lastDoneAt
     ? Math.max(0, daysBetween(toDateKey(new Date(lastDoneAt)), today))
@@ -766,52 +819,80 @@ export function taskHeat(task: Task, reference = new Date()): TaskHeat {
   return {
     score,
     tone,
-    label: {
-      cool: "On track",
-      warming: "Coming up",
-      warm: "Due soon",
-      hot: "Overdue",
-      critical: "Very overdue",
-    }[tone],
+    label: attentionLabel(score),
     daysOverdue,
     lastDoneLabel: relativeLastDone(task.last_completed_at),
   };
 }
 
-export function sortByHeat(tasks: Task[]) {
-  return [...tasks].sort((a, b) => {
-    const heatDiff = taskHeat(b).score - taskHeat(a).score;
-    if (heatDiff !== 0) return heatDiff;
-    if (a.due_date && b.due_date) {
-      const dueDiff = a.due_date.localeCompare(b.due_date);
-      if (dueDiff !== 0) return dueDiff;
-    }
-    if (a.due_date) return -1;
-    if (b.due_date) return 1;
-    return b.points - a.points;
-  });
+/**
+ * Dynamic priority calculation — separate from maintenance status (`taskHeat`).
+ *
+ * Considers intended recurrence frequency (deterioration rate), completion
+ * history, expected due date, days overdue, and current status. Overdue tasks
+ * grow unboundedly in priority so a neglected weekly/monthly task can outrank
+ * a daily task that was only recently due.
+ */
+export function taskPriority(task: Task, reference = new Date()): number {
+  if (task.status === "done" || isSnoozed(task, reference)) return -1;
+
+  const heat = taskHeat(task, reference);
+  const cycle = frequencyDays(task.frequency_interval, task.frequency_unit) ?? 7;
+  const rateWeight = 1 / Math.sqrt(Math.max(1, cycle));
+
+  if (heat.daysOverdue > 0) {
+    return 100 + heat.daysOverdue * (10 + 15 * rateWeight);
+  }
+
+  return heat.score + rateWeight;
 }
 
-export function roomHeat(tasks: Task[]) {
+export function compareTaskPriority(a: Task, b: Task, reference = new Date()) {
+  const priorityDiff = taskPriority(b, reference) - taskPriority(a, reference);
+  if (Math.abs(priorityDiff) > 1e-6) return priorityDiff;
+
+  const heatDiff = taskHeat(b, reference).score - taskHeat(a, reference).score;
+  if (heatDiff !== 0) return heatDiff;
+
+  const aDue = expectedDueDateKey(a) ?? a.due_date;
+  const bDue = expectedDueDateKey(b) ?? b.due_date;
+  if (aDue && bDue) {
+    const dueDiff = aDue.localeCompare(bDue);
+    if (dueDiff !== 0) return dueDiff;
+  }
+  if (aDue) return -1;
+  if (bDue) return 1;
+  return b.points - a.points;
+}
+
+export function sortByPriority(tasks: Task[], reference = new Date()) {
+  return [...tasks].sort((a, b) => compareTaskPriority(a, b, reference));
+}
+
+export function sortByHeat(tasks: Task[], reference = new Date()) {
+  return sortByPriority(tasks, reference);
+}
+
+export function roomHeat(tasks: Task[], reference = new Date()) {
   const open = tasks.filter((task) => task.status !== "done");
   if (open.length === 0) {
     return {
       score: 0,
       tone: "cool" as const,
-      label: "On track",
+      label: attentionLabel(0, 0),
       hottest: null as Task | null,
     };
   }
-  const ranked = sortByHeat(open);
+  const ranked = sortByPriority(open, reference);
   const hottest = ranked[0];
-  const hottestHeat = taskHeat(hottest);
-  const scores = open.map((task) => taskHeat(task).score);
+  const hottestHeat = taskHeat(hottest, reference);
+  const scores = open.map((task) => taskHeat(task, reference).score);
   const average = scores.reduce((sum, score) => sum + score, 0) / scores.length;
   const score = Math.round(hottestHeat.score * 0.6 + average * 0.4);
   return {
     score,
-    tone: taskHeat({ ...hottest, status: "todo" }).tone,
-    label: hottestHeat.label,
+    tone: hottestHeat.tone,
+    label: attentionLabel(score, open.length),
     hottest,
   };
 }
@@ -832,9 +913,13 @@ export function buildShortlist(
   tasks: Task[],
   memberId: string | undefined,
   availableMinutes: number,
+  reference = new Date(),
 ): Shortlist {
   const open = tasks.filter(
-    (task) => task.status !== "done" && !isSnoozed(task) && inSeason(task),
+    (task) =>
+      task.status !== "done" &&
+      !isSnoozed(task, reference) &&
+      inSeason(task, reference),
   );
   const mine =
     memberId === undefined
@@ -846,8 +931,9 @@ export function buildShortlist(
     memberId === undefined
       ? []
       : open.filter((task) => task.assignees.length === 0);
-  const ranked = sortByHeat(
+  const ranked = sortByPriority(
     memberId === undefined ? mine : [...mine, ...unassigned],
+    reference,
   );
 
   const selected: Task[] = [];

@@ -42,6 +42,7 @@ import {
   cn,
   daysBetween,
   dueMeta,
+  expectedDueDateKey,
   firstName,
   formatPoints,
   isCompletedThisWeek,
@@ -80,6 +81,7 @@ function TaskRow({
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
+  const [optimisticDone, setOptimisticDone] = useState(false);
   const canComplete = canCompleteTask(currentMember, household, task);
   const due = dueMeta(task);
   const category = CATEGORY_META[task.category];
@@ -88,17 +90,22 @@ function TaskRow({
   const completedBy = task.assignees.find(
     (member) => member.id === task.completed_by,
   );
-  const isDone = task.status === "done";
+  const isDone = task.status === "done" || optimisticDone;
   const showHeat = !isDone && heat.score >= 25;
 
   const markDone = () => {
+    setOptimisticDone(true);
     startTransition(async () => {
       const result = await completeTaskAction(
         task.id,
         completionTarget(task, currentMember),
       );
-      if (result?.error) onError(result.error);
-      else router.refresh();
+      if (result?.error) {
+        setOptimisticDone(false);
+        onError(result.error);
+      } else {
+        router.refresh();
+      }
     });
   };
 
@@ -200,6 +207,10 @@ function TaskRow({
             </span>
             {!isDone && heat.score >= 40 && (
               <>
+                <span className="h-0.5 w-0.5 rounded-full bg-seaglass" />
+                <span className={cn("font-semibold", heatTone.text)}>
+                  {heat.label}
+                </span>
                 <span className="h-0.5 w-0.5 rounded-full bg-seaglass" />
                 <span className={heatTone.text}>{heat.lastDoneLabel}</span>
               </>
@@ -329,11 +340,12 @@ export function TaskWorkspace({
     const upcoming: Task[] = [];
     const anytime: Task[] = [];
     for (const task of openTasks) {
-      if (!task.due_date) {
+      const effectiveDue = expectedDueDateKey(task) ?? task.due_date;
+      if (!effectiveDue) {
         anytime.push(task);
         continue;
       }
-      const diff = daysBetween(today, task.due_date);
+      const diff = daysBetween(today, effectiveDue);
       if (diff <= 0) todayTasks.push(task);
       else upcoming.push(task);
     }

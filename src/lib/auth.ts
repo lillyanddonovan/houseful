@@ -60,19 +60,20 @@ export const requireHousehold = cache(async (): Promise<HouseholdContext> => {
 
   if (!membership) redirect("/onboarding");
 
-  const { data: household } = await supabase
-    .from("households")
-    .select("*")
-    .eq("id", membership.household_id)
-    .maybeSingle();
+  const [{ data: household }, { data: members }] = await Promise.all([
+    supabase
+      .from("households")
+      .select("*")
+      .eq("id", membership.household_id)
+      .maybeSingle(),
+    supabase
+      .from("household_members")
+      .select("*")
+      .eq("household_id", membership.household_id)
+      .order("created_at", { ascending: true }),
+  ]);
 
   if (!household) redirect("/onboarding");
-
-  const { data: members } = await supabase
-    .from("household_members")
-    .select("*")
-    .eq("household_id", membership.household_id)
-    .order("created_at", { ascending: true });
 
   return {
     supabase,
