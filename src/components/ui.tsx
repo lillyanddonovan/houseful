@@ -20,10 +20,12 @@ const variants: Record<Variant, string> = {
 };
 
 const sizes: Record<Size, string> = {
-  sm: "h-9 rounded-xl px-3 text-[13px] gap-1.5",
+  // Small controls still meet the 44px touch target on phones and tighten
+  // to their compact desktop height from 640px up.
+  sm: "h-11 rounded-xl px-3.5 text-[13px] gap-1.5 sm:h-9 sm:px-3",
   md: "h-11 rounded-2xl px-4 text-sm gap-2",
   lg: "h-13 rounded-2xl px-6 text-[15px] gap-2.5",
-  icon: "h-10 w-10 rounded-xl",
+  icon: "h-11 w-11 rounded-xl sm:h-10 sm:w-10",
 };
 
 export function buttonClass({
@@ -286,7 +288,7 @@ export function AttentionBar({
         />
       </div>
       {showValue && (
-        <span className={cn("shrink-0 text-[9.5px] font-semibold", tone.text)}>
+        <span className={cn("shrink-0 text-[10.5px] font-semibold", tone.text)}>
           {Math.round(clamped)}
         </span>
       )}

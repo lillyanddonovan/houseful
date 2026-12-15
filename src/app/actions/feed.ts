@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { friendlySupabaseError, getActionContext } from "@/lib/action-context";
-import { recordEvent } from "@/lib/analytics";
+import { recordEventAfter } from "@/lib/analytics-after";
 import { getHouseholdTask } from "@/lib/data";
 import { isAdmin } from "@/lib/permissions";
 import type { ActionState } from "@/lib/types";
@@ -53,7 +53,7 @@ export async function toggleHeartAction(
       member_id: context.member.id,
     });
     if (error) return { error: friendlySupabaseError(error.message) };
-    await recordEvent(context, "heart_given", { post_id: postId });
+    recordEventAfter(context, "heart_given", { post_id: postId });
   }
 
   revalidatePath("/app/feed");
@@ -110,7 +110,7 @@ export async function shareTaskAction(taskId: string): Promise<ActionState> {
 
   if (error) return { error: friendlySupabaseError(error.message) };
 
-  await recordEvent(context, "task_shared", {
+  recordEventAfter(context, "task_shared", {
     task_id: task.id,
     points: task.points,
   });

@@ -319,11 +319,26 @@ export function RoomsHome({
   );
   const focusPoints = focusTasks.reduce((sum, task) => sum + task.points, 0);
 
+  const { tasksByRoom, wholeHouseTasks } = useMemo(() => {
+    const byRoom = new Map<string, Task[]>();
+    const wholeHouse: Task[] = [];
+    for (const task of tasks) {
+      if (!task.room_id) {
+        wholeHouse.push(task);
+        continue;
+      }
+      const list = byRoom.get(task.room_id);
+      if (list) list.push(task);
+      else byRoom.set(task.room_id, [task]);
+    }
+    return { tasksByRoom: byRoom, wholeHouseTasks: wholeHouse };
+  }, [tasks]);
+
   const roomRows = useMemo(() => {
     const q = query.trim().toLowerCase();
     const mapped = rooms
       .map((room) => {
-        const roomTasks = tasks.filter((task) => task.room_id === room.id);
+        const roomTasks = tasksByRoom.get(room.id) ?? [];
         const openCount = roomTasks.filter(
           (task) => task.status !== "done",
         ).length;
@@ -337,12 +352,7 @@ export function RoomsHome({
       if (sort === "tasks") return b.openCount - a.openCount;
       return b.heat.score - a.heat.score;
     });
-  }, [rooms, tasks, query, sort]);
-
-  const wholeHouseTasks = useMemo(
-    () => tasks.filter((task) => !task.room_id),
-    [tasks],
-  );
+  }, [rooms, tasksByRoom, query, sort]);
   const wholeHouseOpen = wholeHouseTasks.filter(
     (task) => task.status !== "done",
   ).length;
@@ -365,7 +375,7 @@ export function RoomsHome({
         <section className="rounded-[24px] border border-secondary/30 bg-secondary-soft p-4 shadow-soft sm:p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-secondary">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-secondary">
                 Today’s list
               </p>
               <p className="mt-1 font-display text-xl font-medium leading-tight tracking-[-0.02em] text-deep">
@@ -382,15 +392,15 @@ export function RoomsHome({
               href="/app/calendar?mode=week"
               variant="secondary"
               size="sm"
-              className="h-8 shrink-0 px-2.5 text-[11px]"
+              className="shrink-0 px-3 text-[12px]"
             >
-              <CalendarDays className="h-3.5 w-3.5" />
+              <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
               Week
             </ButtonLink>
           </div>
 
           <div className="mt-4 flex flex-wrap items-center gap-1.5">
-            <span className="mr-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-secondary-ink">
+            <span className="mr-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-secondary-ink">
               Time you have
             </span>
             {PLAN_WINDOW_OPTIONS.map((minutes) => (
@@ -400,7 +410,7 @@ export function RoomsHome({
                 onClick={() => chooseWindow(minutes)}
                 disabled={savingWindow}
                 className={cn(
-                  "rounded-full px-2.5 py-1 text-[10px] font-semibold transition-colors disabled:opacity-60",
+                  "inline-flex h-11 items-center justify-center rounded-full px-3.5 text-[12px] font-semibold transition-colors disabled:opacity-60 sm:h-9 sm:px-3",
                   windowMinutes === minutes
                     ? "bg-secondary text-white"
                     : "border border-secondary/25 bg-paper/70 text-secondary-ink hover:bg-paper",
@@ -411,7 +421,7 @@ export function RoomsHome({
               </button>
             ))}
           </div>
-          <p className="mt-1.5 text-[10px] text-secondary-ink">
+          <p className="mt-1.5 text-[11px] text-secondary-ink">
             The whole house plans {windowMinutes} min a day.
           </p>
 
@@ -427,7 +437,7 @@ export function RoomsHome({
                   type="button"
                   onClick={addAnotherToToday}
                   disabled={addingAnother}
-                  className="mt-2 inline-flex h-9 items-center gap-1.5 rounded-xl bg-secondary px-3 text-[11px] font-semibold text-white transition-colors hover:bg-secondary-ink disabled:opacity-60"
+                  className="mt-2 inline-flex h-11 items-center gap-1.5 rounded-xl bg-secondary px-3.5 text-[12px] font-semibold text-white transition-colors hover:bg-secondary-ink disabled:opacity-60 sm:h-9 sm:px-3"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   {addingAnother ? "Adding…" : "Add another today"}
@@ -466,14 +476,14 @@ export function RoomsHome({
                           : "/app/areas/whole-house"
                       }
                       className={cn(
-                        "min-w-0 flex-1 truncate text-[13px] text-deep transition-all duration-300 hover:underline",
+                        "inline-flex min-h-11 min-w-0 flex-1 items-center truncate text-[13px] text-deep transition-all duration-300 hover:underline sm:min-h-0",
                         finishing &&
                           "line-through decoration-secondary decoration-2",
                       )}
                     >
                       {task.title}
                     </Link>
-                    <span className="shrink-0 text-[10px] tabular-nums text-muted">
+                    <span className="shrink-0 text-[11px] tabular-nums text-muted">
                       {formatMinutes(effectiveDuration(task))} · {task.points}p
                     </span>
                     <button
@@ -499,7 +509,7 @@ export function RoomsHome({
           )}
 
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-            <p className="text-[10px] text-secondary-ink">
+            <p className="text-[11px] text-secondary-ink">
               {formatPoints(focusPoints)} pts on today’s list
               {urgentWaiting.length > 0
                 ? ` · ${urgentWaiting.length} more urgent waiting for a longer window`
@@ -507,21 +517,21 @@ export function RoomsHome({
             </p>
             <Link
               href="/app/calendar?mode=week"
-              className="inline-flex items-center gap-1 text-[10px] font-semibold text-secondary hover:underline"
+              className="inline-flex min-h-11 items-center gap-1 text-[11.5px] font-semibold text-secondary hover:underline sm:min-h-8"
             >
-              <CalendarDays className="h-3 w-3" />
+              <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
               Move jobs
             </Link>
           </div>
 
-          <p className="mt-1.5 text-[10px] text-secondary-ink">
+          <p className="mt-1.5 text-[11px] text-secondary-ink">
             {today && today.completed.length > 0
               ? `${today.completed.length} finished today`
               : "Nothing finished yet today"}
           </p>
 
           {message && (
-            <p className="mt-2 rounded-xl bg-[#f7eae5] px-3 py-2 text-[11px] text-[#98543f]">
+            <p className="mt-2 rounded-xl bg-[#f7eae5] px-3 py-2 text-[12px] text-[#98543f]" role="alert">
               {message}
             </p>
           )}
@@ -535,7 +545,7 @@ export function RoomsHome({
               <Star className="h-3.5 w-3.5" />
             </span>
             <div>
-              <p className="text-[9.5px] font-semibold uppercase tracking-[0.14em] text-muted">
+              <p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-muted">
                 This week
               </p>
               <p className="text-[12px] font-semibold text-deep">
@@ -549,7 +559,7 @@ export function RoomsHome({
               <Star className="h-3.5 w-3.5 fill-[#d3a35d] text-[#d3a35d]" />
             </span>
             <div>
-              <p className="text-[9.5px] font-semibold uppercase tracking-[0.14em] text-muted">
+              <p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-muted">
                 Earned by you
               </p>
               <p className="text-[12px] font-semibold text-deep">
@@ -560,7 +570,7 @@ export function RoomsHome({
           <div className="sm:border-l sm:border-line sm:pl-3">
             <span
               className={cn(
-                "inline-flex rounded-full px-2.5 py-1 text-[10px] font-semibold",
+                "inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold",
                 needingAttention > 0
                   ? "bg-[#f7eae5] text-[#98543f]"
                   : "bg-mist text-teal",
@@ -589,7 +599,7 @@ export function RoomsHome({
               autoFocus
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Search areas…"
-              className={cn(inputClass, "pl-10 pr-10")}
+              className={cn(inputClass, "pl-10 pr-12")}
               aria-label="Search areas"
             />
             <button
@@ -598,7 +608,7 @@ export function RoomsHome({
                 setQuery("");
                 setSearchOpen(false);
               }}
-              className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-muted hover:bg-mist hover:text-deep"
+              className="absolute right-0.5 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-xl text-muted hover:bg-mist hover:text-deep"
               aria-label="Close search"
             >
               <X className="h-3.5 w-3.5" />
@@ -616,12 +626,12 @@ export function RoomsHome({
         )}
 
         <div className="flex items-center gap-2">
-          <label className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-paper px-3 py-2 text-[11.5px] font-medium text-deep">
-            <ArrowUpDown className="h-3.5 w-3.5 text-muted" />
+          <label className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-line bg-paper px-3 text-[12px] font-medium text-deep sm:h-9">
+            <ArrowUpDown className="h-3.5 w-3.5 text-muted" aria-hidden="true" />
             <select
               value={sort}
               onChange={(event) => setSort(event.target.value as SortMode)}
-              className="bg-transparent text-[11.5px] font-medium text-deep focus:outline-none"
+              className="bg-transparent text-[12px] font-medium text-deep focus:outline-none"
               aria-label="Sort areas"
             >
               <option value="attention">Needs attention</option>
@@ -683,7 +693,7 @@ export function RoomsHome({
         {showKids && kids.length > 0 && (
           <Link
             href="/app/kids"
-            className="inline-flex items-center gap-2 rounded-2xl border border-[#eadfc8] bg-[#f6f0e3] px-3 py-1.5 text-[11px] font-semibold text-[#7c6744] transition-colors hover:border-[#d3a35d]"
+            className="inline-flex min-h-11 items-center gap-2 rounded-2xl border border-[#eadfc8] bg-[#f6f0e3] px-3 text-[12px] font-semibold text-[#7c6744] transition-colors hover:border-[#d3a35d] sm:min-h-9"
           >
             <div className="flex -space-x-1.5">
               {kids.slice(0, 3).map((kid) => (
@@ -698,7 +708,7 @@ export function RoomsHome({
       {hasAreas && (
         <Link
           href="/app/setup"
-          className="fixed bottom-24 right-5 z-20 flex h-14 w-14 items-center justify-center rounded-full bg-teal text-white shadow-[0_18px_40px_-14px_rgba(48,75,80,0.65)] transition-transform active:scale-95 sm:hidden"
+          className="fixed bottom-[calc(6rem+env(safe-area-inset-bottom))] right-5 z-20 flex h-14 w-14 items-center justify-center rounded-full bg-teal text-white shadow-[0_18px_40px_-14px_rgba(48,75,80,0.65)] transition-transform active:scale-95 sm:hidden"
           aria-label="Add an area"
         >
           <Plus className="h-6 w-6" />

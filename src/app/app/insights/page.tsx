@@ -64,8 +64,8 @@ function MetricCard({
         <p
           className={
             tone === "dark"
-              ? "text-[9px] font-semibold uppercase tracking-[0.16em] text-seaglass"
-              : "text-[9px] font-semibold uppercase tracking-[0.16em] text-muted"
+              ? "text-[10.5px] font-semibold uppercase tracking-[0.16em] text-seaglass"
+              : "text-[10.5px] font-semibold uppercase tracking-[0.16em] text-muted"
           }
         >
           {label}
@@ -117,7 +117,7 @@ function ContributionRow({
           <p className="truncate text-[12px] font-semibold text-deep">
             {isYou ? "You" : entry.member.display_name}
             {entry.member.role === "child" && (
-              <span className="ml-1.5 text-[9px] font-medium text-muted">
+              <span className="ml-1.5 text-[10.5px] font-medium text-muted">
                 kid
               </span>
             )}
@@ -134,12 +134,12 @@ function ContributionRow({
             barClassName={isYou ? "bg-deep" : "bg-teal"}
             label={`${firstName(entry.member.display_name)} completed points`}
           />
-          <span className="w-16 shrink-0 text-right text-[9px] text-muted">
+          <span className="w-16 shrink-0 text-right text-[10.5px] text-muted">
             {entry.completedCount} done
           </span>
         </div>
         {(agreed !== null || trackedPct !== null) && (
-          <p className="mt-1 text-[9.5px] text-muted">
+          <p className="mt-1 text-[10.5px] text-muted">
             {trackedPct !== null ? `Tracked ${trackedPct}%` : "Tracked —"}
             {agreed !== null ? ` · Agreed ${agreed}%` : " · Agreed not set"}
           </p>
@@ -149,19 +149,28 @@ function ContributionRow({
   );
 }
 
+export const metadata = { title: "Insights" };
+
 export default async function InsightsPage() {
   const { supabase, household, member, members } = await requireHousehold();
   const weekStart = startOfWeek();
   // "current" = one-time check-in (redoable), not a weekly prompt.
   const periodKey = "current";
-  const [tasks, rooms, fairnessReady] = await Promise.all([
+  const fairnessLookup = fairnessSchemaReady(supabase, household.id).then(
+    async (ready) => ({
+      ready,
+      checkins: ready
+        ? await getFairnessCheckins(supabase, household.id, periodKey)
+        : [],
+    }),
+  );
+  const [tasks, rooms, fairnessState] = await Promise.all([
     getHouseholdTasks(supabase, household.id, { includeAllDone: true }),
     getHouseholdRooms(supabase, household.id),
-    fairnessSchemaReady(supabase, household.id),
+    fairnessLookup,
   ]);
-  const checkins = fairnessReady
-    ? await getFairnessCheckins(supabase, household.id, periodKey)
-    : [];
+  const fairnessReady = fairnessState.ready;
+  const checkins = fairnessState.checkins;
 
   const fairnessEnabled = household.fairness_enabled ?? true;
   const stats = computeMemberStats(members, tasks, weekStart);
@@ -184,10 +193,17 @@ export default async function InsightsPage() {
     (sum, row) => sum + row.points,
     0,
   );
+  const tasksByRoom = new Map<string, typeof tasks>();
+  for (const task of tasks) {
+    if (!task.room_id) continue;
+    const list = tasksByRoom.get(task.room_id);
+    if (list) list.push(task);
+    else tasksByRoom.set(task.room_id, [task]);
+  }
   const roomRows = rooms
     .map((room) => ({
       room,
-      heat: roomHeat(tasks.filter((task) => task.room_id === room.id)),
+      heat: roomHeat(tasksByRoom.get(room.id) ?? []),
     }))
     .sort((a, b) => b.heat.score - a.heat.score);
 
@@ -352,7 +368,7 @@ export default async function InsightsPage() {
                     );
                   })}
                 </div>
-                <p className="mt-2 text-[9.5px] text-muted">
+                <p className="mt-2 text-[10.5px] text-muted">
                   <span className="inline-block h-2 w-2 rounded-full bg-deep/25 align-middle" /> agreed{" "}
                   <span className="ml-2 inline-block h-2 w-2 rounded-full bg-teal align-middle" /> tracked
                 </p>
@@ -402,7 +418,7 @@ export default async function InsightsPage() {
                 key={day.key}
                 className="group flex flex-1 flex-col items-center gap-1.5"
               >
-                <span className="text-[9px] font-medium text-muted opacity-0 transition-opacity group-hover:opacity-100">
+                <span className="text-[11px] font-medium text-muted transition-colors group-hover:text-deep">
                   {day.points}
                 </span>
                 <div
@@ -412,7 +428,7 @@ export default async function InsightsPage() {
                   }}
                   title={`${day.points} points`}
                 />
-                <span className="text-[9px] text-muted">{day.label}</span>
+                <span className="text-[11px] text-muted">{day.label}</span>
               </div>
             ))}
           </div>
@@ -509,7 +525,7 @@ export default async function InsightsPage() {
                     barClassName={tone.bar}
                     label={`${room.name} attention`}
                   />
-                  <div className="mt-1.5 flex items-center justify-between gap-2 text-[9.5px] text-muted">
+                  <div className="mt-1.5 flex items-center justify-between gap-2 text-[10.5px] text-muted">
                     <span className="truncate">
                       {heat.hottest
                         ? `Needs attention: ${heat.hottest.title}`
@@ -550,7 +566,7 @@ export default async function InsightsPage() {
                     barClassName="bg-[#d3a35d]"
                     label={`${firstName(entry.member.display_name)} open load`}
                   />
-                  <p className="mt-1 text-[9.5px] text-muted">
+                  <p className="mt-1 text-[10.5px] text-muted">
                     {entry.openCount} open{" "}
                     {entry.openCount === 1 ? "task" : "tasks"}
                   </p>

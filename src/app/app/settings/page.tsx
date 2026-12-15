@@ -14,17 +14,23 @@ export const metadata = { title: "Settings" };
 
 export default async function SettingsPage() {
   const { supabase, household, member, members } = await requireHousehold();
-  const [feedReady, displayReady, vacationsReady, fairnessReady] = await Promise.all([
-    feedSchemaReady(supabase, household.id),
-    displayPreferencesReady(supabase, household.id),
-    vacationsSchemaReady(supabase, household.id),
-    fairnessSchemaReady(supabase, household.id),
-  ]);
-  const vacations = vacationsReady
-    ? await getHouseholdVacations(supabase, household.id)
-    : [];
-
-  const headerList = await headers();
+  const vacationsLookup = vacationsSchemaReady(supabase, household.id).then(
+    async (ready) => ({
+      ready,
+      vacations: ready
+        ? await getHouseholdVacations(supabase, household.id)
+        : [],
+    }),
+  );
+  const [feedReady, displayReady, fairnessReady, headerList, vacationsState] =
+    await Promise.all([
+      feedSchemaReady(supabase, household.id),
+      displayPreferencesReady(supabase, household.id),
+      fairnessSchemaReady(supabase, household.id),
+      headers(),
+      vacationsLookup,
+    ]);
+  const { ready: vacationsReady, vacations } = vacationsState;
   const host =
     headerList.get("x-forwarded-host") ?? headerList.get("host") ?? "";
   const protocol =

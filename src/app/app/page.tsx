@@ -60,9 +60,9 @@ export default async function AppHomePage() {
       />
       {showCheckinPrompt && (!fairnessReady ? (
         <div className="mb-5 rounded-[22px] border border-dashed border-seaglass bg-paper p-5 shadow-soft">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-teal">Perception check-in</p>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-teal">Perception check-in</p>
           <h2 className="mt-1 font-display text-2xl font-medium tracking-[-0.03em] text-deep">How does it feel right now?</h2>
-          <p className="mt-2 text-[11px] leading-5 text-muted">
+          <p className="mt-2 text-[12px] leading-5 text-muted">
             This check-in needs the latest database update. Run the newest Supabase migration, then each adult can privately share how the load feels.
           </p>
         </div>

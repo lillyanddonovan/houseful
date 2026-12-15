@@ -363,6 +363,16 @@ export async function ensureFeedShares(
       .filter((taskId): taskId is string => Boolean(taskId)),
   );
   const membersById = new Map(members.map((member) => [member.id, member]));
+  const rows: {
+    household_id: string;
+    member_id: string;
+    kind: "share";
+    title: string;
+    body: string;
+    task_id: string;
+    created_by: string | null;
+    created_at: string | null;
+  }[] = [];
 
   for (const task of done) {
     if (shared.has(task.id)) continue;
@@ -373,7 +383,7 @@ export async function ensureFeedShares(
 
     const credited = membersById.get(creditedId);
     const name = credited?.display_name ?? "Someone";
-    await supabase.from("feed_posts").insert({
+    rows.push({
       household_id: householdId,
       member_id: creditedId,
       kind: "share",
@@ -389,6 +399,10 @@ export async function ensureFeedShares(
       // stacking every old completion at the top of today's feed.
       created_at: task.completed_at,
     });
+  }
+
+  if (rows.length > 0) {
+    await supabase.from("feed_posts").insert(rows);
   }
 }
 

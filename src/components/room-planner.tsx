@@ -105,13 +105,13 @@ function RoomCard({
             <p className="truncate text-[13.5px] font-semibold text-deep">
               {room.name}
             </p>
-            <p className="text-[10px] text-muted">
+            <p className="text-[11px] text-muted">
               {open.length} open {open.length === 1 ? "job" : "jobs"}
               {open.length > 0 && ` · ${open.reduce((sum, task) => sum + task.points, 0)} pts`}
             </p>
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex shrink-0 items-center gap-2">
           <span className="inline-flex w-14 items-center" title={`Needs attention: ${heat.score}/100`}>
             <AttentionBar
               score={heat.score}
@@ -124,14 +124,14 @@ function RoomCard({
               <button
                 type="button"
                 onClick={onEdit}
-                className="flex h-7 w-7 items-center justify-center rounded-lg text-muted transition-colors hover:bg-mist hover:text-deep"
+                className="tap-target flex h-9 w-9 items-center justify-center rounded-lg text-muted transition-colors hover:bg-mist hover:text-deep"
                 aria-label={`Edit ${room.name}`}
               >
                 <Pencil className="h-3.5 w-3.5" />
               </button>
               <Link
                 href={duplicateHref}
-                className="flex h-7 w-7 items-center justify-center rounded-lg text-muted transition-colors hover:bg-mist hover:text-deep"
+                className="tap-target flex h-9 w-9 items-center justify-center rounded-lg text-muted transition-colors hover:bg-mist hover:text-deep"
                 aria-label={`Duplicate ${room.name}`}
                 title="Duplicate area in the setup guide"
               >
@@ -141,7 +141,7 @@ function RoomCard({
                 type="button"
                 onClick={onDelete}
                 disabled={pendingKey === `delete-${room.id}`}
-                className="flex h-7 w-7 items-center justify-center rounded-lg text-muted transition-colors hover:bg-[#f5eae6] hover:text-clay disabled:opacity-50"
+                className="tap-target flex h-9 w-9 items-center justify-center rounded-lg text-muted transition-colors hover:bg-[#f5eae6] hover:text-clay disabled:opacity-50"
                 aria-label={`Remove ${room.name}`}
               >
                 {pendingKey === `delete-${room.id}` ? (
@@ -162,7 +162,7 @@ function RoomCard({
           barClassName={heatTone.bar}
           label={`${room.name} attention`}
         />
-        <div className="mt-1 flex items-center justify-between gap-2 text-[9.5px] text-muted">
+        <div className="mt-1 flex items-center justify-between gap-2 text-[10.5px] text-muted">
           <span className="truncate">
             {heat.tone === "cool"
               ? "All caught up"
@@ -206,7 +206,7 @@ function RoomCard({
           })
         )}
         {remaining > 0 && (
-          <p className="pl-1 text-[9.5px] text-muted">
+          <p className="pl-1 text-[10.5px] text-muted">
             + {remaining} more in this area
           </p>
         )}
@@ -238,7 +238,7 @@ function RoomCard({
               <div className="mt-2 space-y-3">
                 {stages.map((group) => (
                   <div key={group.stage}>
-                    <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-muted">
+                    <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-muted">
                       {STAGE_META[group.stage].label}
                     </p>
                     <div className="mt-1 space-y-1.5">
@@ -253,7 +253,7 @@ function RoomCard({
                               <p className="text-[10.5px] font-medium leading-4 text-deep">
                                 {suggestion.title}
                               </p>
-                              <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[9px] text-muted">
+                              <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[10.5px] text-muted">
                                 <span className="inline-flex items-center gap-0.5">
                                   <Clock className="h-2.5 w-2.5" />
                                   {suggestion.durationMinutes}m

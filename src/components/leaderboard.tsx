@@ -108,7 +108,7 @@ export function Leaderboard({
           <h2 className="font-display text-lg font-medium tracking-[-0.02em] text-deep">
             Contribution
           </h2>
-          <p className="text-[10px] text-muted">
+          <p className="text-[11px] text-muted">
             Points go to whoever finishes the job.
           </p>
         </div>
@@ -124,7 +124,7 @@ export function Leaderboard({
               type="button"
               onClick={() => setPeriod(value)}
               className={cn(
-                "rounded-full px-2.5 py-1 text-[10px] font-semibold transition-colors",
+                "inline-flex min-h-11 items-center rounded-full px-3.5 text-[11.5px] font-semibold transition-colors sm:min-h-9",
                 period === value
                   ? "bg-paper text-deep shadow-sm"
                   : "text-muted hover:text-deep",
@@ -155,7 +155,7 @@ export function Leaderboard({
                   <p className="truncate text-[11.5px] font-semibold text-deep">
                     {member.display_name}
                     {mine && (
-                      <span className="ml-1 text-[9px] font-medium text-teal">
+                      <span className="ml-1 text-[10.5px] font-medium text-teal">
                         you
                       </span>
                     )}
@@ -170,7 +170,7 @@ export function Leaderboard({
                     className="h-1 flex-1"
                     label={`${member.display_name} contribution`}
                   />
-                  <span className="shrink-0 text-[9px] text-muted">
+                  <span className="shrink-0 text-[10.5px] text-muted">
                     {count} {count === 1 ? "job" : "jobs"}
                   </span>
                 </div>
@@ -285,7 +285,7 @@ export function FairShareSummary({
         </h2>
         <Link
           href="/app/insights"
-          className="inline-flex items-center gap-1 text-[10px] font-semibold text-teal hover:underline"
+          className="inline-flex min-h-11 items-center gap-1 text-[11.5px] font-semibold text-teal hover:underline sm:min-h-8"
         >
           Full picture
           <ArrowUpRight className="h-3 w-3" />
@@ -307,13 +307,13 @@ export function FairShareSummary({
         </div>
       </div>
 
-      <p className="mt-2.5 text-[9.5px] leading-4 text-muted">
+      <p className="mt-2.5 text-[10.5px] leading-4 text-muted">
         A snapshot of recorded contributions this week. Every household decides
         what a fair split looks like for them.
       </p>
 
       <div className="mt-3 border-t border-line pt-2.5">
-        <p className="text-[9.5px] font-semibold uppercase tracking-[0.14em] text-muted">
+        <p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-muted">
           Recorded this week
         </p>
         {adults.length === 0 ? (
@@ -333,7 +333,7 @@ export function FairShareSummary({
                 <span className="shrink-0 text-[10px] font-semibold text-deep">
                   {formatPoints(entry.completedPoints)} pts
                 </span>
-                <span className="shrink-0 text-[9.5px] text-muted">
+                <span className="shrink-0 text-[10.5px] text-muted">
                   {entry.completedCount}{" "}
                   {entry.completedCount === 1 ? "job" : "jobs"}
                 </span>
@@ -346,7 +346,7 @@ export function FairShareSummary({
 
       {attentionRooms.length > 0 && (
         <div className="mt-3 border-t border-line pt-2.5">
-          <p className="text-[9.5px] font-semibold uppercase tracking-[0.14em] text-muted">
+          <p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-muted">
             Needs attention
           </p>
           <ul className="mt-1.5 space-y-1.5">

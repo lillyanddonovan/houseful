@@ -503,7 +503,7 @@ function DisplayPreferences({
           aria-checked={fairnessEnabled}
           onClick={() => setFairnessEnabled((value) => !value)}
           className={cn(
-            "relative h-6 w-11 shrink-0 rounded-full transition-colors",
+            "tap-target relative h-6 w-11 shrink-0 rounded-full transition-colors",
             fairnessEnabled ? "bg-teal" : "bg-seaglass/70",
           )}
           aria-label="Show fairness and points"
@@ -526,7 +526,7 @@ function DisplayPreferences({
             aria-checked={showKids}
             onClick={() => setShowKids((value) => !value)}
             className={cn(
-              "relative h-6 w-11 shrink-0 rounded-full transition-colors",
+              "tap-target relative h-6 w-11 shrink-0 rounded-full transition-colors",
               showKids ? "bg-teal" : "bg-seaglass/70",
             )}
             aria-label="Show kids’ corner"
@@ -590,7 +590,7 @@ function CopyRow({
     <div className="rounded-xl border border-line bg-wash px-3.5 py-2.5">
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
+          <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
             {icon}
             {label}
           </p>
@@ -601,7 +601,7 @@ function CopyRow({
         <button
           type="button"
           onClick={copy}
-          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-paper px-2.5 text-[11px] font-semibold text-deep shadow-sm transition-colors hover:bg-seaglass/40"
+          className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-lg bg-paper px-3 text-[11.5px] font-semibold text-deep shadow-sm transition-colors hover:bg-seaglass/40 sm:h-9"
         >
           {copied ? (
             <>
@@ -694,7 +694,7 @@ function MemberRow({
               {ROLE_META[member.role].label}
             </Badge>
             {member.user_id === null && (
-              <span className="rounded-full bg-mist px-2 py-0.5 text-[9px] font-medium text-muted">
+              <span className="rounded-full bg-mist px-2 py-0.5 text-[10.5px] font-medium text-muted">
                 no login
               </span>
             )}
@@ -1244,7 +1244,7 @@ export function SettingsView({
               </p>
             </div>
           </div>
-          <div className="[&_p]:text-white/80 [&_.font-mono]:text-white [&_.rounded-xl]:border-white/10 [&_.rounded-xl]:bg-white/10 [&_button]:bg-white [&_button]:text-deep">
+          <div className="[&_p]:text-white [&_.font-mono]:text-white [&_.rounded-xl]:border-white/10 [&_.rounded-xl]:bg-black/20 [&_button]:bg-white [&_button]:text-[#223a3e] [&_button:hover]:bg-[#eaf0f0]">
             <InviteCard household={household} origin={origin} />
           </div>
         </Card>

@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import dynamic from "next/dynamic";
 import {
   ArrowLeft,
   Check,
@@ -16,7 +17,21 @@ import {
 import { completeTaskAction } from "@/app/actions/tasks";
 import { addSuggestedTaskAction } from "@/app/actions/rooms";
 import { Modal } from "@/components/modal";
-import { TaskForm } from "@/components/task-form";
+
+// Load the full task form only when the editor modal is opened.
+const TaskForm = dynamic(
+  () => import("@/components/task-form").then((mod) => mod.TaskForm),
+  {
+    loading: () => (
+      <div className="space-y-3 py-2" role="status" aria-live="polite">
+        <div className="h-4 w-28 animate-pulse rounded-full bg-mist" />
+        <div className="h-11 w-full animate-pulse rounded-xl bg-mist/70" />
+        <div className="h-11 w-full animate-pulse rounded-xl bg-mist/70" />
+        <span className="sr-only">Loading task form…</span>
+      </div>
+    ),
+  },
+);
 import {
   AttentionBar,
   AvatarStack,
@@ -98,7 +113,7 @@ function RoomTaskCard({
           disabled={pending || isDone || !canComplete}
           aria-label={isDone ? `${task.title} completed` : `Complete ${task.title}`}
           className={cn(
-            "mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 transition-colors",
+            "tap-target mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 transition-colors",
             isDone
               ? "border-teal bg-teal text-white"
               : canComplete
@@ -166,13 +181,6 @@ function RoomTaskCard({
               </div>
             </div>
 
-            {!isDone && heat.daysOverdue > 0 && (
-              <p className="mt-1.5 text-[10.5px] font-medium text-[#98543f]">
-                {heat.daysOverdue} {heat.daysOverdue === 1 ? "day" : "days"} past
-                its rhythm
-              </p>
-            )}
-
             <div className="flex shrink-0 items-center gap-2">
               <PointsPill points={task.points} />
               {task.assignees.length > 0 && (
@@ -182,7 +190,7 @@ function RoomTaskCard({
                 <button
                   type="button"
                   onClick={onEdit}
-                  className="flex h-8 w-8 items-center justify-center rounded-xl text-muted transition-colors hover:bg-wash hover:text-deep"
+                  className="tap-target flex h-8 w-8 items-center justify-center rounded-xl text-muted transition-colors hover:bg-wash hover:text-deep"
                   aria-label={`Edit ${task.title}`}
                 >
                   <Pencil className="h-3.5 w-3.5" />
@@ -206,7 +214,7 @@ function RoomTaskCard({
                   type="button"
                   onClick={onEdit}
                   disabled={pending}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-line bg-paper px-2 py-1 text-[9.5px] font-semibold text-muted transition-colors hover:border-seaglass hover:text-deep disabled:opacity-50"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-line bg-paper px-2 py-1 text-[10.5px] font-semibold text-muted transition-colors hover:border-seaglass hover:text-deep disabled:opacity-50"
                   title="Move this job to a specific date"
                 >
                   <Clock className="h-3 w-3" />
@@ -364,8 +372,8 @@ export function RoomDetailView({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="inline-flex rounded-xl border border-line bg-paper p-0.5" role="tablist" aria-label="Task visibility">
-            <button type="button" role="tab" aria-selected={view === "mine"} onClick={() => setView("mine")} className={cn("rounded-[10px] px-3 py-1.5 text-[11px] font-semibold transition-colors", view === "mine" ? "bg-deep text-white shadow-sm" : "text-muted hover:text-deep")}>My Tasks</button>
-            <button type="button" role="tab" aria-selected={view === "all"} onClick={() => setView("all")} className={cn("rounded-[10px] px-3 py-1.5 text-[11px] font-semibold transition-colors", view === "all" ? "bg-deep text-white shadow-sm" : "text-muted hover:text-deep")}>All Household Tasks</button>
+            <button type="button" role="tab" aria-selected={view === "mine"} onClick={() => setView("mine")} className={cn("min-h-11 rounded-[10px] px-3.5 text-[12px] font-semibold transition-colors sm:min-h-9", view === "mine" ? "bg-deep text-white shadow-sm" : "text-muted hover:text-deep")}>My Tasks</button>
+            <button type="button" role="tab" aria-selected={view === "all"} onClick={() => setView("all")} className={cn("min-h-11 rounded-[10px] px-3.5 text-[12px] font-semibold transition-colors sm:min-h-9", view === "all" ? "bg-deep text-white shadow-sm" : "text-muted hover:text-deep")}>All Household Tasks</button>
           </div>
           {room ? (
             <Button
@@ -386,7 +394,7 @@ export function RoomDetailView({
               <Plus className="h-3.5 w-3.5" />
               Pick from the list
               {pickable.length > 0 && (
-                <span className="ml-0.5 rounded-full bg-teal/10 px-1.5 text-[9.5px] text-teal">
+                <span className="ml-0.5 rounded-full bg-teal/10 px-1.5 text-[10.5px] text-teal">
                   {pickable.length}
                 </span>
               )}
@@ -472,10 +480,10 @@ export function RoomDetailView({
           {groups.map((group) => (
             <div key={group.key}>
               <div className="mb-1.5 flex items-baseline justify-between gap-2 px-1">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">
                   {group.label}
                 </p>
-                <p className="text-[9.5px] text-muted">{group.hint}</p>
+                <p className="text-[10.5px] text-muted">{group.hint}</p>
               </div>
               <div className="space-y-2.5">
                 {group.tasks.map((task) => (
@@ -501,7 +509,7 @@ export function RoomDetailView({
           <button
             type="button"
             onClick={() => setShowCompleted((value) => !value)}
-            className="text-[11.5px] font-semibold text-teal hover:text-deep"
+            className="inline-flex min-h-11 items-center text-[12px] font-semibold text-teal hover:text-deep sm:min-h-8"
           >
             {showCompleted
               ? `Hide completed (${doneTasks.length})`
@@ -561,7 +569,7 @@ export function RoomDetailView({
                       <p className="text-[12px] font-semibold leading-4 text-deep">
                         {item.title}
                       </p>
-                      <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[9.5px] text-muted">
+                      <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10.5px] text-muted">
                         <span className="inline-flex items-center gap-0.5">
                           <Clock className="h-2.5 w-2.5" />
                           {item.durationMinutes}m
@@ -577,7 +585,7 @@ export function RoomDetailView({
                       type="button"
                       size="sm"
                       variant="secondary"
-                      className="h-7 shrink-0 px-2 text-[10px]"
+                      className="shrink-0 px-3"
                       disabled={busy}
                       onClick={() => addSuggestion(item.title)}
                     >
@@ -618,7 +626,7 @@ export function RoomDetailView({
             setEditing(undefined);
             setModalOpen(true);
           }}
-          className="fixed bottom-24 right-5 z-20 flex h-14 w-14 items-center justify-center rounded-full bg-teal text-white shadow-[0_18px_40px_-14px_rgba(48,75,80,0.65)] transition-transform active:scale-95 sm:bottom-8"
+          className="fixed bottom-[calc(6rem+env(safe-area-inset-bottom))] right-5 z-20 flex h-14 w-14 items-center justify-center rounded-full bg-teal text-white shadow-[0_18px_40px_-14px_rgba(48,75,80,0.65)] transition-transform active:scale-95 sm:bottom-8"
           aria-label="Add a task"
           title="Add a task"
         >

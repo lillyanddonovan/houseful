@@ -91,9 +91,11 @@ export default async function FeedPage() {
   }
 
   const timeZone = headerList.get("x-vercel-ip-timezone");
-  await ensureFeedAutopost(supabase, household, members, tasks, timeZone);
-  await ensureFeedSummary(supabase, household, members, tasks);
-  await ensureFeedShares(supabase, household, tasks, members);
+  await Promise.all([
+    ensureFeedAutopost(supabase, household, members, tasks, timeZone),
+    ensureFeedSummary(supabase, household, members, tasks),
+    ensureFeedShares(supabase, household, tasks, members),
+  ]);
 
   const posts = await getHouseholdFeed(supabase, household.id);
   const sharedTaskIds = new Set(

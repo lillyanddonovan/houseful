@@ -472,8 +472,8 @@ export default function LandingPage() {
                   stars
                 </span>
               </p>
-              <div className="mt-5 rounded-2xl bg-white/10 p-4">
-                <div className="flex items-center justify-between text-[10px] text-white/80">
+              <div className="mt-5 rounded-2xl border border-white/10 bg-black/20 p-4">
+                <div className="flex items-center justify-between text-[11px] text-white">
                   <span className="inline-flex items-center gap-1.5 font-semibold uppercase tracking-[0.12em]">
                     <Star className="h-3.5 w-3.5 fill-[#f0d29a] text-[#f0d29a]" />
                     This week
@@ -483,7 +483,7 @@ export default function LandingPage() {
                 <div className="mt-2.5 h-2.5 overflow-hidden rounded-full bg-white/15">
                   <div className="h-full w-[70%] rounded-full bg-[#f0d29a]" />
                 </div>
-                <p className="mt-2 text-[10.5px] text-white/80">
+                <p className="mt-2 text-[11px] text-white/90">
                   18 more stars to fill the jar.
                 </p>
               </div>
@@ -594,7 +594,7 @@ export default function LandingPage() {
                   <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-mist text-teal">
                     {item.icon}
                   </span>
-                  <span className="font-display text-2xl text-seaglass">
+                  <span className="font-display text-2xl text-teal">
                     {item.step}
                   </span>
                 </div>

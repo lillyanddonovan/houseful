@@ -121,7 +121,7 @@ export function TimeAwayCard({
                   onClick={() => remove(vacation.id)}
                   disabled={removePending && removingId === vacation.id}
                   aria-label={`Remove time away ${describeVacation(vacation, members)}`}
-                  className="shrink-0 rounded-lg p-1.5 text-muted transition-colors hover:bg-[#f5eae6] hover:text-clay"
+                  className="tap-target flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-[#f5eae6] hover:text-clay"
                 >
                   {removePending && removingId === vacation.id ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -190,7 +190,7 @@ export function TimeAwayCard({
             )}
             Set time away
           </Button>
-          <p className="flex items-center gap-1.5 text-[10px] leading-4 text-muted">
+          <p className="flex items-center gap-1.5 text-[11px] leading-4 text-muted">
             <CalendarDays className="h-3 w-3 shrink-0 text-teal" />
             Jobs already done stay in the history. Nothing is deleted.
           </p>

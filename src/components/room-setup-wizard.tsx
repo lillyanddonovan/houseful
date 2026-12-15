@@ -448,7 +448,7 @@ function SetupTaskRow({
           type="button"
           onClick={() => onUpdate({ selected: !task.selected })}
           className={cn(
-            "flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border-2 transition-colors",
+            "tap-target flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border-2 transition-colors",
             task.selected
               ? "border-deep bg-deep text-white"
               : "border-seaglass bg-paper text-transparent hover:border-teal",
@@ -474,12 +474,12 @@ function SetupTaskRow({
           <button
             type="button"
             onClick={onRemove}
-            className="shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-semibold text-clay hover:bg-[#f5eae6]"
+            className="tap-target inline-flex min-h-9 shrink-0 items-center rounded-md px-2 text-[11px] font-semibold text-clay hover:bg-[#f5eae6]"
           >
             Remove
           </button>
         ) : (
-          <span className="shrink-0 text-[9.5px] font-medium uppercase tracking-[0.1em] text-muted">
+          <span className="shrink-0 text-[10.5px] font-medium uppercase tracking-[0.1em] text-muted">
             {frequencyLabel(task.interval, task.unit)}
           </span>
         )}
@@ -489,7 +489,7 @@ function SetupTaskRow({
         <div className="space-y-3.5 px-3 pb-3.5 pt-1 sm:px-4">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <p className="text-[9.5px] font-semibold uppercase tracking-[0.14em] text-muted">
+              <p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-muted">
                 Effort
               </p>
               <div className="mt-1.5 flex items-center gap-1.5">
@@ -516,11 +516,11 @@ function SetupTaskRow({
                   {EFFORT_LABEL[level]} · {task.points} pts
                 </span>
               </div>
-              <p className="mt-1 text-[9.5px] text-muted">Points are based on effort and time.</p>
+              <p className="mt-1 text-[10.5px] text-muted">Points are based on effort and time.</p>
             </div>
 
             <label className="text-right">
-              <span className="block text-[9.5px] font-semibold uppercase tracking-[0.14em] text-muted">
+              <span className="block text-[10.5px] font-semibold uppercase tracking-[0.14em] text-muted">
                 Takes
               </span>
               <span className="mt-1 inline-flex items-center gap-1 text-[11px] text-muted">
@@ -587,10 +587,10 @@ function SetupTaskRow({
 
           <div>
             <div className="flex items-center justify-between gap-2">
-              <p className="text-[9.5px] font-semibold uppercase tracking-[0.14em] text-muted">
+              <p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-muted">
                 Current state
               </p>
-              <p className="text-[9.5px] text-muted">
+              <p className="text-[10.5px] text-muted">
                 {describeState(task.state, task.interval, task.unit)}
               </p>
             </div>
@@ -606,7 +606,7 @@ function SetupTaskRow({
               className="mt-2 h-1.5 w-full cursor-pointer appearance-none rounded-full bg-mist accent-teal"
               aria-label={`How clean ${task.title} is right now`}
             />
-            <div className="mt-1 flex justify-between text-[9.5px] text-muted">
+            <div className="mt-1 flex justify-between text-[10.5px] text-muted">
               <span>Dirty</span>
               <span>Clean</span>
             </div>
@@ -1238,7 +1238,7 @@ export function RoomSetupWizard({
                             {suggestion.name}
                           </span>
                           {takenNames.has(suggestion.name.trim().toLowerCase()) && (
-                            <span className="ml-auto shrink-0 text-[9px] font-medium text-muted">add another</span>
+                            <span className="ml-auto shrink-0 text-[10.5px] font-medium text-muted">add another</span>
                           )}
                         </button>
                       ))}
@@ -1271,7 +1271,7 @@ export function RoomSetupWizard({
                         type="button"
                         onClick={() => setAddMode(value)}
                         className={cn(
-                          "rounded-full px-3 py-1 text-[10.5px] font-semibold transition-colors",
+                          "min-h-11 rounded-full px-3.5 text-[11.5px] font-semibold transition-colors sm:min-h-9",
                           addMode === value
                             ? "bg-deep text-white"
                             : "text-muted hover:text-deep",
@@ -1293,7 +1293,7 @@ export function RoomSetupWizard({
                           type="button"
                           onClick={() => setCustomRoomEmoji("")}
                           className={cn(
-                            "h-8 rounded-lg border px-2 text-[10.5px] font-semibold transition-colors",
+                            "h-11 rounded-lg border px-3 text-[11.5px] font-semibold transition-colors sm:h-9",
                             customRoomEmoji === ""
                               ? "border-deep bg-deep text-white"
                               : "border-line bg-paper text-muted hover:border-seaglass hover:text-deep",
@@ -1308,7 +1308,7 @@ export function RoomSetupWizard({
                             type="button"
                             onClick={() => setCustomRoomEmoji(emoji)}
                             className={cn(
-                              "flex h-8 w-8 items-center justify-center rounded-lg border text-base transition-colors",
+                              "flex h-11 w-11 items-center justify-center rounded-lg border text-base transition-colors sm:h-9 sm:w-9",
                               customRoomEmoji === emoji
                                 ? "border-deep bg-deep"
                                 : "border-line bg-paper hover:border-seaglass",
@@ -1325,7 +1325,7 @@ export function RoomSetupWizard({
                         onChange={(event) => setCustomRoomEmoji(event.target.value)}
                         maxLength={12}
                         placeholder="Type any emoji (or leave empty)"
-                        className={cn(inputClass, "h-8 w-full text-center text-base sm:w-48")}
+                        className={cn(inputClass, "h-11 w-full text-center text-base sm:h-9 sm:w-48")}
                         aria-label="Custom area emoji"
                         aria-describedby="setup-emoji-hint"
                       />
@@ -1429,7 +1429,7 @@ export function RoomSetupWizard({
                     <button
                       type="button"
                       onClick={() => duplicateSelectedRoom(currentRoom)}
-                      className="rounded-md px-2 py-1 text-[10px] font-semibold text-muted hover:bg-mist hover:text-deep"
+                      className="tap-target inline-flex min-h-9 items-center rounded-md px-2.5 text-[11px] font-semibold text-muted hover:bg-mist hover:text-deep"
                       aria-label={`Copy ${currentRoom.name}`}
                     >
                       Copy
@@ -1437,7 +1437,7 @@ export function RoomSetupWizard({
                     <button
                       type="button"
                       onClick={() => removeArea(currentRoom)}
-                      className="flex h-6 w-6 items-center justify-center rounded-md text-muted hover:bg-mist hover:text-deep"
+                      className="tap-target flex h-9 w-9 items-center justify-center rounded-md text-muted hover:bg-mist hover:text-deep"
                       aria-label={`Remove ${currentRoom.name}`}
                       title="Remove area"
                     >
@@ -1469,7 +1469,7 @@ export function RoomSetupWizard({
                         <button
                           type="button"
                           onClick={skipAllSuggestedTasks}
-                          className="shrink-0 rounded-lg border border-line bg-paper px-2.5 py-1 text-[10px] font-semibold text-muted transition-colors hover:border-seaglass hover:text-deep"
+                          className="inline-flex min-h-11 shrink-0 items-center rounded-lg border border-line bg-paper px-3 text-[11px] font-semibold text-muted transition-colors hover:border-seaglass hover:text-deep sm:min-h-9"
                         >
                           Skip all suggested jobs in this area
                         </button>
@@ -1653,7 +1653,7 @@ export function RoomSetupWizard({
                       <Avatar member={currentPlayer} size="sm" />
                     )}
                     <div>
-                      <p className="text-[9.5px] font-semibold uppercase tracking-[0.14em] text-muted">
+                      <p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-muted">
                         Suggested turn
                       </p>
                       <p className="text-[12.5px] font-semibold text-deep">
@@ -1776,7 +1776,7 @@ export function RoomSetupWizard({
                                         </p>
                                         <p
                                           className={cn(
-                                            "text-[9.5px]",
+                                            "text-[10.5px]",
                                             isTurn
                                               ? "text-seaglass"
                                               : "text-muted",
@@ -1896,7 +1896,7 @@ export function RoomSetupWizard({
                         <p className="truncate text-[12px] font-semibold text-deep">
                           {player.display_name}
                           {player.role === "child" && (
-                            <span className="ml-1.5 rounded-full bg-[#f6f0e3] px-1.5 py-0.5 text-[9px] font-semibold text-[#7c6744]">
+                            <span className="ml-1.5 rounded-full bg-[#f6f0e3] px-1.5 py-0.5 text-[10.5px] font-semibold text-[#7c6744]">
                               Kid
                             </span>
                           )}
@@ -1918,7 +1918,7 @@ export function RoomSetupWizard({
                           return (
                             <span
                               key={task.id}
-                              className="inline-flex items-center gap-1 rounded-lg border border-line bg-paper px-2 py-1 text-[9.5px] text-deep shadow-sm"
+                              className="inline-flex items-center gap-1 rounded-lg border border-line bg-paper px-2 py-1 text-[10.5px] text-deep shadow-sm"
                             >
                               <span aria-hidden="true">
                                 {room?.emoji ?? "🏠"}
@@ -1957,7 +1957,7 @@ export function RoomSetupWizard({
                     .map((task) => (
                       <span
                         key={task.id}
-                        className="inline-flex items-center gap-1 rounded-lg bg-paper px-2 py-1 text-[9.5px] text-muted shadow-sm"
+                        className="inline-flex items-center gap-1 rounded-lg bg-paper px-2 py-1 text-[10.5px] text-muted shadow-sm"
                       >
                         {task.title}
                         <button

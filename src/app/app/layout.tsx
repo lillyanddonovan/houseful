@@ -64,7 +64,7 @@ export default async function AppLayout({
       <main
         id="main-content"
         tabIndex={-1}
-        className="min-h-dvh min-w-0 flex-1 pb-28 outline-none lg:pb-0"
+        className="min-h-dvh min-w-0 flex-1 pb-[calc(7rem+env(safe-area-inset-bottom))] outline-none lg:pb-0"
       >
         <OfflineBanner />
         {preview && (

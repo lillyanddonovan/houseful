@@ -171,42 +171,46 @@ describe("dynamic prioritization, recurrence, and status", () => {
     );
   });
 
-  it("preserves overdue status and priority when a task is delayed to a later date", () => {
+  it("lets a specific due date trump the recurrence rhythm", () => {
     const delayedVacuum = makeTask({
       id: "vacuum-delayed",
       title: "Vacuum",
       frequency_interval: 3,
       frequency_unit: "day",
-      last_completed_at: daysAgoIso(6), // expected due 3 days ago
-      due_date: dateOffset(1), // delayed onto tomorrow
+      last_completed_at: daysAgoIso(6), // rhythm would say due 3 days ago
+      due_date: dateOffset(1), // moved to tomorrow
     });
 
     const heat = taskHeat(delayedVacuum, REF);
     const meta = dueMeta(delayedVacuum, REF);
 
-    assert.equal(expectedDueDateKey(delayedVacuum), dateOffset(-3));
-    assert.equal(heat.daysOverdue, 3);
-    assert.equal(heat.tone, "critical");
-    assert.equal(meta.overdue, true);
-    assert.ok(taskPriority(delayedVacuum, REF) > 100);
+    assert.equal(expectedDueDateKey(delayedVacuum), dateOffset(1));
+    assert.equal(heat.daysOverdue, 0);
+    assert.equal(meta.overdue, false);
+    assert.ok(heat.score < 40);
   });
 
-  it("preserves overdue status via delayed note marker even when never completed before", () => {
+  it("uses the due date instead of a stored delayed note marker", () => {
     const neverDoneDelayed = makeTask({
       id: "never-done-delayed",
       frequency_interval: 1,
       frequency_unit: "week",
       last_completed_at: null,
-      due_date: dateOffset(2), // moved forward
+      due_date: dateOffset(2),
       notes: composeTaskNotes("Check gutters", {
         delayedFromDue: dateOffset(-4),
       }),
     });
 
     const heat = taskHeat(neverDoneDelayed, REF);
-    assert.equal(expectedDueDateKey(neverDoneDelayed), dateOffset(-4));
-    assert.equal(heat.daysOverdue, 4);
-    assert.ok(heat.score >= 65);
+    assert.equal(expectedDueDateKey(neverDoneDelayed), dateOffset(2));
+    assert.equal(heat.daysOverdue, 0);
+    assert.ok(heat.score < 40);
+  });
+
+  it("labels overdue dates without counting days", () => {
+    const overdue = makeTask({ due_date: dateOffset(-3) });
+    assert.equal(dueMeta(overdue, REF).label, "Overdue");
   });
 
   it("makes daily responsibilities available on each day of the week plan while keeping priority order", () => {

@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getActionContext, friendlySupabaseError } from "@/lib/action-context";
-import { recordEvent } from "@/lib/analytics";
+import { recordEventAfter } from "@/lib/analytics-after";
 import { getHouseholdTask } from "@/lib/data";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -18,14 +18,11 @@ import { isMissingScheduleColumn } from "@/lib/schema";
 import {
   addDays,
   composeTaskNotes,
-  delayedFromDue,
-  expectedDueDateKey,
   frequencyDays,
   nextScheduledDate,
   nextTaskDueKey,
   seasonMonths,
   shareToFeed,
-  snoozedUntil,
   toDateKey,
 } from "@/lib/utils";
 
@@ -489,21 +486,9 @@ export async function rescheduleTaskAction(
     return { error: "You do not have permission to move this job." };
   }
 
-  const expectedDue = expectedDueDateKey(task);
-  const preserveDue =
-    parsedDate.data && expectedDue && parsedDate.data > expectedDue
-      ? expectedDue
-      : null;
-  const notes = composeTaskNotes(task.notes, {
-    seasonMonths: seasonMonths(task.notes),
-    snoozedUntil: snoozedUntil(task.notes),
-    shareToFeed: shareToFeed(task.notes),
-    delayedFromDue: preserveDue,
-  });
-
   const { error } = await context.supabase
     .from("tasks")
-    .update({ due_date: parsedDate.data, notes })
+    .update({ due_date: parsedDate.data })
     .eq("id", taskId)
     .eq("household_id", context.household.id);
 
@@ -541,7 +526,6 @@ export async function snoozeTaskAction(
     seasonMonths: seasonMonths(task.notes),
     snoozedUntil: until,
     shareToFeed: shareToFeed(task.notes),
-    delayedFromDue: delayedFromDue(task.notes) ?? expectedDueDateKey(task),
   });
 
   const { error } = await context.supabase
@@ -582,7 +566,6 @@ export async function unsnoozeTaskAction(
     seasonMonths: seasonMonths(task.notes),
     snoozedUntil: null,
     shareToFeed: shareToFeed(task.notes),
-    delayedFromDue: delayedFromDue(task.notes),
   });
 
   const { error } = await context.supabase
@@ -805,7 +788,7 @@ export async function completeTaskAction(
     .eq("household_id", context.household.id)
     .eq("status", "done");
 
-  await recordEvent(context, "task_completed", {
+  recordEventAfter(context, "task_completed", {
     task_id: task.id,
     room_id: task.room_id,
     points: task.points,
@@ -814,10 +797,10 @@ export async function completeTaskAction(
   });
 
   if ((doneCount ?? 0) === 1) {
-    await recordEvent(context, "first_task_completed", { task_id: task.id });
+    recordEventAfter(context, "first_task_completed", { task_id: task.id });
   }
   if ((doneCount ?? 0) === 3) {
-    await recordEvent(context, "third_task_completed", { task_id: task.id });
+    recordEventAfter(context, "third_task_completed", { task_id: task.id });
   }
 
   refreshApp();

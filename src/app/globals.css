@@ -99,7 +99,7 @@
  * the dark filled panels. Inside those panels it needs the lighter tint.
  */
 [data-theme="dark"] .bg-deep .text-seaglass {
-  color: #b9d0d0;
+  color: #edf4f1;
 }
 
 [data-theme="dark"] .bg-deep\/5 {
@@ -236,6 +236,26 @@
   color: #e8a292;
 }
 
+[data-theme="dark"] .text-\[\#a6532a\] {
+  color: #e8a87c;
+}
+
+[data-theme="dark"] .text-\[\#7e5c2c\] {
+  color: #e3bd7d;
+}
+
+[data-theme="dark"] .text-\[\#4f7a60\] {
+  color: #9ed3b4;
+}
+
+[data-theme="dark"] .text-\[\#2f7a61\] {
+  color: #8fd4b7;
+}
+
+[data-theme="dark"] .text-\[\#8e4a37\] {
+  color: #e0a08a;
+}
+
 [data-theme="dark"] .text-\[\#3f6668\],
 [data-theme="dark"] .text-\[\#46765b\] {
   color: #a9cfc9;
@@ -356,6 +376,25 @@ button:not(:disabled),
 :focus-visible {
   outline: 2px solid var(--color-teal);
   outline-offset: 3px;
+}
+
+/*
+ * Expand compact icon-only controls to a comfortable 44px touch target
+ * without changing their visual footprint. Use only where the larger hit
+ * area cannot overlap a neighbouring control.
+ */
+.tap-target {
+  position: relative;
+}
+
+.tap-target::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: max(100%, 44px);
+  height: max(100%, 44px);
+  transform: translate(-50%, -50%);
 }
 
 .font-display {

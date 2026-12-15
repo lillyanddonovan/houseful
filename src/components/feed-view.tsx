@@ -74,12 +74,12 @@ function FeedPostCard({
               {post.member?.display_name ?? "Houseful"}
             </p>
             {post.kind === "summary" && (
-              <Badge className="bg-mist text-[9px] text-teal">
+              <Badge className="bg-mist text-[10.5px] text-teal">
                 <Sparkles className="h-2.5 w-2.5" />
                 Houseful recap
               </Badge>
             )}
-            <span className="text-[10px] text-muted">
+            <span className="text-[11px] text-muted">
               {formatDateTime(post.created_at)}
             </span>
           </div>
@@ -98,7 +98,7 @@ function FeedPostCard({
               onClick={heart}
               disabled={pending}
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10.5px] font-semibold transition-colors",
+                "inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3.5 text-[11.5px] font-semibold transition-colors sm:min-h-9 sm:px-3",
                 hearted
                   ? "border-[#e2bfb2] bg-[#f5eae6] text-[#8e4a37]"
                   : "border-line bg-paper text-muted hover:border-seaglass hover:text-deep",
@@ -116,7 +116,7 @@ function FeedPostCard({
             </button>
           </div>
           {heartError && (
-            <p role="status" className="mt-1.5 text-[10px] text-[#98543f]">
+            <p role="status" className="mt-1.5 text-[11.5px] text-[#98543f]">
               {heartError}
             </p>
           )}
@@ -144,7 +144,7 @@ function ShareRow({ task }: { task: Task }) {
         <p className="truncate text-[12px] font-semibold text-deep">
           {task.title}
         </p>
-        <p className="text-[9.5px] text-muted">
+        <p className="text-[10.5px] text-muted">
           {task.room ? task.room.name : "Whole house"} · {task.points} pts
         </p>
       </div>
@@ -217,14 +217,14 @@ export function FeedView({
               <h2 className="font-display text-lg font-medium text-deep">
                 Share a win
               </h2>
-              <p className="text-[10px] text-muted">
+              <p className="text-[11px] text-muted">
                 Put something you finished on the feed.
               </p>
             </div>
           </div>
           <div className="mt-3 space-y-2">
             {shareable.length === 0 ? (
-              <p className="rounded-xl bg-wash px-3 py-2.5 text-[10.5px] leading-4 text-muted">
+              <p className="rounded-xl bg-wash px-3 py-2.5 text-[11.5px] leading-5 text-muted">
                 Finish a job to share it here. Completed jobs you can share will
                 appear in this list.
               </p>
@@ -235,7 +235,7 @@ export function FeedView({
         </Card>
 
         <Card className="p-4">
-          <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-teal">
+          <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-teal">
             <Rss className="h-3 w-3" />
             Recap rhythm
           </p>

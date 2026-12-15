@@ -37,14 +37,14 @@ export function InvitePrompt({
         <p className="text-[11.5px] font-semibold text-deep">
           {householdName} works better with your people.
         </p>
-        <p className="text-[10.5px] text-muted">
+        <p className="text-[11px] text-muted">
           Share the invite code so everyone sees the same jobs and points.
         </p>
       </div>
       <button
         type="button"
         onClick={copy}
-        className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-line bg-paper px-2.5 py-1.5 text-[11px] font-semibold text-deep transition-colors hover:border-seaglass"
+        className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl border border-line bg-paper px-3 text-[11.5px] font-semibold text-deep transition-colors hover:border-seaglass sm:min-h-9"
         aria-label={`Copy invite code ${code}`}
       >
         <code className="font-mono tracking-[0.14em]">{code}</code>

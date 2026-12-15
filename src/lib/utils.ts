@@ -124,9 +124,8 @@ export function dueMeta(task: Task, reference = new Date()) {
 
   const diff = daysBetween(toDateKey(reference), effectiveDue);
   if (diff < 0) {
-    const days = Math.abs(diff);
     return {
-      label: days === 1 ? "Yesterday" : `${days} days late`,
+      label: "Overdue",
       tone: "overdue" as const,
       overdue: true,
     };
@@ -720,14 +719,9 @@ function heatFromProgress(progress: number) {
  * must not erase its intended recurrence rhythm or overdue status.
  */
 export function expectedDueDateKey(task: Task): string | null {
-  const marker = delayedFromDue(task.notes);
-  if (
-    marker &&
-    (!task.last_completed_at ||
-      toDateKey(new Date(task.last_completed_at)) < marker)
-  ) {
-    return marker;
-  }
+  // A specific day set for a task is its plan of record: the day trumps the
+  // recurrence rhythm. Without one, fall back to the rhythm.
+  if (task.due_date) return task.due_date;
 
   const cycle = frequencyDays(task.frequency_interval, task.frequency_unit);
   const hasFixedDay =
@@ -735,16 +729,8 @@ export function expectedDueDateKey(task: Task): string | null {
     (task.frequency_monthday !== null && task.frequency_monthday !== undefined);
 
   if (task.last_completed_at && (cycle || hasFixedDay)) {
-    const rhythmDue = nextTaskDueKey(task, new Date(task.last_completed_at));
-    if (rhythmDue) {
-      if (task.due_date && task.due_date < rhythmDue) {
-        return task.due_date;
-      }
-      return rhythmDue;
-    }
+    return nextTaskDueKey(task, new Date(task.last_completed_at));
   }
-
-  if (task.due_date) return task.due_date;
 
   if (task.created_at && (cycle || hasFixedDay)) {
     return nextTaskDueKey(task, new Date(task.created_at));

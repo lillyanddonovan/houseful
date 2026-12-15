@@ -59,13 +59,13 @@ export function FairnessCheckinCard({
 
   return (
     <Card className="p-5">
-      <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-teal">
+      <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-teal">
         Perception check-in
       </p>
       <h2 className="mt-1 font-display text-2xl font-medium tracking-[-0.03em] text-deep">
         How does it feel right now?
       </h2>
-      <p className="mt-1 text-[11px] leading-5 text-muted">
+      <p className="mt-1 text-[12px] leading-5 text-muted">
         Privately share how you think household responsibilities are currently divided. Your answer stays private until every adult has checked in. There are no wrong answers.
       </p>
 
@@ -88,7 +88,7 @@ export function FairnessCheckinCard({
                   value={values[adult.id] ?? ""}
                   onChange={(e) => setValues((prev) => ({ ...prev, [adult.id]: e.target.value }))}
                   placeholder="—"
-                  className={cn(inputClass, "h-9 w-20 text-center text-[12px]")}
+                  className={cn(inputClass, "w-20 text-center text-[13px]")}
                   required
                 />
                 <span className="text-[12px] text-muted">%</span>
@@ -131,7 +131,7 @@ export function FairnessCheckinCard({
               setValues(next);
               setEditing(true);
             }}
-            className="mt-2 text-[10.5px] font-semibold text-teal underline-offset-2 hover:underline"
+            className="mt-1 inline-flex min-h-11 items-center text-[11.5px] font-semibold text-teal underline-offset-2 hover:underline sm:min-h-8"
           >
             Redo check-in
           </button>
@@ -140,7 +140,7 @@ export function FairnessCheckinCard({
 
       {revealed && checkins.length > 0 && (
         <div className="mt-4 border-t border-line pt-4">
-          <p className="text-[9.5px] font-semibold uppercase tracking-[0.14em] text-muted">How everyone saw it</p>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">How everyone saw it</p>
           <div className="mt-2 space-y-3">
             {adults.map((viewer) => {
               const checkin = checkins.find((c) => c.member_id === viewer.id);

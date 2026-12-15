@@ -143,7 +143,7 @@ function KidChoreCard({
         {!isDone && (
           <span
             className={cn(
-              "text-[10px] font-medium",
+              "text-[11px] font-medium",
               due.overdue ? "text-clay" : "text-muted",
             )}
           >
@@ -332,7 +332,7 @@ function RewardShelf({
                       onClick={() => remove(reward.id)}
                       disabled={busy}
                       aria-label={`Remove ${reward.title}`}
-                      className="rounded-lg p-1.5 text-muted transition-colors hover:bg-[#f5eae6] hover:text-clay"
+                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-muted transition-colors hover:bg-[#f5eae6] hover:text-clay"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -456,7 +456,7 @@ function RewardShelf({
                       aria-label={`Use ${value}`}
                       aria-pressed={emoji === value}
                       className={cn(
-                        "flex h-7 w-7 items-center justify-center rounded-lg text-sm transition-colors",
+                        "flex h-11 w-11 items-center justify-center rounded-xl text-base transition-colors sm:h-9 sm:w-9 sm:rounded-lg sm:text-sm",
                         emoji === value
                           ? "bg-teal text-white"
                           : "bg-paper hover:bg-mist",
@@ -607,7 +607,7 @@ export function KidsView({
             >
               <span className="relative">
                 <Avatar member={kid} size="lg" ring={active} />
-                <span className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-[#f6f0e3] text-[9px] font-bold text-[#7c6744] ring-2 ring-paper">
+                <span className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-[#f6f0e3] text-[10.5px] font-bold text-[#7c6744] ring-2 ring-paper">
                   {stats.week}
                 </span>
               </span>
@@ -659,21 +659,21 @@ export function KidsView({
               </p>
               <p className="mt-1 font-display text-3xl font-medium leading-none tracking-[-0.03em]">
                 {selectedStats.total}
-                <span className="ml-1.5 text-sm font-sans font-medium text-white/80">
+                <span className="ml-1.5 text-sm font-sans font-medium text-white/90">
                   stars
                 </span>
               </p>
-              <p className="mt-1 text-[11px] text-white/80">
+              <p className="mt-1 text-[11.5px] text-white/90">
                 {selectedStats.count} {selectedStats.count === 1 ? "chore" : "chores"} finished
                 so far
               </p>
             </div>
           </div>
 
-          <div className="w-full max-w-xs rounded-2xl bg-white/10 p-4 backdrop-blur-sm">
-            <div className="flex items-center justify-between text-[10px] text-white/80">
+          <div className="w-full max-w-xs rounded-2xl border border-white/10 bg-black/20 p-4 backdrop-blur-sm">
+            <div className="flex items-center justify-between text-[11px] text-white">
               <span className="inline-flex items-center gap-1.5 font-semibold uppercase tracking-[0.12em]">
-                <Trophy className="h-3.5 w-3.5 text-[#f0d29a]" />
+                <Trophy className="h-3.5 w-3.5 text-[#f0d29a]" aria-hidden="true" />
                 This week
               </span>
               <span>
@@ -685,7 +685,7 @@ export function KidsView({
               value={goalProgress}
               max={100}
             />
-            <p className="mt-2 text-[10.5px] leading-4 text-white/80">
+            <p className="mt-2 text-[11px] leading-4 text-white/90">
               {goalProgress >= 100
                 ? "Star goal smashed. Very proud of you."
                 : `${formatPoints(STAR_GOAL - selectedStats.week)} more stars to fill the jar this week.`}

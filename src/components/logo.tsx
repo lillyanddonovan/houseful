@@ -52,7 +52,7 @@ export function Logo({
   return (
     <Link
       href={href}
-      className={cn("inline-flex items-center gap-2.5", className)}
+      className={cn("inline-flex min-h-11 items-center gap-2.5 sm:min-h-0", className)}
       aria-label="Houseful home"
     >
       <HousefulMark />

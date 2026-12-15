@@ -37,7 +37,7 @@ export type PageViewEvent = (typeof PAGE_VIEW_EVENTS)[number];
 
 export type EventProperties = Record<string, string | number | boolean | null>;
 
-type EventScope = {
+export type EventScope = {
   supabase: Awaited<ReturnType<typeof createClient>>;
   household?: { id: string } | null;
   member?: { id: string } | null;

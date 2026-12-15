@@ -86,14 +86,18 @@ export async function saveAgreedSplitAction(
     }
   }
 
-  for (const value of values) {
-    const { error } = await context.supabase
-      .from("household_members")
-      .update({ agreed_share_pct: value.share })
-      .eq("id", value.memberId)
-      .eq("household_id", context.household.id);
-    if (error) return schemaError(error);
-  }
+  const results = await Promise.all(
+    values.map(async (value) => {
+      const { error } = await context.supabase
+        .from("household_members")
+        .update({ agreed_share_pct: value.share })
+        .eq("id", value.memberId)
+        .eq("household_id", context.household.id);
+      return error ? schemaError(error) : null;
+    }),
+  );
+  const failed = results.find(Boolean);
+  if (failed) return failed;
 
   revalidatePath("/app", "layout");
   revalidatePath("/app/settings");

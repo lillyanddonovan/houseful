@@ -128,13 +128,14 @@ export function ThemeControl() {
               <Icon
                 className={cn("h-4 w-4", active ? "text-seaglass" : "text-teal")}
                 strokeWidth={1.8}
+                aria-hidden="true"
               />
               <span className="text-[11.5px] font-semibold leading-none">
                 {label}
               </span>
               <span
                 className={cn(
-                  "text-[9px] leading-none",
+                  "text-[10px] leading-none",
                   active ? "text-white/80" : "text-muted",
                 )}
               >
@@ -149,7 +150,7 @@ export function ThemeControl() {
           );
         })}
       </div>
-      <p className="mt-2 text-[10px] leading-4 text-muted">
+      <p className="mt-2 text-[11px] leading-4 text-muted">
         Saved on this device, so Houseful opens the same way next time.
       </p>
     </div>

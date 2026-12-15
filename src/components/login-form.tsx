@@ -188,7 +188,7 @@ export function LoginForm({
                 setSent(null);
               }}
               className={cn(
-                "rounded-xl py-2.5 text-[12px] font-semibold transition-all",
+                "min-h-11 rounded-xl py-2.5 text-[13px] font-semibold transition-all",
                 intent === "signin"
                   ? "bg-deep text-white"
                   : "text-muted hover:text-deep",
@@ -205,7 +205,7 @@ export function LoginForm({
                 setSent(null);
               }}
               className={cn(
-                "rounded-xl py-2.5 text-[12px] font-semibold transition-all",
+                "min-h-11 rounded-xl py-2.5 text-[13px] font-semibold transition-all",
                 intent === "signup"
                   ? "bg-deep text-white"
                   : "text-muted hover:text-deep",
@@ -240,6 +240,8 @@ export function LoginForm({
                 placeholder="you@example.com"
                 className={inputClass}
                 autoComplete="email"
+                aria-invalid={error ? true : undefined}
+                aria-describedby={error ? "login-error" : undefined}
               />
             </Field>
 
@@ -262,6 +264,8 @@ export function LoginForm({
                     autoComplete={
                       intent === "signup" ? "new-password" : "current-password"
                     }
+                    aria-invalid={error ? true : undefined}
+                    aria-describedby={error ? "login-error" : undefined}
                   />
                 </Field>
                 {intent === "signin" && (
@@ -273,7 +277,7 @@ export function LoginForm({
                         setError(null);
                         setSent(null);
                       }}
-                      className="text-[11px] font-medium text-teal transition-colors hover:text-deep"
+                      className="inline-flex min-h-11 items-center px-1 text-[12px] font-medium text-teal transition-colors hover:text-deep sm:min-h-8"
                     >
                       Forgot password?
                     </button>
@@ -284,8 +288,9 @@ export function LoginForm({
 
             {error && (
               <p
+                id="login-error"
                 role="alert"
-                className="rounded-xl bg-[#f7eae5] px-3.5 py-2.5 text-[12px] leading-5 text-[#98543f]"
+                className="rounded-xl bg-[#f7eae5] px-3.5 py-2.5 text-[13px] leading-5 text-[#98543f]"
               >
                 {error}
               </p>
@@ -326,9 +331,9 @@ export function LoginForm({
                   setError(null);
                   setSent(null);
                 }}
-                className="inline-flex items-center gap-1.5 font-medium text-teal transition-colors hover:text-deep"
+                className="inline-flex min-h-11 items-center gap-1.5 px-1 text-[12.5px] font-medium text-teal transition-colors hover:text-deep sm:min-h-8"
               >
-                <Mail className="h-3.5 w-3.5" />
+                <Mail className="h-3.5 w-3.5" aria-hidden="true" />
                 Use a magic link instead
               </button>
             ) : (
@@ -339,15 +344,15 @@ export function LoginForm({
                   setError(null);
                   setSent(null);
                 }}
-                className="inline-flex items-center gap-1.5 font-medium text-teal transition-colors hover:text-deep"
+                className="inline-flex min-h-11 items-center gap-1.5 px-1 text-[12.5px] font-medium text-teal transition-colors hover:text-deep sm:min-h-8"
               >
-                <KeyRound className="h-3.5 w-3.5" />
+                <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
                 Use a password instead
               </button>
             )}
           </div>
 
-          <p className="mt-8 text-center text-[10.5px] leading-5 text-muted">
+          <p className="mt-8 text-center text-[11.5px] leading-5 text-muted">
             By continuing you agree to keep the house kind. No spam, ever.
           </p>
         </div>

@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useDeferredValue, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import dynamic from "next/dynamic";
 import {
   Check,
   Circle,
@@ -17,7 +18,21 @@ import {
 } from "lucide-react";
 import { completeTaskAction } from "@/app/actions/tasks";
 import { Modal } from "@/components/modal";
-import { TaskForm } from "@/components/task-form";
+
+// The task form is a large component only needed once a modal opens.
+const TaskForm = dynamic(
+  () => import("@/components/task-form").then((mod) => mod.TaskForm),
+  {
+    loading: () => (
+      <div className="space-y-3 py-2" role="status" aria-live="polite">
+        <div className="h-4 w-28 animate-pulse rounded-full bg-mist" />
+        <div className="h-11 w-full animate-pulse rounded-xl bg-mist/70" />
+        <div className="h-11 w-full animate-pulse rounded-xl bg-mist/70" />
+        <span className="sr-only">Loading task form…</span>
+      </div>
+    ),
+  },
+);
 import {
   AttentionBar,
   Avatar,
@@ -279,6 +294,7 @@ export function TaskWorkspace({
   userId: string;
 }) {
   const [search, setSearch] = useState("");
+  const deferredSearch = useDeferredValue(search);
   const [memberFilter, setMemberFilter] = useState("all");
   const [roomFilter, setRoomFilter] = useState("all");
   const [showDone, setShowDone] = useState(false);
@@ -290,7 +306,7 @@ export function TaskWorkspace({
   const canCreate = canCreateTask(currentMember, household);
 
   const visible = useMemo(() => {
-    const query = search.trim().toLowerCase();
+    const query = deferredSearch.trim().toLowerCase();
     return tasks.filter((task) => {
       if (view === "mine") {
         if (!task.assignees.some((member) => member.id === currentMember.id)) {
@@ -328,7 +344,7 @@ export function TaskWorkspace({
         .toLowerCase()
         .includes(query);
     });
-  }, [tasks, view, currentMember.id, memberFilter, roomFilter, search]);
+  }, [tasks, view, currentMember.id, memberFilter, roomFilter, deferredSearch]);
 
   const openTasks = visible.filter((task) => task.status !== "done");
   const doneTasks = visible.filter((task) => task.status === "done");
@@ -383,14 +399,14 @@ export function TaskWorkspace({
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Search the house…"
-            className={cn(inputClass, "pl-10")}
+            className={cn(inputClass, "pl-10 pr-12")}
             aria-label="Search tasks"
           />
           {search && (
             <button
               type="button"
               onClick={() => setSearch("")}
-              className="absolute right-2.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full bg-mist text-muted hover:text-deep"
+              className="absolute right-0.5 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-xl text-muted hover:bg-mist hover:text-deep"
               aria-label="Clear search"
             >
               <X className="h-3 w-3" />
@@ -405,7 +421,7 @@ export function TaskWorkspace({
                 type="button"
                 onClick={() => setMemberFilter("all")}
                 className={cn(
-                  "shrink-0 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition-colors",
+                  "inline-flex min-h-11 shrink-0 items-center rounded-lg px-3 text-[11.5px] font-semibold transition-colors sm:min-h-8",
                   memberFilter === "all"
                     ? "bg-deep text-white"
                     : "text-muted hover:bg-mist hover:text-deep",
@@ -419,7 +435,7 @@ export function TaskWorkspace({
                   type="button"
                   onClick={() => setMemberFilter(member.id)}
                   className={cn(
-                    "flex shrink-0 items-center gap-1.5 rounded-lg py-1 pl-1 pr-2.5 text-[11px] font-medium transition-colors",
+                    "flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg py-1 pl-1.5 pr-3 text-[11.5px] font-medium transition-colors sm:min-h-8",
                     memberFilter === member.id
                       ? "bg-deep text-white"
                       : "text-muted hover:bg-mist hover:text-deep",
@@ -433,7 +449,7 @@ export function TaskWorkspace({
                 type="button"
                 onClick={() => setMemberFilter("unassigned")}
                 className={cn(
-                  "shrink-0 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition-colors",
+                  "inline-flex min-h-11 shrink-0 items-center rounded-lg px-3 text-[11.5px] font-semibold transition-colors sm:min-h-8",
                   memberFilter === "unassigned"
                     ? "bg-deep text-white"
                     : "text-muted hover:bg-mist hover:text-deep",
@@ -448,7 +464,7 @@ export function TaskWorkspace({
             <select
               value={roomFilter}
               onChange={(event) => setRoomFilter(event.target.value)}
-              className="h-10 rounded-xl border border-line bg-paper px-3 text-[11px] font-medium text-deep transition-colors hover:border-seaglass focus:border-teal focus:outline-none"
+              className="h-11 rounded-xl border border-line bg-paper px-3 text-[11.5px] font-medium text-deep transition-colors hover:border-seaglass focus:border-teal focus:outline-none"
               aria-label="Filter by area"
             >
               <option value="all">All areas</option>
@@ -465,7 +481,7 @@ export function TaskWorkspace({
             type="button"
             onClick={() => setShowDone((value) => !value)}
             className={cn(
-              "inline-flex h-10 items-center gap-2 rounded-xl border px-3 text-[11px] font-semibold transition-all",
+              "inline-flex h-11 items-center gap-2 rounded-xl border px-3 text-[11.5px] font-semibold transition-all",
               showDone
                 ? "border-deep bg-deep text-white"
                 : "border-line bg-paper text-muted hover:border-seaglass hover:text-deep",
@@ -494,7 +510,7 @@ export function TaskWorkspace({
             </>
           )}
         </p>
-        <p className="text-[10px] text-muted">
+        <p className="text-[11px] text-muted">
           {view === "mine"
             ? "Sorted by how much attention each job needs."
             : "Everything the household can see, most attention first."}
@@ -504,15 +520,16 @@ export function TaskWorkspace({
       {error && (
         <div
           role="alert"
-          className="mb-4 flex items-start justify-between gap-3 rounded-xl bg-[#f7eae5] px-4 py-3 text-[12px] text-[#98543f]"
+          className="mb-4 flex items-center justify-between gap-3 rounded-xl bg-[#f7eae5] px-4 py-2 text-[12.5px] text-[#98543f]"
         >
           <span>{error}</span>
           <button
             type="button"
             onClick={() => setError(null)}
             aria-label="Dismiss error"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg hover:bg-black/5"
           >
-            <X className="h-3.5 w-3.5" />
+            <X className="h-4 w-4" />
           </button>
         </div>
       )}

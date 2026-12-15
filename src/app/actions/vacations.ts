@@ -130,28 +130,27 @@ export async function createVacationAction(
     vacations,
   );
 
-  let moved = 0;
-  let blocked = 0;
-  for (const move of moves) {
-    const { error: moveError } = await context.supabase
-      .from("tasks")
-      .update({ due_date: move.dueDate })
-      .eq("id", move.taskId)
-      .eq("household_id", context.household.id);
+  const moveResults = await Promise.all(
+    moves.map(async (move) => {
+      const { error: moveError } = await context.supabase
+        .from("tasks")
+        .update({ due_date: move.dueDate })
+        .eq("id", move.taskId)
+        .eq("household_id", context.household.id);
 
-    if (moveError) {
-      blocked += 1;
-      continue;
-    }
-    moved += 1;
-    if (move.assigneeIds) {
-      await replaceTaskAssignees(
-        context.supabase,
-        move.taskId,
-        move.assigneeIds,
-      );
-    }
-  }
+      if (moveError) return false;
+      if (move.assigneeIds) {
+        await replaceTaskAssignees(
+          context.supabase,
+          move.taskId,
+          move.assigneeIds,
+        );
+      }
+      return true;
+    }),
+  );
+  const moved = moveResults.filter(Boolean).length;
+  const blocked = moveResults.length - moved;
 
   refreshVacations();
   if (blocked > 0) {

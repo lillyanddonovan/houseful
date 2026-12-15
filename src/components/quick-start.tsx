@@ -40,7 +40,7 @@ export function QuickStart({ householdName }: { householdName: string }) {
     <section className="overflow-hidden rounded-[26px] border border-line bg-paper shadow-soft">
       <div className="grid gap-0 md:grid-cols-[1.05fr_0.95fr]">
         <div className="bg-deep p-5 text-white sm:p-6">
-          <p className="text-[9.5px] font-semibold uppercase tracking-[0.18em] text-seaglass">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-seaglass">
             First run
           </p>
           <h2 className="mt-2 font-display text-2xl font-medium leading-tight tracking-[-0.03em]">
@@ -52,12 +52,12 @@ export function QuickStart({ householdName }: { householdName: string }) {
             something small to keep the rhythm going. Each job comes back
             weekly, not daily.
           </p>
-          <p className="mt-2 text-[11px] leading-5 text-white/60">
+          <p className="mt-2 text-[11.5px] leading-5 text-white/75">
             This is the smallest start. To choose your own jobs, open area setup
             and tick as many as you like. We spread them across the first month,
             with no more than three a day in the first week.
           </p>
-          <div className="mt-4 flex flex-wrap items-center gap-2 text-[10.5px] text-white/80">
+          <div className="mt-4 flex flex-wrap items-center gap-2 text-[11px] text-white/85">
             <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-1">
               <Check className="h-3 w-3" strokeWidth={3} />
               3 areas
@@ -104,7 +104,7 @@ export function QuickStart({ householdName }: { householdName: string }) {
           {error && (
             <p
               role="alert"
-              className="mt-3 rounded-xl bg-[#f7eae5] px-3 py-2 text-[11px] leading-5 text-[#98543f]"
+              className="mt-3 rounded-xl bg-[#f7eae5] px-3 py-2 text-[12px] leading-5 text-[#98543f]"
             >
               {error}
             </p>
@@ -125,7 +125,7 @@ export function QuickStart({ householdName }: { householdName: string }) {
           </button>
           <Link
             href="/app/setup"
-            className="mt-2 flex items-center justify-center gap-1.5 rounded-2xl px-4 py-2 text-[11.5px] font-semibold text-muted transition-colors hover:text-deep"
+            className="mt-2 flex min-h-11 items-center justify-center gap-1.5 rounded-2xl px-4 text-[12px] font-semibold text-muted transition-colors hover:text-deep"
           >
             Choose your own jobs
             <ArrowRight className="h-3.5 w-3.5" />

@@ -7,7 +7,7 @@ import {
   friendlySupabaseError,
   getActionContext,
 } from "@/lib/action-context";
-import { recordEvent } from "@/lib/analytics";
+import { recordEventAfter } from "@/lib/analytics-after";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { isAdmin } from "@/lib/permissions";
@@ -132,7 +132,7 @@ export async function createHouseholdAction(
           .maybeSingle()
       : { data: null };
 
-    await recordEvent(
+    recordEventAfter(
       {
         supabase,
         household: { id: householdId as string },
@@ -203,12 +203,12 @@ export async function joinHouseholdAction(
       member: membership ? { id: membership.id as string } : null,
     };
 
-    await recordEvent(scope, "household_joined");
+    recordEventAfter(scope, "household_joined");
 
     // The second person is the moment a task list becomes a household. Record
     // it once; funnel queries still dedupe by household.
     if ((memberCount ?? 0) === 2) {
-      await recordEvent(scope, "second_member_joined", {
+      recordEventAfter(scope, "second_member_joined", {
         member_count: memberCount,
       });
     }
@@ -471,7 +471,7 @@ export async function addChildAction(
     .eq("household_id", context.household.id);
 
   if ((memberCount ?? 0) === 2) {
-    await recordEvent(context, "second_member_joined", {
+    recordEventAfter(context, "second_member_joined", {
       member_count: memberCount,
       source: "child_profile",
     });

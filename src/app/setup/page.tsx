@@ -44,9 +44,9 @@ function Step({
         <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted">
           Step {step}
         </p>
-        <h3 className="mt-0.5 font-display text-lg font-medium tracking-[-0.015em] text-deep">
+        <h2 className="mt-0.5 font-display text-lg font-medium tracking-[-0.015em] text-deep">
           {title}
-        </h3>
+        </h2>
         <div className="mt-1.5 text-[12px] leading-6 text-muted">{children}</div>
       </div>
     </li>
@@ -57,7 +57,7 @@ export default function SetupPage() {
   const configured = isSupabaseConfigured();
 
   return (
-    <div className="min-h-dvh bg-canvas">
+    <main className="min-h-dvh bg-canvas">
       <div className="mx-auto w-full max-w-3xl px-4 py-10 sm:px-6 sm:py-14">
         <Logo href="/" />
 
@@ -174,7 +174,7 @@ export default function SetupPage() {
                 .env.local
               </code>
               :
-              <pre className="mt-2 overflow-x-auto rounded-xl bg-deep px-4 py-3 text-[11px] leading-5 text-seaglass">
+              <pre className="mt-2 overflow-x-auto rounded-xl bg-deep px-4 py-3 text-[11px] leading-5 text-[#eaf0f0]">
 {`NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key`}
               </pre>
@@ -213,6 +213,6 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key`}
           </ButtonLink>
         </div>
       </div>
-    </div>
+    </main>
   );
 }

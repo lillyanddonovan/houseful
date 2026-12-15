@@ -39,7 +39,7 @@ export function HouseholdNudges({
                 ? "Set up the areas in your house."
                 : "Start with three jobs."}
             </span>
-            <span className="block text-[10.5px] text-muted">
+            <span className="block text-[11px] text-muted">
               {hasAreas
                 ? "Pick the spaces, choose the jobs that fit, and share them out across the household."
                 : "Add three small jobs due today, then tick them off. It takes a minute."}
@@ -60,7 +60,7 @@ export function HouseholdNudges({
             <span className="block font-semibold">
               Time for a rhythm check.
             </span>
-            <span className="block text-[10.5px] text-[#7c6744]">
+            <span className="block text-[11px] text-[#7c6744]">
               Review what is landing, retire what no longer fits, and layer in
               what is missing.
             </span>

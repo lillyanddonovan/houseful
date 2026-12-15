@@ -27,14 +27,14 @@ export function UndoToast({
       <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/12 text-seaglass">
         <Check className="h-4 w-4" strokeWidth={3} />
       </span>
-      <p className="min-w-0 flex-1 truncate text-[11.5px]">
+      <p className="min-w-0 flex-1 truncate text-[12.5px]">
         <span className="font-semibold">Done:</span> {title}
       </p>
       <button
         type="button"
         onClick={onUndo}
         disabled={pending}
-        className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-white px-2.5 py-1.5 text-[10.5px] font-semibold text-deep transition-opacity disabled:opacity-50"
+        className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-white px-3 text-[12px] font-semibold text-deep transition-opacity disabled:opacity-50"
       >
         {pending ? (
           <Loader2 className="h-3 w-3 animate-spin" />
@@ -47,9 +47,9 @@ export function UndoToast({
         type="button"
         onClick={onDismiss}
         aria-label="Dismiss"
-        className="shrink-0 rounded-lg p-1 text-white/80 transition-colors hover:bg-white/10 hover:text-white"
+        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-white/80 transition-colors hover:bg-white/10 hover:text-white"
       >
-        <X className="h-3.5 w-3.5" />
+        <X className="h-4 w-4" />
       </button>
     </div>
   );

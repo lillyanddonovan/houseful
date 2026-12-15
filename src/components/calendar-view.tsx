@@ -333,21 +333,13 @@ export function CalendarView({
             .join(", ")
         : "Anyone";
     return (
-      <div className="mt-1 rounded-lg border border-line bg-paper px-2 py-1.5 text-[9.5px] leading-4 text-muted">
+      <div className="mt-1 rounded-lg border border-line bg-paper px-2 py-1.5 text-[10.5px] leading-4 text-muted">
         <p className="flex flex-wrap items-center gap-x-1.5 text-deep">
           <span className="font-semibold">{formatMinutes(minutes)}</span>
           <span className="text-seaglass">·</span>
           <span>{task.points} pts</span>
           <span className="text-seaglass">·</span>
           <span className={cn("font-semibold", tone.text)}>{heat.label}</span>
-          {heat.daysOverdue > 0 && (
-            <>
-              <span className="text-seaglass">·</span>
-              <span className="font-semibold text-clay">
-                {heat.daysOverdue}d overdue
-              </span>
-            </>
-          )}
           <span className="text-seaglass">·</span>
           <span className="truncate">{assigneeLabel}</span>
         </p>
@@ -422,7 +414,7 @@ export function CalendarView({
               aria-selected={isDay}
               onClick={goToday}
               className={cn(
-                "rounded-[10px] px-3 py-1.5 text-[11px] font-semibold transition-colors",
+                "min-h-11 rounded-[10px] px-3.5 text-[12px] font-semibold transition-colors sm:min-h-9",
                 isDay
                   ? "bg-strong text-white shadow-sm"
                   : "text-muted hover:text-deep",
@@ -436,7 +428,7 @@ export function CalendarView({
               aria-selected={!isDay}
               onClick={() => setMode("week")}
               className={cn(
-                "rounded-[10px] px-3 py-1.5 text-[11px] font-semibold transition-colors",
+                "min-h-11 rounded-[10px] px-3.5 text-[12px] font-semibold transition-colors sm:min-h-9",
                 !isDay
                   ? "bg-strong text-white shadow-sm"
                   : "text-muted hover:text-deep",
@@ -450,7 +442,7 @@ export function CalendarView({
             <button
               type="button"
               onClick={() => shift(-1)}
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-line bg-paper text-deep transition-colors hover:border-seaglass"
+              className="flex h-11 w-11 items-center justify-center rounded-xl border border-line bg-paper text-deep transition-colors hover:border-seaglass"
               aria-label={isDay ? "Previous day" : "Previous week"}
             >
               <ChevronLeft className="h-4 w-4" />
@@ -470,7 +462,7 @@ export function CalendarView({
             <button
               type="button"
               onClick={() => shift(1)}
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-line bg-paper text-deep transition-colors hover:border-seaglass"
+              className="flex h-11 w-11 items-center justify-center rounded-xl border border-line bg-paper text-deep transition-colors hover:border-seaglass"
               aria-label={isDay ? "Next day" : "Next week"}
             >
               <ChevronRight className="h-4 w-4" />
@@ -490,7 +482,7 @@ export function CalendarView({
               aria-selected={view === "mine"}
               onClick={() => setView("mine")}
               className={cn(
-                "rounded-[10px] px-3 py-1.5 text-[11px] font-semibold transition-colors",
+                "min-h-11 rounded-[10px] px-3.5 text-[12px] font-semibold transition-colors sm:min-h-9",
                 view === "mine" ? "bg-deep text-white shadow-sm" : "text-muted hover:text-deep",
               )}
             >
@@ -502,7 +494,7 @@ export function CalendarView({
               aria-selected={view === "all"}
               onClick={() => setView("all")}
               className={cn(
-                "rounded-[10px] px-3 py-1.5 text-[11px] font-semibold transition-colors",
+                "min-h-11 rounded-[10px] px-3.5 text-[12px] font-semibold transition-colors sm:min-h-9",
                 view === "all" ? "bg-deep text-white shadow-sm" : "text-muted hover:text-deep",
               )}
             >
@@ -511,7 +503,7 @@ export function CalendarView({
           </div>
           <Link
             href="/app"
-            className="inline-flex items-center gap-1.5 rounded-full border border-line bg-paper px-3 py-1.5 text-[10.5px] font-medium text-muted transition-colors hover:border-seaglass hover:text-deep"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line bg-paper px-3 text-[11.5px] font-medium text-muted transition-colors hover:border-seaglass hover:text-deep sm:min-h-9"
             title="Your daily time budget is set on the Areas page"
           >
             <Clock className="h-3.5 w-3.5 text-teal" />
@@ -624,7 +616,7 @@ export function CalendarView({
                 >
                   {selectedDay.minutes}/{windowMinutes} min
                 </p>
-                <p className="text-[9.5px] text-muted">
+                <p className="text-[10.5px] text-muted">
                   {selectedDay.planned.length}{" "}
                   {selectedDay.planned.length === 1 ? "job" : "jobs"} ·{" "}
                   {selectedDay.points} pts
@@ -680,7 +672,7 @@ export function CalendarView({
                         onClick={() => complete(task)}
                         disabled={finishing}
                         className={cn(
-                          "flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-teal text-white transition-all",
+                          "tap-target flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-teal text-white transition-all",
                           finishing && "animate-star",
                         )}
                         aria-label={`Complete ${task.title}`}
@@ -713,20 +705,20 @@ export function CalendarView({
                           >
                             {task.title}
                             {view === "all" && task.assignees.length > 0 && (
-                              <span className="ml-1 text-[9px] font-normal text-muted">
+                              <span className="ml-1 text-[10.5px] font-normal text-muted">
                                 · {task.assignees.map((p) => firstName(p.display_name)).join(", ")}
                               </span>
                             )}
                             {view === "all" && task.assignees.length === 0 && (
-                              <span className="ml-1 text-[9px] font-normal text-muted">· Unassigned</span>
+                              <span className="ml-1 text-[10.5px] font-normal text-muted">· Unassigned</span>
                             )}
                           </span>
                         </span>
                       </button>
-                      <span className={cn("hidden shrink-0 text-[9.5px] font-medium sm:inline", tone.text)}>
+                      <span className={cn("hidden shrink-0 text-[10.5px] font-medium sm:inline", tone.text)}>
                         {heat.label}
                       </span>
-                      <span className="shrink-0 text-[9.5px] tabular-nums text-muted">
+                      <span className="shrink-0 text-[10.5px] tabular-nums text-muted">
                         {formatMinutes(minutes)}
                       </span>
                     </div>
@@ -795,7 +787,7 @@ export function CalendarView({
                       >
                         {task.title}
                       </button>
-                      <span className="shrink-0 text-[9px] text-muted">
+                      <span className="shrink-0 text-[10.5px] text-muted">
                         {formatMinutes(effectiveDuration(task))}
                       </span>
                       <button
@@ -803,7 +795,7 @@ export function CalendarView({
                         onClick={() => complete(task)}
                         disabled={finishing}
                         className={cn(
-                          "flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-teal text-white transition-all",
+                          "tap-target flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-teal text-white transition-all",
                           finishing && "animate-star",
                         )}
                         aria-label={`Complete ${task.title}`}
@@ -844,7 +836,7 @@ export function CalendarView({
                     <div className="flex items-baseline justify-between gap-1">
                       <p
                         className={cn(
-                          "text-[9.5px] font-semibold uppercase tracking-[0.14em]",
+                          "text-[10.5px] font-semibold uppercase tracking-[0.14em]",
                           day.isToday ? "text-teal" : "text-muted",
                         )}
                       >
@@ -853,7 +845,7 @@ export function CalendarView({
                       </p>
                       <p
                         className={cn(
-                          "text-[9.5px] font-medium tabular-nums",
+                          "text-[10.5px] font-medium tabular-nums",
                           over ? "text-[#98543f]" : "text-muted",
                         )}
                         title={`${day.minutes} of ${windowMinutes} minutes planned`}
@@ -874,7 +866,7 @@ export function CalendarView({
 
                   <div className="mt-2 flex-1 space-y-1">
                     {day.planned.length === 0 && day.completed.length === 0 && (
-                      <p className="rounded-lg border border-dashed border-line px-2 py-2 text-center text-[9px] text-muted">
+                      <p className="rounded-lg border border-dashed border-line px-2 py-2 text-center text-[10.5px] text-muted">
                         Free
                       </p>
                     )}
@@ -929,15 +921,15 @@ export function CalendarView({
                             <span className="min-w-0 flex-1 truncate text-[10.5px] font-medium text-deep">
                               {task.title}
                               {view === "all" && task.assignees.length > 0 && (
-                                <span className="ml-1 text-[9px] font-normal text-muted">
+                                <span className="ml-1 text-[10.5px] font-normal text-muted">
                                   · {task.assignees.map((p) => firstName(p.display_name)).join(", ")}
                                 </span>
                               )}
                               {view === "all" && task.assignees.length === 0 && (
-                                <span className="ml-1 text-[9px] font-normal text-muted">· Unassigned</span>
+                                <span className="ml-1 text-[10.5px] font-normal text-muted">· Unassigned</span>
                               )}
                             </span>
-                            <span className="shrink-0 text-[9px] tabular-nums text-muted">
+                            <span className="shrink-0 text-[10.5px] tabular-nums text-muted">
                               {formatMinutes(minutes)}
                             </span>
                           </button>
@@ -949,7 +941,7 @@ export function CalendarView({
 
                     {day.completed.length > 0 && (
                       <p
-                        className="flex items-center gap-1 px-0.5 text-[9px] text-[#3f6668]"
+                        className="flex items-center gap-1 px-0.5 text-[10.5px] text-[#3f6668]"
                         title={day.completed
                           .map((task) => task.title)
                           .join(", ")}

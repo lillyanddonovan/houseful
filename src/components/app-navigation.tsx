@@ -55,6 +55,7 @@ const baseNavItems = [
     label: "Settings",
     shortLabel: "Settings",
     icon: Settings2,
+    desktopOnly: true,
   },
 ];
 
@@ -78,12 +79,14 @@ export function AppNavigation({
   const navItems = baseNavItems.filter(
     (item) => !item.kidsOnly || showKids,
   );
-  const mobileColumns =
-    navItems.length >= 7
-      ? "grid-cols-7"
-      : navItems.length === 6
-        ? "grid-cols-6"
-        : "grid-cols-5";
+  // Bottom navigation stays at five destinations or fewer. Settings lives on
+  // the profile chip in the mobile header and in the desktop sidebar.
+  const mobileItems = navItems.filter((item) => !("desktopOnly" in item));
+  const mobileColumns = {
+    5: "grid-cols-5",
+    4: "grid-cols-4",
+    3: "grid-cols-3",
+  }[mobileItems.length] ?? "grid-cols-5";
 
   return (
     <>
@@ -129,7 +132,11 @@ export function AppNavigation({
                       : "bg-white/50 text-teal group-hover:bg-white",
                   )}
                 >
-                  <Icon className="h-[17px] w-[17px]" strokeWidth={1.8} />
+                  <Icon
+                    className="h-[17px] w-[17px]"
+                    strokeWidth={1.8}
+                    aria-hidden="true"
+                  />
                 </span>
                 {item.label}
               </Link>
@@ -152,12 +159,12 @@ export function AppNavigation({
               <p className="truncate text-[13px] font-semibold text-deep">
                 {member.display_name}
               </p>
-              <p className="text-[10px] capitalize text-muted">{member.role}</p>
+              <p className="text-[11px] capitalize text-muted">{member.role}</p>
             </div>
             <form action={signOutAction}>
               <button
                 type="submit"
-                className="flex h-8 w-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-mist hover:text-deep"
+                className="tap-target flex h-8 w-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-mist hover:text-deep"
                 aria-label="Sign out"
                 title="Sign out"
               >
@@ -168,24 +175,30 @@ export function AppNavigation({
         </div>
       </aside>
 
-      <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-line/70 bg-canvas/85 px-4 backdrop-blur-xl lg:hidden">
+      <header className="sticky top-0 z-30 flex h-[calc(4rem+env(safe-area-inset-top))] items-center justify-between border-b border-line/70 bg-canvas/85 px-4 pt-[env(safe-area-inset-top)] backdrop-blur-xl lg:hidden">
         <Logo href="/app" />
-        <div className="flex items-center gap-2.5">
+        <Link
+          href="/app/settings"
+          className="flex min-h-11 items-center gap-2.5 rounded-2xl pr-1 transition-colors hover:bg-mist/70"
+        >
           <span className="max-w-32 truncate rounded-full bg-mist px-3 py-1.5 text-[11px] font-medium text-muted">
             {householdName}
           </span>
-          <Avatar member={member} size="sm" />
-        </div>
+          <span aria-hidden="true">
+            <Avatar member={member} size="sm" />
+          </span>
+          <span className="sr-only">Settings</span>
+        </Link>
       </header>
 
       <nav
         className={cn(
-          "fixed inset-x-3 bottom-3 z-40 grid rounded-[22px] border border-white/70 bg-paper/95 p-1.5 shadow-lift backdrop-blur-xl lg:hidden",
+          "fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 grid rounded-[22px] border border-white/70 bg-paper/95 p-1.5 shadow-lift backdrop-blur-xl lg:hidden",
           mobileColumns,
         )}
         aria-label="Mobile navigation"
       >
-        {navItems.map((item) => {
+        {mobileItems.map((item) => {
           const active = isActive(pathname, item.href, item.exact);
           const Icon = item.icon;
           return (
@@ -194,13 +207,17 @@ export function AppNavigation({
               href={item.href}
               aria-current={active ? "page" : undefined}
               className={cn(
-                "flex flex-col items-center gap-1 rounded-2xl py-2 text-[9px] font-semibold transition-all",
+                "flex min-h-12 flex-col items-center justify-center gap-1 rounded-2xl px-1 py-2 text-[11px] font-semibold transition-all",
                 active
                   ? "bg-deep text-white"
                   : "text-muted hover:bg-mist hover:text-deep",
               )}
             >
-              <Icon className="h-[18px] w-[18px]" strokeWidth={1.8} />
+              <Icon
+                className="h-5 w-5"
+                strokeWidth={1.8}
+                aria-hidden="true"
+              />
               <span className="truncate">{item.shortLabel}</span>
             </Link>
           );
