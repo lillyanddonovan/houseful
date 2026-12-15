@@ -229,7 +229,7 @@ export default async function InsightsPage() {
         <Card className="p-5">
           <p className="text-[12px] font-semibold text-deep">Points and fairness are turned off</p>
           <p className="mt-1 text-[11px] leading-5 text-muted">
-            This household is using Houseful to organise and share responsibilities without tracking points. You can turn fairness and points back on in Settings any time.
+            This household is using Houseful to organize and share responsibilities without tracking points. You can turn fairness and points back on in Settings any time.
           </p>
         </Card>
       ) : (

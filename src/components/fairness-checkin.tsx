@@ -36,6 +36,7 @@ export function FairnessCheckinCard({
   const [editing, setEditing] = useState(false);
   useEffect(() => {
     if (state?.success) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- close the form after a successful save
       setEditing(false);
       router.refresh();
     }

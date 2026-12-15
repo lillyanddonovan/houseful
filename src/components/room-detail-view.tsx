@@ -12,7 +12,6 @@ import {
   Plus,
   Repeat,
   Star,
-  Sunrise,
 } from "lucide-react";
 import { completeTaskAction } from "@/app/actions/tasks";
 import { addSuggestedTaskAction } from "@/app/actions/rooms";
@@ -32,7 +31,6 @@ import {
   canCompleteTask,
   canCreateTask,
   canEditTask,
-  isAdult,
 } from "@/lib/permissions";
 import type { Household, HouseholdMember, Room, Task } from "@/lib/types";
 import {
@@ -50,9 +48,10 @@ import {
 } from "@/lib/utils";
 import { suggestionForRoomName } from "@/lib/room-catalog";
 
-function completionTarget(_task: Task, currentMember: HouseholdMember) {
+function completionTarget(task: Task, currentMember: HouseholdMember) {
   // Attribute completion to the person who actually completed it (Phase 2).
   // Original assignee remains on the task.
+  void task;
   return currentMember.id;
 }
 
@@ -251,14 +250,15 @@ export function RoomDetailView({
   const [pickerMessage, setPickerMessage] = useState<string | null>(null);
   const [pickerRunning, startPicker] = useTransition();
   const router = useRouter();
-  const [view, setView] = useState<"mine" | "all">("mine");
-
-  useEffect(() => {
+  const [view, setView] = useState<"mine" | "all">(() => {
+    if (typeof window === "undefined") return "mine";
     try {
       const saved = localStorage.getItem("houseful-task-view");
-      if (saved === "all" || saved === "mine") setView(saved);
-    } catch {}
-  }, []);
+      return saved === "all" ? "all" : "mine";
+    } catch {
+      return "mine";
+    }
+  });
 
   useEffect(() => {
     try { localStorage.setItem("houseful-task-view", view); } catch {}

@@ -401,7 +401,7 @@ function RewardShelf({
             <input type="hidden" name="emoji" value={emoji} />
 
             <label className="block text-[11px] font-semibold text-muted">
-              Pick a favourite
+              Pick a favorite
               <select
                 value={presetKey}
                 onChange={(event) => choosePreset(event.target.value)}

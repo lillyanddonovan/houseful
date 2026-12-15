@@ -43,7 +43,7 @@
 /*
  * The light palette lives in @theme above. The dark palette only swaps the
  * token values, so every token-based utility adapts without extra variants.
- * `deep` becomes a light ink colour; filled surfaces use `solid` instead.
+ * `deep` becomes a light ink color; filled surfaces use `solid` instead.
  */
 [data-theme="dark"] {
   color-scheme: dark;
@@ -74,7 +74,7 @@
 }
 
 /*
- * Teal and the secondary green are light text colours in dark mode, so the
+ * Teal and the secondary green are light text colors in dark mode, so the
  * solid versions used behind white text need a darker fill of their own.
  */
 [data-theme="dark"] .bg-teal {
@@ -95,7 +95,7 @@
 }
 
 /*
- * `seaglass` is a surface tint in light mode but a low-contrast text colour on
+ * `seaglass` is a surface tint in light mode but a low-contrast text color on
  * the dark filled panels. Inside those panels it needs the lighter tint.
  */
 [data-theme="dark"] .bg-deep .text-seaglass {

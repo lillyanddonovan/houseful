@@ -6,7 +6,6 @@ import {
   ArrowRight,
   Check,
   CheckCircle2,
-  ChevronDown,
   Clock,
   Layers,
   Loader2,
@@ -546,19 +545,47 @@ export function RoomSetupWizard({
     () => new Set(rooms.map((room) => room.name.trim().toLowerCase())),
     [rooms],
   );
+  const storageKey = `houseful-setup-${household.id}`;
+  const [savedDraft] = useState(() => {
+    if (typeof window === "undefined") return null;
+    try {
+      const raw = localStorage.getItem(storageKey);
+      if (!raw) return null;
+      const saved = JSON.parse(raw) as {
+        selectedRooms?: WizardRoom[];
+        draftTasks?: DraftTask[];
+        assignments?: Record<string, string[]>;
+        activeRoomKey?: string | null;
+        step?: number;
+        includeKids?: boolean;
+      };
+      if (Array.isArray(saved.selectedRooms) && saved.selectedRooms.length > 0) return saved;
+      return null;
+    } catch {
+      return null;
+    }
+  });
   const [showAllAreas, setShowAllAreas] = useState(false);
-  const [step, setStep] = useState(0);
-  const [activeRoomKey, setActiveRoomKey] = useState<string | null>(
-    () => initialSetupRoom(rooms)?.key ?? null,
-  );
-  const [addingArea, setAddingArea] = useState(
-    () => initialSetupRoom(rooms) === null,
-  );
+  const [step, setStep] = useState<number>(savedDraft?.step === 1 ? 1 : 0);
+  const [activeRoomKey, setActiveRoomKey] = useState<string | null>(() => {
+    if (savedDraft?.selectedRooms?.length) {
+      return savedDraft.activeRoomKey ?? savedDraft.selectedRooms[0]?.key ?? null;
+    }
+    return initialSetupRoom(rooms)?.key ?? null;
+  });
+  const [addingArea, setAddingArea] = useState(() => {
+    if (savedDraft?.selectedRooms?.length) return false;
+    return initialSetupRoom(rooms) === null;
+  });
   const [selectedRooms, setSelectedRooms] = useState<WizardRoom[]>(() => {
+    if (savedDraft?.selectedRooms?.length) return savedDraft.selectedRooms;
     const room = initialSetupRoom(rooms);
     return room ? [room] : [];
   });
   const [draftTasks, setDraftTasks] = useState<DraftTask[]>(() => {
+    if (savedDraft?.selectedRooms?.length) {
+      return Array.isArray(savedDraft.draftTasks) ? savedDraft.draftTasks : [];
+    }
     const room = initialSetupRoom(rooms);
     return room ? tasksForRoom(room) : [];
   });
@@ -573,8 +600,15 @@ export function RoomSetupWizard({
   const [taskDuration, setTaskDuration] = useState(15);
   const [taskInterval, setTaskInterval] = useState(1);
   const [taskUnit, setTaskUnit] = useState<FrequencyUnit>("week");
-  const [assignments, setAssignments] = useState<Record<string, string[]>>({});
-  const [includeKids, setIncludeKids] = useState(false);
+  const [assignments, setAssignments] = useState<Record<string, string[]>>(() => {
+    if (savedDraft?.selectedRooms?.length && savedDraft.assignments && typeof savedDraft.assignments === "object") {
+      return savedDraft.assignments;
+    }
+    return {};
+  });
+  const [includeKids, setIncludeKids] = useState(() =>
+    savedDraft?.selectedRooms?.length ? Boolean(savedDraft.includeKids) : false,
+  );
   const [deckOrder, setDeckOrder] = useState<string[]>([]);
   const [setAsideIds, setSetAsideIds] = useState<string[]>([]);
   const [dealHistory, setDealHistory] = useState<string[]>([]);
@@ -584,35 +618,6 @@ export function RoomSetupWizard({
     saveRoomSetupAction,
     null,
   );
-  const storageKey = `houseful-setup-${household.id}`;
-
-  // Restore in-progress setup draft (so progress isn't lost on refresh).
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(storageKey);
-      if (!raw) return;
-      const saved = JSON.parse(raw) as {
-        selectedRooms?: WizardRoom[];
-        draftTasks?: DraftTask[];
-        assignments?: Record<string, string[]>;
-        activeRoomKey?: string | null;
-        step?: number;
-        includeKids?: boolean;
-      };
-      if (Array.isArray(saved.selectedRooms) && saved.selectedRooms.length > 0) {
-        setSelectedRooms(saved.selectedRooms);
-        setDraftTasks(Array.isArray(saved.draftTasks) ? saved.draftTasks : []);
-        setAssignments(saved.assignments && typeof saved.assignments === "object" ? saved.assignments : {});
-        setActiveRoomKey(saved.activeRoomKey ?? saved.selectedRooms[0]?.key ?? null);
-        setStep(saved.step === 1 ? 1 : 0);
-        setIncludeKids(Boolean(saved.includeKids));
-        setAddingArea(false);
-      }
-    } catch {
-      // Ignore invalid saved drafts.
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [storageKey]);
 
   useEffect(() => {
     try {

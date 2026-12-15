@@ -29,7 +29,7 @@ import {
   DEFAULT_PLAN_MINUTES,
   normalizePlanMinutes,
 } from "@/lib/plan-window";
-import { isAdult } from "@/lib/permissions";
+
 import { useTaskCompletion } from "@/lib/use-task-completion";
 import type { HouseholdMember, Task } from "@/lib/types";
 import {
@@ -106,7 +106,16 @@ export function CalendarView({
 }) {
   const router = useRouter();
   const [mode, setMode] = useState<"day" | "week">(initialMode ?? "day");
-  const [view, setView] = useState<TaskView>(initialView ?? "mine");
+  const [view, setView] = useState<TaskView>(() => {
+    if (initialView === "mine" || initialView === "all") return initialView;
+    if (typeof window === "undefined") return "mine";
+    try {
+      const saved = localStorage.getItem(VIEW_KEY);
+      return saved === "all" ? "all" : "mine";
+    } catch {
+      return "mine";
+    }
+  });
   const [dayOffset, setDayOffset] = useState(0);
   const [weekOffset, setWeekOffset] = useState(0);
   // The budget lives on the household, so every device plans the same day.
@@ -141,22 +150,6 @@ export function CalendarView({
       if (pressTimer.current) clearTimeout(pressTimer.current);
     };
   }, []);
-
-  useEffect(() => {
-    if (initialView === "mine" || initialView === "all") {
-      setView(initialView);
-      try { localStorage.setItem(VIEW_KEY, initialView); } catch {}
-      return;
-    }
-    try {
-      const saved = localStorage.getItem(VIEW_KEY);
-      if (saved === "all" || saved === "mine") setView(saved);
-    } catch {}
-  }, [initialView]);
-
-  useEffect(() => {
-    if (initialMode === "day" || initialMode === "week") setMode(initialMode);
-  }, [initialMode]);
 
   useEffect(() => {
     try { localStorage.setItem(VIEW_KEY, view); } catch {}
@@ -206,8 +199,9 @@ export function CalendarView({
     setDayOffset(0);
   };
 
-  const completionTarget = (_task: Task) => {
+  const completionTarget = (task: Task) => {
     // Attribute completion to the actual completer; original assignee stays on task.
+    void task;
     return member.id;
   };
 
