@@ -1,13 +1,9 @@
-import {
-  CheckCheck,
-  Flame,
-  Scale,
-  Sparkles,
-  Star,
-  TrendingUp,
-  Users,
-} from "lucide-react";
+import { Flame, Users } from "lucide-react";
 import { FairnessCheckinCard } from "@/components/fairness-checkin";
+import {
+  InsightMetrics,
+  type InsightMetric,
+} from "@/components/insight-metrics";
 import {
   AttentionBar,
   Avatar,
@@ -27,74 +23,18 @@ import {
 } from "@/lib/data";
 import { CATEGORY_META } from "@/lib/constants";
 import {
-  assignedPointsSplit,
+  agreedSplitFor,
   buildPulse,
   categoryBreakdown,
   completionSeries,
   computeMemberStats,
   firstName,
+  formatDate,
   formatPoints,
   roomHeat,
   startOfWeek,
 } from "@/lib/utils";
-import type { MemberStats } from "@/lib/types";
-
-function MetricCard({
-  label,
-  value,
-  detail,
-  icon,
-  tone = "light",
-}: {
-  label: string;
-  value: string;
-  detail: string;
-  icon: React.ReactNode;
-  tone?: "light" | "dark";
-}) {
-  return (
-    <div
-      className={
-        tone === "dark"
-          ? "rounded-[22px] bg-deep p-4 text-white shadow-soft"
-          : "rounded-[22px] border border-line bg-paper p-4 shadow-soft"
-      }
-    >
-      <div className="flex items-center justify-between gap-2">
-        <p
-          className={
-            tone === "dark"
-              ? "text-[10.5px] font-semibold uppercase tracking-[0.16em] text-seaglass"
-              : "text-[10.5px] font-semibold uppercase tracking-[0.16em] text-muted"
-          }
-        >
-          {label}
-        </p>
-        <span
-          className={
-            tone === "dark"
-              ? "text-seaglass"
-              : "flex h-7 w-7 items-center justify-center rounded-lg bg-mist text-teal"
-          }
-        >
-          {icon}
-        </span>
-      </div>
-      <p className="mt-3 font-display text-3xl font-medium leading-none tracking-[-0.04em]">
-        {value}
-      </p>
-      <p
-        className={
-          tone === "dark"
-            ? "mt-1.5 text-[10px] text-white/80"
-            : "mt-1.5 text-[10px] text-muted"
-        }
-      >
-        {detail}
-      </p>
-    </div>
-  );
-}
+import type { HouseholdMember, MemberStats } from "@/lib/types";
 
 function ContributionRow({
   entry,
@@ -211,21 +151,169 @@ export default async function InsightsPage() {
   const totalAdultPoints = stats
     .filter((s) => s.member.role !== "child")
     .reduce((sum, s) => sum + s.completedPoints, 0);
-  // Agreed split is auto-calculated from assigned responsibility points (Phase 1).
-  const autoAgreed = assignedPointsSplit(members, tasks);
-  const hasAssignments = tasks.some(
-    (task) =>
-      task.status !== "done" &&
-      (task.assignees ?? []).some((a) => adults.some((adult) => adult.id === a.id)),
-  );
-  const agreedSet = hasAssignments || adults.some((a) => typeof a.agreed_share_pct === "number");
-  const agreedTotal = 100;
+  // Saved household shares (e.g. 60/40) win; only estimate from assigned
+  // responsibility points when no agreed split has been saved.
+  const agreedSplit = agreedSplitFor(members, tasks);
   const revealed =
     adults.length > 0 && adults.every((adult) => checkins.some((c) => c.member_id === adult.id));
   // Defense in depth: never expose others' responses until everyone has submitted.
   const visibleCheckins = revealed
     ? checkins
     : checkins.filter((c) => c.member_id === member.id);
+
+  const memberName = (person: HouseholdMember) =>
+    person.id === member.id ? "You" : person.display_name;
+  const finishedStats = [...stats].sort(
+    (a, b) =>
+      b.completedCount - a.completedCount ||
+      b.completedPoints - a.completedPoints,
+  );
+  const unassignedOpenTasks = tasks.filter(
+    (task) => task.status !== "done" && task.assignees.length === 0,
+  );
+  const unassignedOpenPoints = unassignedOpenTasks.reduce(
+    (sum, task) => sum + task.points,
+    0,
+  );
+  const adultContributions = stats
+    .filter((entry) => entry.member.role !== "child")
+    .map((entry) => ({
+      entry,
+      contribution: entry.completedPoints + entry.openLoad,
+    }))
+    .sort(
+      (a, b) =>
+        b.contribution - a.contribution ||
+        b.entry.completedPoints - a.entry.completedPoints,
+    );
+  const totalContribution = adultContributions.reduce(
+    (sum, item) => sum + item.contribution,
+    0,
+  );
+  const activeAdultContributors = adultContributions.filter(
+    (item) => item.contribution > 0,
+  ).length;
+  const nextDue = pulse.nextDue;
+  const nextDueText = nextDue
+    ? `Next up: ${nextDue.title}${nextDue.due_date ? ` (${formatDate(nextDue.due_date)})` : ""}.`
+    : "Nothing has a due date yet.";
+  const metricTiles: InsightMetric[] = [
+    {
+      id: "points",
+      label: "Points this week",
+      value: formatPoints(pulse.pointsThisWeek),
+      detail: "credited for finished tasks",
+      tone: "dark",
+      breakdownTitle: "Points this week",
+      breakdownDescription:
+        "Who earned the points credited for responsibilities finished this week.",
+      rows:
+        pulse.doneThisWeek === 0
+          ? []
+          : sortedStats.map((entry) => ({
+              id: entry.member.id,
+              label: memberName(entry.member),
+              value: `${formatPoints(entry.completedPoints)} pts`,
+              detail: `${entry.completedCount} ${entry.completedCount === 1 ? "job" : "jobs"} finished this week`,
+              percent:
+                pulse.pointsThisWeek > 0
+                  ? (entry.completedPoints / pulse.pointsThisWeek) * 100
+                  : 0,
+            })),
+      emptyMessage:
+        "No jobs finished this week yet. When someone completes one, its points and who earned them appear here.",
+      note: "Credit goes to the person who actually completed each job, not just its original assignee.",
+    },
+    {
+      id: "finished",
+      label: "Finished",
+      value: String(pulse.doneThisWeek),
+      detail: `${pulse.openTasks} still open`,
+      breakdownTitle: "Finished this week",
+      breakdownDescription:
+        "Which responsibilities were finished, broken down by who completed them.",
+      rows:
+        pulse.doneThisWeek === 0
+          ? []
+          : finishedStats.map((entry) => ({
+              id: entry.member.id,
+              label: memberName(entry.member),
+              value: `${entry.completedCount} ${entry.completedCount === 1 ? "job" : "jobs"}`,
+              detail: `${formatPoints(entry.completedPoints)} pts credited`,
+              percent: (entry.completedCount / pulse.doneThisWeek) * 100,
+            })),
+      emptyMessage: "No jobs finished this week yet.",
+      note: `${pulse.openTasks} ${pulse.openTasks === 1 ? "responsibility is" : "responsibilities are"} still open, ${pulse.unassignedTasks} unassigned. ${nextDueText}`,
+    },
+    {
+      id: "open",
+      label: "Open load",
+      value: formatPoints(pulse.openPoints),
+      detail: "points waiting in tasks",
+      breakdownTitle: "Open load",
+      breakdownDescription:
+        "Points still waiting in open responsibilities, split between assigned members and unassigned work.",
+      rows:
+        pulse.openTasks === 0
+          ? []
+          : [
+              ...stats
+                .slice()
+                .sort(
+                  (a, b) =>
+                    b.openLoad - a.openLoad || b.openCount - a.openCount,
+                )
+                .map((entry) => ({
+                  id: entry.member.id,
+                  label: memberName(entry.member),
+                  value: `${formatPoints(entry.openLoad)} pts`,
+                  detail: `${entry.openCount} open ${entry.openCount === 1 ? "task" : "tasks"} · shared points split evenly across assignees`,
+                  percent:
+                    pulse.openPoints > 0
+                      ? (entry.openLoad / pulse.openPoints) * 100
+                      : 0,
+                })),
+              ...(unassignedOpenTasks.length > 0
+                ? [
+                    {
+                      id: "unassigned",
+                      label: "Unassigned",
+                      value: `${formatPoints(unassignedOpenPoints)} pts`,
+                      detail: `${unassignedOpenTasks.length} open ${unassignedOpenTasks.length === 1 ? "task" : "tasks"} waiting for someone`,
+                      percent:
+                        pulse.openPoints > 0
+                          ? (unassignedOpenPoints / pulse.openPoints) * 100
+                          : 0,
+                    },
+                  ]
+                : []),
+            ],
+      emptyMessage: "Nothing is open right now.",
+      note: "Shared responsibility points are split evenly across everyone assigned. Unassigned work is shown separately.",
+    },
+    {
+      id: "spread",
+      label: "Spread this week",
+      value: `${pulse.balanceScore}`,
+      detail: "how evenly recorded load landed",
+      breakdownTitle: "Spread this week",
+      breakdownDescription:
+        "How evenly completed points and open assigned load landed across the adults in the house.",
+      rows: adultContributions.map(({ entry, contribution }) => ({
+        id: entry.member.id,
+        label: memberName(entry.member),
+        value: `${formatPoints(contribution)} pts`,
+        detail: `Completed ${formatPoints(entry.completedPoints)} pts · Open load ${formatPoints(entry.openLoad)} pts`,
+        percent:
+          totalContribution > 0
+            ? (contribution / totalContribution) * 100
+            : 0,
+      })),
+      emptyMessage:
+        "Add an adult to the household to see a spread breakdown.",
+      note: `Spread compares each adult's completed points plus open assigned load on a 0–100 scale; higher is more even. Children are tracked in their own corners.${activeAdultContributors < 2 ? " A spread score becomes meaningful once at least two adults have recorded activity." : ""}`,
+    },
+  ];
 
   return (
     <div>
@@ -250,33 +338,7 @@ export default async function InsightsPage() {
         </Card>
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-            <MetricCard
-              label="Points this week"
-              value={formatPoints(pulse.pointsThisWeek)}
-              detail="credited for finished tasks"
-              icon={<Star className="h-4 w-4" />}
-              tone="dark"
-            />
-            <MetricCard
-              label="Finished"
-              value={String(pulse.doneThisWeek)}
-              detail={`${pulse.openTasks} still open`}
-              icon={<CheckCheck className="h-4 w-4" />}
-            />
-            <MetricCard
-              label="Open load"
-              value={formatPoints(pulse.openPoints)}
-              detail="points waiting in tasks"
-              icon={<TrendingUp className="h-4 w-4" />}
-            />
-            <MetricCard
-              label="Spread this week"
-              value={`${pulse.balanceScore}`}
-              detail="how evenly recorded load landed"
-              icon={<Scale className="h-4 w-4" />}
-            />
-          </div>
+          <InsightMetrics metrics={metricTiles} />
 
           <div className="mt-5 grid gap-5 lg:grid-cols-[1.25fr_0.75fr]">
             <Card className="p-5">
@@ -301,9 +363,9 @@ export default async function InsightsPage() {
                       ? Math.round((entry.completedPoints / totalAdultPoints) * 100)
                       : null;
                   const agreed =
-                    typeof entry.member.agreed_share_pct === "number"
-                      ? entry.member.agreed_share_pct
-                      : null;
+                    entry.member.role === "child"
+                      ? null
+                      : (agreedSplit?.get(entry.member.id) ?? null);
                   return (
                     <ContributionRow
                       key={entry.member.id}
@@ -338,16 +400,16 @@ export default async function InsightsPage() {
                   What you agreed, what happened
                 </h2>
                 <p className="mt-1 text-[11px] leading-5 text-muted">
-                  The agreed split is calculated automatically from assigned responsibility points. Tracked is what was recorded this week. A gap is a conversation starter, not a verdict.
+                  The agreed split comes from what your household saved in Settings, or is estimated from assigned responsibility points when no agreed split is saved. Tracked is what was recorded this week. A gap is a conversation starter, not a verdict.
                 </p>
 
                 <div className="mt-4 space-y-3">
                   {adults.map((adult) => {
                     const stat = stats.find((s) => s.member.id === adult.id);
                     const tracked = totalAdultPoints > 0 ? Math.round(((stat?.completedPoints ?? 0) / totalAdultPoints) * 100) : null;
-                    const agreed = hasAssignments
-                      ? (autoAgreed.get(adult.id) ?? 0)
-                      : (typeof adult.agreed_share_pct === "number" ? adult.agreed_share_pct : null);
+                    const agreed = agreedSplit
+                      ? (agreedSplit.get(adult.id) ?? 0)
+                      : null;
                     return (
                       <div key={adult.id}>
                         <div className="flex items-center justify-between gap-2 text-[11px]">
@@ -373,9 +435,9 @@ export default async function InsightsPage() {
                   <span className="ml-2 inline-block h-2 w-2 rounded-full bg-teal align-middle" /> tracked
                 </p>
 
-                {!agreedSet && (
+                {!agreedSplit && (
                   <p className="mt-3 rounded-xl bg-wash px-3 py-2.5 text-[10.5px] leading-4 text-muted">
-                    No assigned responsibilities yet. Once jobs are assigned, the agreed split will be calculated automatically.
+                    No agreed split set yet, and no assigned responsibilities to estimate one from. Set shares in Settings or assign some jobs.
                   </p>
                 )}
               </div>

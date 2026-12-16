@@ -153,19 +153,26 @@ export function buildWeekPlan(
     if (anchorIndex < 0 || anchorIndex > 6) continue;
 
     const minutes = effectiveDuration(task);
-    let target = -1;
-    for (let index = anchorIndex; index < days.length; index += 1) {
-      if (days[index].minutes + minutes <= dailyCap) {
-        target = index;
-        break;
+    // Anything due today (including a task just moved to today) stays on
+    // today's list even when the day is already over its time budget. Future
+    // days still balance under the cap.
+    const pinnedToToday = todayIndex >= 0 && anchorIndex === todayIndex;
+    let target = anchorIndex;
+    if (!pinnedToToday) {
+      target = -1;
+      for (let index = anchorIndex; index < days.length; index += 1) {
+        if (days[index].minutes + minutes <= dailyCap) {
+          target = index;
+          break;
+        }
       }
-    }
 
-    if (target === -1) {
-      // A day is already full and no later day fits: use the lightest day.
-      target = anchorIndex;
-      for (let index = anchorIndex + 1; index < days.length; index += 1) {
-        if (days[index].minutes < days[target].minutes) target = index;
+      if (target === -1) {
+        // A day is already full and no later day fits: use the lightest day.
+        target = anchorIndex;
+        for (let index = anchorIndex + 1; index < days.length; index += 1) {
+          if (days[index].minutes < days[target].minutes) target = index;
+        }
       }
     }
 

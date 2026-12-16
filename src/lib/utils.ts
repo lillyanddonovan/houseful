@@ -574,6 +574,44 @@ export function assignedPointsSplit(
   return pct;
 }
 
+/**
+ * The agreed split to show in fairness views. A split saved by the household
+ * (settings -> Agreed split) always wins; only when none has been saved do we
+ * fall back to estimating shares from assigned responsibility points. Returns
+ * null when neither exists.
+ */
+export function agreedSplitFor(
+  members: HouseholdMember[],
+  tasks: Task[],
+): Map<string, number> | null {
+  const adults = members.filter(
+    (member) =>
+      member.role === "owner" ||
+      member.role === "admin" ||
+      member.role === "adult",
+  );
+  if (adults.length === 0) return null;
+
+  const saved = adults.every(
+    (adult) => typeof adult.agreed_share_pct === "number",
+  );
+  if (saved) {
+    return new Map(
+      adults.map((adult) => [adult.id, adult.agreed_share_pct as number]),
+    );
+  }
+
+  const hasAssignments = tasks.some(
+    (task) =>
+      task.status !== "done" &&
+      (task.assignees ?? []).some((assignee) =>
+        adults.some((adult) => adult.id === assignee.id),
+      ),
+  );
+  if (!hasAssignments) return null;
+  return assignedPointsSplit(members, tasks);
+}
+
 function relativeLastDone(value: string | null) {
   if (!value) return "Not done yet";
   const days = daysBetween(toDateKey(new Date(value)), todayKey());
@@ -784,7 +822,20 @@ export function taskHeat(task: Task, reference = new Date()): TaskHeat {
     progress = 0;
   }
 
-  const score = task.status === "done" ? 0 : clamp(heatFromProgress(progress), 0, 100);
+  const daysOverdue =
+    dueIn !== null
+      ? Math.max(0, -dueIn)
+      : cycle && daysSinceLast !== null
+        ? Math.max(0, daysSinceLast - cycle)
+        : 0;
+
+  let score = task.status === "done" ? 0 : clamp(heatFromProgress(progress), 0, 100);
+  // A responsibility past its due day is at least "A Little Behind" (orange),
+  // even when its rhythm is monthly or yearly and three days is a small piece
+  // of that cycle. Daily/weekly work still escalates further by its rhythm.
+  if (task.status !== "done" && daysOverdue > 0) {
+    score = Math.max(score, 65);
+  }
   const tone =
     score >= 85
       ? "critical"
@@ -795,13 +846,6 @@ export function taskHeat(task: Task, reference = new Date()): TaskHeat {
           : score >= 20
             ? "warming"
             : "cool";
-
-  const daysOverdue =
-    dueIn !== null
-      ? Math.max(0, -dueIn)
-      : cycle && daysSinceLast !== null
-        ? Math.max(0, daysSinceLast - cycle)
-        : 0;
 
   return {
     score,

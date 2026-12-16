@@ -46,6 +46,7 @@ import {
   formatPoints,
   isCompletedThisWeek,
   roomHeat,
+  sortByPriority,
   startOfWeek,
   taskHeat,
   toDateKey,
@@ -56,10 +57,19 @@ type SortMode = "attention" | "name" | "tasks";
 
 /**
  * The home list is a "what actually needs doing" list, not a full chore
- * catalogue. Only red (>=85) and orange (>=65) work makes the cut; yellow and
- * green jobs can wait until they warm up.
+ * catalogue. Red/orange work makes the cut, and anything past its due day is
+ * included even when a long rhythm would otherwise keep its score lower.
  */
 const URGENT_HEAT = 65;
+
+function needsTodayList(task: Task) {
+  const heat = taskHeat(task);
+  return (
+    heat.daysOverdue > 0 ||
+    heat.score >= URGENT_HEAT ||
+    task.due_date === todayKey()
+  );
+}
 
 function RoomRow({
   href,
@@ -154,6 +164,7 @@ export function RoomsHome({
   // "Add another today" is an explicit opt-in: it raises the first-week cap by
   // one so the extra job appears, instead of the list quietly refilling.
   const [extraToday, setExtraToday] = useState(0);
+  const [extraTaskIds, setExtraTaskIds] = useState<string[]>([]);
 
   const setupDays = useMemo(() => {
     if (!household.setup_completed_at) return null;
@@ -217,11 +228,11 @@ export function RoomsHome({
   // optimistic: the row leaves the list after a short strike-through beat and
   // an Undo toast appears.
   const urgentSelected = useMemo(
-    () => shortlist.selected.filter((task) => taskHeat(task).score >= URGENT_HEAT),
+    () => shortlist.selected.filter(needsTodayList),
     [shortlist.selected],
   );
   const urgentWaiting = useMemo(
-    () => shortlist.waiting.filter((task) => taskHeat(task).score >= URGENT_HEAT),
+    () => shortlist.waiting.filter(needsTodayList),
     [shortlist.waiting],
   );
 
@@ -248,21 +259,35 @@ export function RoomsHome({
     ? Math.max(0, 3 + extraToday - doneToday)
     : undefined;
 
-  const focusTasks = useMemo(
-    () =>
-      urgentSelected
-        .filter((task) => !completion.optimisticDone.includes(task.id))
-        .slice(0, focusLimit),
-    [urgentSelected, completion.optimisticDone, focusLimit],
-  );
+  const focusTasks = useMemo(() => {
+    const openById = new Map(
+      [...shortlist.selected, ...shortlist.waiting].map((task) => [
+        task.id,
+        task,
+      ]),
+    );
+    const explicitlyAdded = extraTaskIds
+      .map((id) => openById.get(id))
+      .filter((task): task is Task => Boolean(task));
+    const combined = [...urgentSelected];
+    for (const task of explicitlyAdded) {
+      if (!combined.some((item) => item.id === task.id)) combined.push(task);
+    }
+    return sortByPriority(combined)
+      .filter((task) => !completion.optimisticDone.includes(task.id))
+      .slice(0, focusLimit);
+  }, [
+    urgentSelected,
+    shortlist.selected,
+    shortlist.waiting,
+    extraTaskIds,
+    completion.optimisticDone,
+    focusLimit,
+  ]);
 
   const addAnotherCandidate = useMemo(() => {
     const shown = new Set(focusTasks.map((task) => task.id));
-    const pool = [
-      ...urgentSelected,
-      ...shortlist.selected,
-      ...shortlist.waiting,
-    ];
+    const pool = [...shortlist.selected, ...shortlist.waiting];
     const seen = new Set<string>();
 
     return (
@@ -276,7 +301,6 @@ export function RoomsHome({
     );
   }, [
     focusTasks,
-    urgentSelected,
     shortlist.selected,
     shortlist.waiting,
     completion.optimisticDone,
@@ -284,16 +308,17 @@ export function RoomsHome({
 
   const addAnotherToToday = () => {
     if (!addAnotherCandidate || addingAnother) return;
+    const task = addAnotherCandidate;
     setMessage(null);
     startAddAnother(async () => {
-      const result = await rescheduleTaskAction(
-        addAnotherCandidate.id,
-        todayKey(),
-      );
+      const result = await rescheduleTaskAction(task.id, todayKey());
       if (result?.error) {
         setMessage(result.error);
         return;
       }
+      setExtraTaskIds((current) =>
+        current.includes(task.id) ? current : [...current, task.id],
+      );
       setExtraToday((current) => current + 1);
       router.refresh();
     });
@@ -413,12 +438,12 @@ export function RoomsHome({
           </p>
 
           {focusTasks.length === 0 ? (
-            firstWeek && urgentWaiting.length === 0 && addAnotherCandidate ? (
+            urgentWaiting.length === 0 && addAnotherCandidate ? (
               <div className="mt-4 rounded-2xl border border-dashed border-secondary/30 bg-paper/60 px-3.5 py-4">
                 <p className="text-[11.5px] leading-5 text-secondary-ink">
                   {doneToday > 0
                     ? "Today’s list is done. Want one more?"
-                    : "Nothing urgent left today. Want one more?"}
+                    : "Nothing urgent right now. Add the most pressing job anyway?"}
                 </p>
                 <button
                   type="button"
@@ -433,7 +458,7 @@ export function RoomsHome({
             ) : (
               <p className="mt-4 rounded-2xl border border-dashed border-secondary/30 bg-paper/60 px-3.5 py-4 text-[11.5px] leading-5 text-secondary-ink">
                 {urgentWaiting.length > 0
-                  ? `The urgent jobs take longer than ${windowMinutes} minutes. Try a bigger time window.`
+                  ? `Today’s jobs take longer than ${windowMinutes} minutes. Try a bigger time window.`
                   : "Nothing urgent right now. Calmer jobs can wait until they come up."}
               </p>
             )
@@ -499,7 +524,7 @@ export function RoomsHome({
             <p className="text-[11px] text-secondary-ink">
               {formatPoints(focusPoints)} pts on today’s list
               {urgentWaiting.length > 0
-                ? ` · ${urgentWaiting.length} more urgent waiting for a longer window`
+                ? ` · ${urgentWaiting.length} more waiting for a longer window`
                 : ""}
             </p>
             <Link

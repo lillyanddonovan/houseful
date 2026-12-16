@@ -5,6 +5,7 @@ import { DEMO_HOUSEHOLD } from "@/lib/demo";
 import { buildWeekPlan } from "@/lib/calendar";
 import { canCompleteTask } from "@/lib/permissions";
 import {
+  agreedSplitFor,
   attentionLabel,
   assignedPointsSplit,
   buildPulse,
@@ -158,6 +159,48 @@ describe("universal status scale", () => {
     assert.equal(daily.label, "Worth a Look");
     assert.equal(monthly.label, "Looking Good");
     assert.ok(daily.score > monthly.score);
+  });
+
+  it("marks anything past its due day at least A Little Behind (orange), not yellow", () => {
+    const monthlyOverdue = taskHeat(
+      makeTask({
+        title: "Review the household budget",
+        category: "other",
+        frequency_interval: 1,
+        frequency_unit: "month",
+        due_date: dateOffset(-3),
+      }),
+      REF,
+    );
+    assert.equal(monthlyOverdue.daysOverdue, 3);
+    assert.ok(monthlyOverdue.score >= 65);
+    assert.equal(monthlyOverdue.tone, "hot");
+    assert.equal(monthlyOverdue.label, "A Little Behind");
+
+    const monthlyDueToday = taskHeat(
+      makeTask({
+        title: "Review the household budget",
+        category: "other",
+        frequency_interval: 1,
+        frequency_unit: "month",
+        due_date: dateOffset(0),
+      }),
+      REF,
+    );
+    assert.equal(monthlyDueToday.daysOverdue, 0);
+    assert.equal(monthlyDueToday.label, "Worth a Look");
+
+    const dailyOverdue = taskHeat(
+      makeTask({
+        title: "Plan breakfast",
+        frequency_interval: 1,
+        frequency_unit: "day",
+        due_date: dateOffset(-3),
+      }),
+      REF,
+    );
+    assert.equal(dailyOverdue.label, "Time to Get It Done");
+    assert.ok(dailyOverdue.score > monthlyOverdue.score);
   });
 
   it("uses the same label for a task and its room roll-up", () => {
@@ -417,6 +460,32 @@ describe("completion attribution, points and fairness", () => {
     assert.equal(pulse.pointsThisWeek, 20);
     assert.equal(pulse.openTasks, 1);
     assert.equal(pulse.openPoints, 20);
+  });
+
+  it("lets a saved agreed split override the assigned-points estimate", () => {
+    const a = { ...person("a"), agreed_share_pct: 60 };
+    const b = { ...person("b"), agreed_share_pct: 40 };
+    const tasks = [
+      makeTask({ id: "big", points: 50, assignees: [a] }),
+      makeTask({ id: "small", points: 10, assignees: [b] }),
+    ];
+
+    const saved = agreedSplitFor([a, b], tasks);
+    assert.equal(saved?.get(a.id), 60);
+    assert.equal(saved?.get(b.id), 40);
+
+    // Without saved shares, the same assignments estimate 83/17.
+    const estimated = agreedSplitFor([person("a"), person("b")], tasks);
+    assert.equal(estimated?.get(a.id), 83);
+    assert.equal(estimated?.get(b.id), 17);
+
+    assert.equal(
+      agreedSplitFor(
+        [person("a"), person("b")],
+        [makeTask({ assignees: [] })],
+      ),
+      null,
+    );
   });
 
   it("allows adults to complete another member's or unassigned responsibility under the default policy", () => {

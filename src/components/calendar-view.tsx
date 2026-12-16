@@ -185,6 +185,21 @@ export function CalendarView({
   );
   const weekEnd = addDays(weekStart, 6);
   const selectedDay = plan.days.find((day) => day.key === selectedKey) ?? null;
+  const todayKeyString = useMemo(() => toDateKey(today), [today]);
+  const tomorrowKeyString = useMemo(
+    () => toDateKey(addDays(today, 1)),
+    [today],
+  );
+  const moveDayOptions = useMemo(() => {
+    const options = plan.days.map((day) => ({
+      key: day.key,
+      label: day.isToday ? "Today" : `${day.weekday} ${day.dayNumber}`,
+    }));
+    if (!options.some((option) => option.key === todayKeyString)) {
+      options.unshift({ key: todayKeyString, label: "Today" });
+    }
+    return options;
+  }, [plan.days, todayKeyString]);
 
   const fitsToday = useMemo(
     () => buildShortlist(visibleTasks, activeMemberId, windowMinutes, today),
@@ -280,10 +295,6 @@ export function CalendarView({
     reschedule(task, dateKey);
   };
 
-  const moveToTomorrow = (task: Task) => {
-    reschedule(task, toDateKey(addDays(today, 1)));
-  };
-
   const undoMove = () => {
     if (!lastMove) return;
     const move = lastMove;
@@ -364,28 +375,41 @@ export function CalendarView({
           >
             Mark done
           </button>
+          {fromKey !== todayKeyString && (
+            <button
+              type="button"
+              onClick={() => reschedule(task, todayKeyString)}
+              disabled={pending}
+              className="font-semibold text-teal hover:underline disabled:opacity-50"
+            >
+              Move to today
+            </button>
+          )}
+          {fromKey !== tomorrowKeyString && (
+            <button
+              type="button"
+              onClick={() => reschedule(task, tomorrowKeyString)}
+              disabled={pending}
+              className="font-semibold text-teal hover:underline disabled:opacity-50"
+            >
+              Move to tomorrow
+            </button>
+          )}
           <button
             type="button"
-            onClick={() => moveToTomorrow(task)}
+            onClick={() => {
+              if (moving?.task.id === task.id) {
+                setMoving(null);
+                return;
+              }
+              setMessage(null);
+              setMoving({ task, fromKey });
+            }}
             disabled={pending}
             className="font-semibold text-teal hover:underline disabled:opacity-50"
           >
-            Move to tomorrow
+            {moving?.task.id === task.id ? "Cancel move" : "Pick another day…"}
           </button>
-
-          {!isDay && (
-            <button
-              type="button"
-              onClick={() => {
-                setExpandedId(null);
-                setMessage(null);
-                setMoving({ task, fromKey });
-              }}
-              className="font-semibold text-teal hover:underline"
-            >
-              Move to a day…
-            </button>
-          )}
           <span
             className={cn(
               "ml-auto h-1.5 w-6 rounded-full",
@@ -394,6 +418,36 @@ export function CalendarView({
             aria-hidden="true"
           />
         </div>
+        {moving?.task.id === task.id && (
+          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+            <span className="text-[10.5px] font-semibold text-deep">
+              Move to:
+            </span>
+            {moveDayOptions.map((option) => (
+              <button
+                key={option.key}
+                type="button"
+                onClick={() => moveTo(option.key)}
+                disabled={pending}
+                className={cn(
+                  "min-h-8 rounded-lg border px-2.5 text-[10.5px] font-semibold transition-colors disabled:opacity-50",
+                  option.key === fromKey
+                    ? "border-line bg-wash text-muted hover:bg-paper"
+                    : "border-teal/40 bg-paper text-teal hover:bg-mist",
+                )}
+              >
+                {option.key === fromKey ? "Keep it here" : option.label}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => setMoving(null)}
+              className="min-h-8 rounded-lg px-2 text-[10.5px] font-semibold text-muted hover:bg-wash hover:text-deep"
+            >
+              Cancel
+            </button>
+          </div>
+        )}
       </div>
     );
   };
@@ -540,27 +594,48 @@ export function CalendarView({
         <span className="text-seaglass">·</span>
         <span>
           {isDay
-            ? "Tap a job for details, or move it to tomorrow"
-            : "Tap a job for details, or move it to a day"}
+            ? "Tap a job for details, or move it to today or tomorrow"
+            : "Tap a job for details, or move it to today, tomorrow, or another day"}
         </span>
       </div>
 
       {moving && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-teal/40 bg-mist px-3.5 py-2.5 text-[11.5px] text-deep">
-          <span className="inline-flex min-w-0 items-center gap-2">
-            <GripVertical className="h-4 w-4 shrink-0 text-teal" />
-            <span className="truncate">
-              Moving <strong className="font-semibold">{moving.task.title}</strong>{" "}
-              — tap a day.
+        <div className="rounded-2xl border border-teal/40 bg-mist px-3.5 py-2.5 text-[11.5px] text-deep">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex min-w-0 items-center gap-2">
+              <GripVertical className="h-4 w-4 shrink-0 text-teal" />
+              <span className="truncate">
+                Moving{" "}
+                <strong className="font-semibold">{moving.task.title}</strong> —
+                choose a day.
+              </span>
             </span>
-          </span>
-          <button
-            type="button"
-            onClick={() => setMoving(null)}
-            className="rounded-lg px-2 py-1 text-[10.5px] font-semibold text-muted hover:bg-paper hover:text-deep"
-          >
-            Cancel
-          </button>
+            <button
+              type="button"
+              onClick={() => setMoving(null)}
+              className="rounded-lg px-2 py-1 text-[10.5px] font-semibold text-muted hover:bg-paper hover:text-deep"
+            >
+              Cancel
+            </button>
+          </div>
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            {moveDayOptions.map((option) => (
+              <button
+                key={option.key}
+                type="button"
+                onClick={() => moveTo(option.key)}
+                disabled={pending}
+                className={cn(
+                  "min-h-9 rounded-lg border px-2.5 text-[11px] font-semibold transition-colors disabled:opacity-50",
+                  option.key === moving.fromKey
+                    ? "border-line bg-paper text-muted hover:bg-wash"
+                    : "border-teal/40 bg-paper text-teal hover:bg-white",
+                )}
+              >
+                {option.key === moving.fromKey ? "Keep it here" : option.label}
+              </button>
+            ))}
+          </div>
         </div>
       )}
 
@@ -1015,8 +1090,8 @@ export function CalendarView({
       <div className="flex flex-col gap-2 text-[10.5px] leading-4 text-muted sm:flex-row sm:items-center sm:justify-between">
         <p>
           {isDay
-            ? "The day’s list is your to-do list. Tap a job for details, move it to tomorrow, or switch to Week to see the whole rhythm."
-            : "Tap a job for details, or move it to another day. Today uses the same time budget."}
+            ? "The day’s list is your to-do list. Tap a job for details, move it to today or tomorrow, or switch to Week to see the whole rhythm."
+            : "Tap a job for details, or move it to today, tomorrow, or another day. Today uses the same time budget."}
         </p>
         <ButtonLink href="/app/areas" variant="ghost" size="sm">
           See every area

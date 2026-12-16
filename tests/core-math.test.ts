@@ -274,17 +274,38 @@ describe("buildWeekPlan", () => {
     assert.equal(plan.plannedCount, 1);
   });
 
-  it("keeps each day within the daily cap", () => {
+  it("keeps future days within the daily cap", () => {
     const tasks = ["a", "b", "c"].map((id) =>
-      makeTask({ id, due_date: "2026-05-11", duration_minutes: 30 }),
+      makeTask({ id, due_date: "2026-05-12", duration_minutes: 30 }),
     );
     const plan = buildWeekPlan(tasks, WEEK_START, 60, REFERENCE);
 
     assert.equal(plan.totalMinutes, 90);
     assert.equal(plan.plannedCount, 3);
-    assert.ok(plan.days.every((day) => day.minutes <= 60));
-    assert.equal(plan.days[0].planned.length, 2);
-    assert.equal(plan.days[1].planned.length, 1);
+    assert.ok(plan.days.slice(1).every((day) => day.minutes <= 60));
+    assert.equal(plan.days[1].planned.length, 2);
+    assert.equal(plan.days[2].planned.length, 1);
+  });
+
+  it("keeps a task due today on today even when today is over budget", () => {
+    const todayFull = makeTask({
+      id: "today-full",
+      due_date: "2026-05-11",
+      duration_minutes: 60,
+    });
+    const movedToToday = makeTask({
+      id: "moved-today",
+      due_date: "2026-05-11",
+      duration_minutes: 30,
+    });
+    const plan = buildWeekPlan([todayFull, movedToToday], WEEK_START, 60, REFERENCE);
+
+    assert.deepEqual(
+      plan.days[0].planned.map((entry) => entry.task.id).sort(),
+      ["moved-today", "today-full"],
+    );
+    assert.equal(plan.days[1].planned.length, 0);
+    assert.equal(plan.days[0].minutes, 90);
   });
 
   it("files completed jobs under the day they were finished", () => {
