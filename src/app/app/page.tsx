@@ -56,7 +56,7 @@ export default async function AppHomePage() {
             fallback={greeting(timeZone)}
           />
         }
-        description="Start with today’s jobs and the time you have, then tap an area to check what needs attention."
+        description="Start with today’s jobs and the time you have, then tap an area to see how things are going."
       />
       {showCheckinPrompt && (!fairnessReady ? (
         <div className="mb-5 rounded-[22px] border border-dashed border-seaglass bg-paper p-5 shadow-soft">

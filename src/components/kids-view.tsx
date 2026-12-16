@@ -30,6 +30,7 @@ import {
   ButtonLink,
   EmptyState,
   ProgressBar,
+  attentionTone,
   inputClass,
   selectClass,
 } from "@/components/ui";
@@ -42,11 +43,11 @@ import {
 import {
   cleanNotes,
   cn,
-  dueMeta,
   firstName,
   formatPoints,
   isCompletedThisWeek,
   startOfWeek,
+  taskHeat,
 } from "@/lib/utils";
 import type { HouseholdMember, KidReward, Task } from "@/lib/types";
 
@@ -69,7 +70,8 @@ function KidChoreCard({
   const [pending, startTransition] = useTransition();
   const [celebrated, setCelebrated] = useState(false);
   const category = CATEGORY_META[task.category];
-  const due = dueMeta(task);
+  const heat = taskHeat(task);
+  const tone = attentionTone(heat.score);
   const isDone = task.status === "done";
 
   const markDone = () => {
@@ -94,7 +96,7 @@ function KidChoreCard({
         "group relative overflow-hidden rounded-[26px] border bg-paper p-4 shadow-soft transition-all",
         isDone
           ? "border-seaglass/60 bg-wash"
-          : due.overdue
+          : heat.score >= 65
             ? "border-[#e6c9bc]"
             : "border-line hover:-translate-y-0.5 hover:border-seaglass",
       )}
@@ -132,7 +134,7 @@ function KidChoreCard({
         <span
           className={cn(
             "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold",
-            due.overdue && !isDone
+            heat.score >= 65 && !isDone
               ? "bg-[#f7eae5] text-[#8e4a37]"
               : "bg-[#f6f0e3] text-[#7c6744]",
           )}
@@ -141,13 +143,8 @@ function KidChoreCard({
           {task.points} stars
         </span>
         {!isDone && (
-          <span
-            className={cn(
-              "text-[11px] font-medium",
-              due.overdue ? "text-clay" : "text-muted",
-            )}
-          >
-            {due.label}
+          <span className={cn("text-[11px] font-semibold", tone.text)}>
+            {heat.label}
           </span>
         )}
       </div>

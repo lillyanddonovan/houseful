@@ -34,7 +34,7 @@ import {
   normalizePlanMinutes,
 } from "@/lib/plan-window";
 import { useTaskCompletion } from "@/lib/use-task-completion";
-import { canCompleteTask, isAdult } from "@/lib/permissions";
+import { canCompleteTask } from "@/lib/permissions";
 import type { Household, HouseholdMember, Room, Task } from "@/lib/types";
 import {
   attentionLabel,
@@ -60,20 +60,6 @@ type SortMode = "attention" | "name" | "tasks";
  * green jobs can wait until they warm up.
  */
 const URGENT_HEAT = 65;
-
-function completionTarget(task: Task, currentMember: HouseholdMember) {
-  if (task.assignees.some((member) => member.id === currentMember.id)) {
-    return currentMember.id;
-  }
-  if (
-    isAdult(currentMember) &&
-    task.assignees.length === 1 &&
-    task.assignees[0].role === "child"
-  ) {
-    return task.assignees[0].id;
-  }
-  return currentMember.id;
-}
 
 function RoomRow({
   href,
@@ -114,9 +100,9 @@ function RoomRow({
       </div>
 
       <div className="flex shrink-0 items-center gap-2">
-        <div className="w-24 text-right sm:w-32">
-          <AttentionBar score={score} label={`${name} attention`} />
-          <p className={cn("mt-1 truncate text-[10.5px] font-medium", tone.text)}>
+        <div className="w-28 text-right sm:w-36">
+          <AttentionBar score={score} label={`${name} status`} />
+          <p className={cn("mt-1 text-[10.5px] font-medium leading-tight", tone.text)}>
             {attentionLabel(score, openCount)}
           </p>
         </div>
@@ -366,7 +352,8 @@ export function RoomsHome({
 
   const complete = (task: Task) => {
     setMessage(null);
-    completion.complete(task.id, task.title, completionTarget(task, member));
+    // Always attribute completion to the person who actually completed it.
+    completion.complete(task.id, task.title, member.id);
   };
 
   return (
@@ -447,7 +434,7 @@ export function RoomsHome({
               <p className="mt-4 rounded-2xl border border-dashed border-secondary/30 bg-paper/60 px-3.5 py-4 text-[11.5px] leading-5 text-secondary-ink">
                 {urgentWaiting.length > 0
                   ? `The urgent jobs take longer than ${windowMinutes} minutes. Try a bigger time window.`
-                  : "The house is in good shape. Yellow and green jobs can wait until they warm up."}
+                  : "Nothing urgent right now. Calmer jobs can wait until they come up."}
               </p>
             )
           ) : (
@@ -577,7 +564,7 @@ export function RoomsHome({
               )}
             >
               {needingAttention > 0
-                ? `${needingAttention} areas need attention`
+                ? `${needingAttention} ${needingAttention === 1 ? "area" : "areas"} worth a look`
                 : "All areas on track"}
             </span>
           </div>
@@ -634,7 +621,7 @@ export function RoomsHome({
               className="bg-transparent text-[12px] font-medium text-deep focus:outline-none"
               aria-label="Sort areas"
             >
-              <option value="attention">Needs attention</option>
+              <option value="attention">Most urgent</option>
               <option value="name">A – Z</option>
               <option value="tasks">Most tasks</option>
             </select>

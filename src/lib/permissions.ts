@@ -35,11 +35,14 @@ export function canCompleteTask(
 ) {
   if (household.task_complete_policy === "everyone") return true;
   if (household.task_complete_policy === "admins") return isAdmin(member);
-  if (task.assignees.some((assignee) => assignee.id === member.id)) return true;
-  if (task.assignees.length === 0) return isAdult(member);
-  // Adults may complete household tasks assigned to other members (permission-based),
-  // while preserving the original assignee and attributing completion to the actual completer.
-  return isAdult(member);
+  // Default ('assignees') policy: a member can complete their own assigned
+  // responsibility, and adults can complete any household responsibility
+  // (including someone else's or an unassigned one) on their own behalf. The
+  // original assignee stays unchanged and the actual completer gets credit.
+  return (
+    isAdult(member) ||
+    task.assignees.some((assignee) => assignee.id === member.id)
+  );
 }
 
 export function canCompleteForMember(

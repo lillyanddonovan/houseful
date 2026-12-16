@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import {
@@ -49,10 +49,11 @@ import {
 } from "@/lib/permissions";
 import type { Household, HouseholdMember, Room, Task } from "@/lib/types";
 import {
+  DEFAULT_TASK_VIEW,
   cn,
   effectiveDuration,
+  formatDateTime,
   formatMinutes,
-  attentionLabel,
   frequencyLabel,
   roomHeat,
   seasonMonths,
@@ -60,25 +61,22 @@ import {
   sortByHeat,
   taskFrequencyLabel,
   taskHeat,
+  tasksForView,
+  type TaskVisibilityView,
 } from "@/lib/utils";
 import { suggestionForRoomName } from "@/lib/room-catalog";
-
-function completionTarget(task: Task, currentMember: HouseholdMember) {
-  // Attribute completion to the person who actually completed it (Phase 2).
-  // Original assignee remains on the task.
-  void task;
-  return currentMember.id;
-}
 
 function RoomTaskCard({
   task,
   household,
   currentMember,
+  members,
   onEdit,
 }: {
   task: Task;
   household: Household;
   currentMember: HouseholdMember;
+  members: HouseholdMember[];
   onEdit: () => void;
 }) {
   const router = useRouter();
@@ -91,14 +89,16 @@ function RoomTaskCard({
   const canComplete = canCompleteTask(currentMember, household, task);
   const canEdit = canEditTask(currentMember, household, task, currentMember.user_id ?? "");
   const months = seasonMonths(task.notes);
+  const completedBy = task.completed_by
+    ? members.find((member) => member.id === task.completed_by)
+    : undefined;
 
   const complete = () => {
     setError(null);
     startTransition(async () => {
-      const result = await completeTaskAction(
-        task.id,
-        completionTarget(task, currentMember),
-      );
+      // Credit the member who actually completed the job; the original
+      // assignees stay on the responsibility (and on its next occurrence).
+      const result = await completeTaskAction(task.id, currentMember.id);
       if (result?.error) setError(result.error);
       else router.refresh();
     });
@@ -178,6 +178,21 @@ function RoomTaskCard({
                     <span>Unassigned</span>
                   </>
                 )}
+                {isDone && task.completed_by && (
+                  <>
+                    <span className="h-0.5 w-0.5 rounded-full bg-seaglass" />
+                    <span className="inline-flex items-center gap-1">
+                      <Check className="h-3 w-3" strokeWidth={2.6} />
+                      Done by{" "}
+                      {task.completed_by === currentMember.id
+                        ? "you"
+                        : (completedBy?.display_name ?? "someone")}
+                      {task.completed_at
+                        ? ` · ${formatDateTime(task.completed_at)}`
+                        : ""}
+                    </span>
+                  </>
+                )}
               </div>
             </div>
 
@@ -206,8 +221,8 @@ function RoomTaskCard({
                 className="flex-1"
                 label={`${task.title} due progress`}
               />
-              <span className={cn("shrink-0 text-[10px] font-semibold", tone.text)}>
-                {attentionLabel(heat.score)}
+              <span className={cn("shrink-0 text-[11px] font-semibold", tone.text)}>
+                {heat.label}
               </span>
               {canEdit && (
                 <button
@@ -258,30 +273,9 @@ export function RoomDetailView({
   const [pickerMessage, setPickerMessage] = useState<string | null>(null);
   const [pickerRunning, startPicker] = useTransition();
   const router = useRouter();
-  const [view, setView] = useState<"mine" | "all">(() => {
-    if (typeof window === "undefined") return "mine";
-    try {
-      const saved = localStorage.getItem("houseful-task-view");
-      return saved === "all" ? "all" : "mine";
-    } catch {
-      return "mine";
-    }
-  });
-
-  useEffect(() => {
-    try { localStorage.setItem("houseful-task-view", view); } catch {}
-  }, [view]);
-
-  // Unassigned jobs stay visible in My Tasks, labeled as unassigned, so they
-  // can be picked up or assigned to someone later.
-  const visibleTasks =
-    view === "all"
-      ? tasks
-      : tasks.filter(
-          (task) =>
-            task.assignees.length === 0 ||
-            task.assignees.some((person) => person.id === currentMember.id),
-        );
+  // My Tasks is the default; All Household Tasks is an explicit display filter.
+  const [view, setView] = useState<TaskVisibilityView>(DEFAULT_TASK_VIEW);
+  const visibleTasks = tasksForView(tasks, view, currentMember.id);
   const openTasks = sortByHeat(visibleTasks.filter((task) => task.status !== "done"));
   const doneTasks = visibleTasks.filter((task) => task.status === "done");
   const heat = roomHeat(tasks);
@@ -492,6 +486,7 @@ export function RoomDetailView({
                     task={task}
                     household={household}
                     currentMember={currentMember}
+                    members={members}
                     onEdit={() => {
                       setEditing(task);
                       setModalOpen(true);
@@ -523,6 +518,7 @@ export function RoomDetailView({
                   task={task}
                   household={household}
                   currentMember={currentMember}
+                  members={members}
                   onEdit={() => {
                     setEditing(task);
                     setModalOpen(true);

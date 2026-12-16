@@ -347,7 +347,7 @@ export function FairShareSummary({
       {attentionRooms.length > 0 && (
         <div className="mt-3 border-t border-line pt-2.5">
           <p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-muted">
-            Needs attention
+            Worth a look
           </p>
           <ul className="mt-1.5 space-y-1.5">
             {attentionRooms.map(({ room, heat }) => (

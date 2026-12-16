@@ -24,6 +24,7 @@ export default async function CalendarPage({
       <CalendarView
         tasks={tasks}
         member={member}
+        household={household}
         planMinutes={household.plan_minutes}
         initialView={view === "all" ? "all" : view === "mine" ? "mine" : undefined}
         initialMode={mode === "week" ? "week" : mode === "day" ? "day" : undefined}

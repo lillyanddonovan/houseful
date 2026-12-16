@@ -186,8 +186,13 @@ describe("buildShortlist", () => {
     );
   });
 
-  it("includes unclaimed jobs but skips snoozed ones", () => {
+  it("shows only the member's own jobs in My Tasks and skips snoozed ones", () => {
     const me = person("me");
+    const mine = makeTask({
+      id: "mine",
+      duration_minutes: 10,
+      assignees: [me],
+    });
     const unclaimed = makeTask({
       id: "unclaimed",
       duration_minutes: 10,
@@ -200,11 +205,32 @@ describe("buildShortlist", () => {
       notes: "[[snooze:2099-01-01]]",
     });
 
-    const result = buildShortlist([unclaimed, snoozed], me.id, 60);
+    const result = buildShortlist([mine, unclaimed, snoozed], me.id, 60);
 
     assert.deepEqual(
       result.selected.map((task) => task.id),
-      ["unclaimed"],
+      ["mine"],
+    );
+  });
+
+  it("includes unclaimed jobs when viewing All Household Tasks", () => {
+    const me = person("me");
+    const mine = makeTask({
+      id: "mine",
+      duration_minutes: 10,
+      assignees: [me],
+    });
+    const unclaimed = makeTask({
+      id: "unclaimed",
+      duration_minutes: 10,
+      assignees: [],
+    });
+
+    const result = buildShortlist([mine, unclaimed], undefined, 60);
+
+    assert.deepEqual(
+      result.selected.map((task) => task.id).sort(),
+      ["mine", "unclaimed"],
     );
   });
 });

@@ -50,7 +50,6 @@ import {
   canCompleteTask,
   canCreateTask,
   canEditTask,
-  isAdult,
 } from "@/lib/permissions";
 import type { Household, HouseholdMember, Room, Task } from "@/lib/types";
 import {
@@ -67,30 +66,18 @@ import {
   todayKey,
 } from "@/lib/utils";
 
-function completionTarget(task: Task, currentMember: HouseholdMember) {
-  if (task.assignees.some((member) => member.id === currentMember.id)) {
-    return currentMember.id;
-  }
-  if (
-    isAdult(currentMember) &&
-    task.assignees.length === 1 &&
-    task.assignees[0].role === "child"
-  ) {
-    return task.assignees[0].id;
-  }
-  return currentMember.id;
-}
-
 function TaskRow({
   task,
   currentMember,
   household,
+  members,
   onOpen,
   onError,
 }: {
   task: Task;
   currentMember: HouseholdMember;
   household: Household;
+  members: HouseholdMember[];
   onOpen: () => void;
   onError: (message: string) => void;
 }) {
@@ -102,19 +89,17 @@ function TaskRow({
   const category = CATEGORY_META[task.category];
   const heat = taskHeat(task);
   const heatTone = attentionTone(heat.score);
-  const completedBy = task.assignees.find(
-    (member) => member.id === task.completed_by,
-  );
+  const completedBy = task.completed_by
+    ? members.find((member) => member.id === task.completed_by)
+    : undefined;
   const isDone = task.status === "done" || optimisticDone;
   const showHeat = !isDone && heat.score >= 25;
 
   const markDone = () => {
     setOptimisticDone(true);
     startTransition(async () => {
-      const result = await completeTaskAction(
-        task.id,
-        completionTarget(task, currentMember),
-      );
+      // Credit the member who actually completed the job, not the assignee.
+      const result = await completeTaskAction(task.id, currentMember.id);
       if (result?.error) {
         setOptimisticDone(false);
         onError(result.error);
@@ -542,7 +527,7 @@ export function TaskWorkspace({
               ? "Nothing matches that"
               : view === "mine"
                 ? "Your plate is clear"
-                : "The house is in good shape"
+                : "Everything is on track"
           }
           description={
             filtersActive
@@ -585,6 +570,7 @@ export function TaskWorkspace({
                   task={task}
                   currentMember={currentMember}
                   household={household}
+                  members={members}
                   onOpen={() => {
                     setError(null);
                     setSelectedTaskId(task.id);
@@ -621,6 +607,7 @@ export function TaskWorkspace({
                   task={task}
                   currentMember={currentMember}
                   household={household}
+                  members={members}
                   onOpen={() => setSelectedTaskId(task.id)}
                   onError={setError}
                 />

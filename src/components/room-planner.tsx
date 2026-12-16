@@ -112,11 +112,11 @@ function RoomCard({
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          <span className="inline-flex w-14 items-center" title={`Needs attention: ${heat.score}/100`}>
+          <span className="inline-flex w-14 items-center" title={`Priority score: ${heat.score}/100`}>
             <AttentionBar
               score={heat.score}
               className="w-full"
-              label={`${room.name} attention`}
+              label={`${room.name} status`}
             />
           </span>
           {admin && (
@@ -164,11 +164,7 @@ function RoomCard({
         />
         <div className="mt-1 flex items-center justify-between gap-2 text-[10.5px] text-muted">
           <span className="truncate">
-            {heat.tone === "cool"
-              ? "All caught up"
-              : heat.hottest
-                ? `Needs attention: ${heat.hottest.title}`
-                : "Starting to need attention"}
+            {heat.hottest ? `${heat.label}: ${heat.hottest.title}` : heat.label}
           </span>
           <span>{heat.score}/100</span>
         </div>

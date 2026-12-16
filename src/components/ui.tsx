@@ -246,11 +246,11 @@ export function ProgressBar({
 }
 
 const ATTENTION_TONES = [
-  { min: 85, bar: "bg-[#b85a4a]", text: "text-[#9c4537]", label: "Red" },
-  { min: 65, bar: "bg-[#d97845]", text: "text-[#a6532a]", label: "Orange" },
-  { min: 40, bar: "bg-[#d3a35d]", text: "text-[#7e5c2c]", label: "Yellow" },
-  { min: 20, bar: "bg-[#7fb08a]", text: "text-[#4f7a60]", label: "Green" },
-  { min: 0,  bar: "bg-[#5cc7a3]", text: "text-[#2f7a61]", label: "Shiny green" },
+  { min: 85, bar: "bg-[#b85a4a]", text: "text-[#9c4537]", label: "Time to Get It Done" },
+  { min: 65, bar: "bg-[#d97845]", text: "text-[#a6532a]", label: "A Little Behind" },
+  { min: 40, bar: "bg-[#d3a35d]", text: "text-[#7e5c2c]", label: "Worth a Look" },
+  { min: 20, bar: "bg-[#7fb08a]", text: "text-[#4f7a60]", label: "Coming Up" },
+  { min: 0,  bar: "bg-[#5cc7a3]", text: "text-[#2f7a61]", label: "Looking Good" },
 ] as const;
 
 export function attentionTone(score: number) {

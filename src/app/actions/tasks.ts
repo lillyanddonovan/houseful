@@ -642,6 +642,10 @@ export async function completeTaskAction(
     return { error: "You do not have permission to complete this task." };
   }
 
+  // `target` is the member credited for this completion. Normally that is the
+  // signed-in member who actually finished the job, including when finishing
+  // someone else's responsibility from All Household Tasks. `targetMemberId`
+  // is only for the explicit Kids' corner on-behalf-of-child flow.
   let target = context.member;
   if (targetMemberId && targetMemberId !== context.member.id) {
     const { data } = await context.supabase

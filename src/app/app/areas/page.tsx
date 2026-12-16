@@ -26,7 +26,7 @@ export default async function RoomsPage() {
       <PageHeader
         eyebrow="Areas"
         title="See the whole house, area by area."
-        description="See which areas need the most attention. Jobs rise as they wait, so you can act on what matters first and keep the rhythm going."
+        description="See how each area is doing and where to start. Jobs rise as they wait, so you can act on what matters first and keep the rhythm going."
         action={
           <div className="flex flex-wrap items-center gap-2">
             {hottest && hottest.heat.score > 0 && (
@@ -36,7 +36,7 @@ export default async function RoomsPage() {
                   <span className="font-semibold text-deep">
                     {hottest.room.name}
                   </span>{" "}
-                  needs the most attention
+                  is the next area to check
                 </span>
               </span>
             )}

@@ -481,19 +481,19 @@ export default async function InsightsPage() {
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-teal">
-                Areas needing attention
+                Areas worth a look
               </p>
               <h2 className="mt-1 font-display text-2xl font-medium tracking-[-0.03em] text-deep">
-                Which spaces are asking for attention?
+                Which spaces are first on the list?
               </h2>
               <p className="mt-1 text-[11px] text-muted">
-                Attention rises as each area’s jobs wait past their rhythm. No manual
+                Priority rises as each area’s jobs wait past their rhythm. No manual
                 priority, just time and cadence.
               </p>
             </div>
             <Badge className="shrink-0 bg-mist text-deep">
               <Flame className="h-3 w-3 text-clay" />
-              {roomRows.filter((row) => row.heat.score >= 50).length} need attention
+              {roomRows.filter((row) => row.heat.score >= 50).length} worth a look
             </Badge>
           </div>
 
@@ -515,7 +515,7 @@ export default async function InsightsPage() {
                       <AttentionBar
                         score={heat.score}
                         className="w-full"
-                        label={`${room.name} attention`}
+                        label={`${room.name} status`}
                       />
                     </span>
                   </div>
@@ -523,13 +523,13 @@ export default async function InsightsPage() {
                     value={heat.score}
                     className="mt-2.5 h-1.5"
                     barClassName={tone.bar}
-                    label={`${room.name} attention`}
+                    label={`${room.name} status`}
                   />
                   <div className="mt-1.5 flex items-center justify-between gap-2 text-[10.5px] text-muted">
                     <span className="truncate">
                       {heat.hottest
-                        ? `Needs attention: ${heat.hottest.title}`
-                        : "Nothing waiting"}
+                        ? `${heat.label}: ${heat.hottest.title}`
+                        : heat.label}
                     </span>
                     <span className="shrink-0">{heat.score}/100</span>
                   </div>

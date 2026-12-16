@@ -420,16 +420,17 @@ export function frequencyFromTask(task: Task): TaskFrequency | null {
 }
 
 /**
- * Plain-language maintenance state of a room or job, matching the 5-tier
- * colour progression (Shiny green -> Green -> Yellow -> Orange -> Red).
+ * Universal, friendly maintenance labels for any kind of household
+ * responsibility, matching the 5-tier colour progression
+ * (green -> green -> yellow -> orange -> red).
  */
 export function attentionLabel(score: number, openCount?: number) {
-  if (openCount === 0) return "All caught up";
-  if (score >= 85) return "Needs attention";
-  if (score >= 65) return "Overdue";
-  if (score >= 40) return "Due soon";
-  if (score >= 20) return "Good enough";
-  return "Shiny clean";
+  if (openCount === 0) return "Looking Good";
+  if (score >= 85) return "Time to Get It Done";
+  if (score >= 65) return "A Little Behind";
+  if (score >= 40) return "Worth a Look";
+  if (score >= 20) return "Coming Up";
+  return "Looking Good";
 }
 
 export function frequencyLabel(
@@ -705,11 +706,11 @@ function heatFromProgress(progress: number) {
   // progress relative to the cycle), so a daily job reaches "due" in 1 day and
   // a monthly job in ~30 days.
   if (progress <= 0) return 0;
-  if (progress < 0.5) return Math.round((progress / 0.5) * 19); // shiny green
-  if (progress < 0.9) return Math.round(20 + ((progress - 0.5) / 0.4) * 19); // green
-  if (progress < 1.15) return Math.round(40 + ((progress - 0.9) / 0.25) * 24); // yellow
-  if (progress < 1.6) return Math.round(65 + ((progress - 1.15) / 0.45) * 19); // orange
-  return Math.round(85 + clamp((progress - 1.6) / 0.9, 0, 1) * 15); // red
+  if (progress < 0.5) return Math.round((progress / 0.5) * 19); // Looking Good
+  if (progress < 0.9) return Math.round(20 + ((progress - 0.5) / 0.4) * 19); // Coming Up
+  if (progress < 1.15) return Math.round(40 + ((progress - 0.9) / 0.25) * 24); // Worth a Look
+  if (progress < 1.6) return Math.round(65 + ((progress - 1.15) / 0.45) * 19); // A Little Behind
+  return Math.round(85 + clamp((progress - 1.6) / 0.9, 0, 1) * 15); // Time to Get It Done
 }
 
 /**
@@ -895,6 +896,27 @@ export type Shortlist = {
  * person come first, then unclaimed jobs that fit the time left, all sized by
  * duration (or points when an older task has no duration).
  */
+export type TaskVisibilityView = "mine" | "all";
+
+/** My Tasks is always the default; All Household Tasks is an explicit view. */
+export const DEFAULT_TASK_VIEW: TaskVisibilityView = "mine";
+
+/**
+ * Display-only task visibility filter. My Tasks shows only responsibilities
+ * assigned to the member (including shared ones); All Household Tasks shows
+ * everyone's responsibilities plus unassigned ones. It never mutates tasks.
+ */
+export function tasksForView(
+  tasks: Task[],
+  view: TaskVisibilityView,
+  memberId: string,
+): Task[] {
+  if (view === "all") return tasks;
+  return tasks.filter((task) =>
+    task.assignees.some((assignee) => assignee.id === memberId),
+  );
+}
+
 export function buildShortlist(
   tasks: Task[],
   memberId: string | undefined,
@@ -907,20 +929,15 @@ export function buildShortlist(
       !isSnoozed(task, reference) &&
       inSeason(task, reference),
   );
-  const mine =
+  // My Tasks is strictly the member's own responsibilities; unassigned jobs
+  // are included when viewing the whole household (memberId undefined).
+  const scoped =
     memberId === undefined
       ? open
       : open.filter((task) =>
           task.assignees.some((member) => member.id === memberId),
         );
-  const unassigned =
-    memberId === undefined
-      ? []
-      : open.filter((task) => task.assignees.length === 0);
-  const ranked = sortByPriority(
-    memberId === undefined ? mine : [...mine, ...unassigned],
-    reference,
-  );
+  const ranked = sortByPriority(scoped, reference);
 
   const selected: Task[] = [];
   const waiting: Task[] = [];

@@ -392,8 +392,8 @@ const EFFORT_LABEL: Record<EffortLevel, string> = {
 };
 
 /**
- * The "current state" slider runs from dirty to clean. It writes a
- * back-dated last completion, so a job that starts dirty simply arrives
+ * The "current state" slider runs from needs doing to just done. It writes a
+ * back-dated last completion, so a job that starts behind simply arrives
  * already due — urgency still comes only from the rhythm and the last time
  * the job was done.
  */
@@ -416,7 +416,7 @@ function describeState(
   const cycle = frequencyDays(interval, unit);
   if (!cycle) return "One-off";
   const days = Math.round(((100 - state) / 100) * 2 * cycle);
-  if (days <= 0) return "Just cleaned";
+  if (days <= 0) return "Just done";
   if (days === 1) return "Last done yesterday";
   return `Last done about ${days} days ago`;
 }
@@ -604,11 +604,11 @@ function SetupTaskRow({
                 onUpdate({ state: Number(event.target.value) })
               }
               className="mt-2 h-1.5 w-full cursor-pointer appearance-none rounded-full bg-mist accent-teal"
-              aria-label={`How clean ${task.title} is right now`}
+              aria-label={`How recently ${task.title} was done`}
             />
             <div className="mt-1 flex justify-between text-[10.5px] text-muted">
-              <span>Dirty</span>
-              <span>Clean</span>
+              <span>Not done in a while</span>
+              <span>Just done</span>
             </div>
           </div>
         </div>

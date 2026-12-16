@@ -107,13 +107,23 @@ export function buildWeekPlan(
   });
   const byKey = new Map(days.map((day) => [day.key, day]));
 
-  for (const task of tasks) {
+  // My Tasks (a memberId is supplied) is strictly responsibilities assigned to
+  // that member; All Household Tasks leaves memberId undefined so everyone's
+  // work, including unassigned jobs, is laid out together.
+  const scoped =
+    memberId === undefined
+      ? tasks
+      : tasks.filter((task) =>
+          task.assignees.some((assignee) => assignee.id === memberId),
+        );
+
+  for (const task of scoped) {
     if (task.status !== "done" || !task.completed_at) continue;
     const key = toDateKey(new Date(task.completed_at));
     byKey.get(key)?.completed.push(task);
   }
 
-  const open = tasks.filter(
+  const open = scoped.filter(
     (task) =>
       task.status !== "done" &&
       !isSnoozed(task, reference) &&
@@ -142,25 +152,9 @@ export function buildWeekPlan(
 
     if (anchorIndex < 0 || anchorIndex > 6) continue;
 
-    // Today mirrors the Today card: work that belongs to somebody else is not
-    // ours to plan for, so it waits for the next day instead of filling today.
-    const someoneElses =
-      memberId !== undefined &&
-      task.assignees.length > 0 &&
-      !task.assignees.some((assignee) => assignee.id === memberId);
-    const searchFrom =
-      someoneElses && todayIndex >= 0 && anchorIndex <= todayIndex
-        ? todayIndex + 1
-        : anchorIndex;
-
-    if (searchFrom > 6) {
-      unscheduled.push(task);
-      continue;
-    }
-
     const minutes = effectiveDuration(task);
     let target = -1;
-    for (let index = searchFrom; index < days.length; index += 1) {
+    for (let index = anchorIndex; index < days.length; index += 1) {
       if (days[index].minutes + minutes <= dailyCap) {
         target = index;
         break;
@@ -169,8 +163,8 @@ export function buildWeekPlan(
 
     if (target === -1) {
       // A day is already full and no later day fits: use the lightest day.
-      target = searchFrom;
-      for (let index = searchFrom + 1; index < days.length; index += 1) {
+      target = anchorIndex;
+      for (let index = anchorIndex + 1; index < days.length; index += 1) {
         if (days[index].minutes < days[target].minutes) target = index;
       }
     }

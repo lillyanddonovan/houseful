@@ -31,7 +31,8 @@ import {
 } from "@/lib/plan-window";
 
 import { useTaskCompletion } from "@/lib/use-task-completion";
-import type { HouseholdMember, Task } from "@/lib/types";
+import { canCompleteTask } from "@/lib/permissions";
+import type { Household, HouseholdMember, Task } from "@/lib/types";
 import {
   addDays,
   buildShortlist,
@@ -45,6 +46,8 @@ import {
   startOfWeek,
   taskHeat,
   toDateKey,
+  DEFAULT_TASK_VIEW,
+  type TaskVisibilityView,
 } from "@/lib/utils";
 
 const LONG_PRESS_MS = 420;
@@ -87,35 +90,30 @@ function budgetWidth(minutes: number, cap: number) {
   return Math.min(100, (minutes / cap) * 100);
 }
 
-type TaskView = "mine" | "all";
-
-const VIEW_KEY = "houseful-task-view";
+type TaskView = TaskVisibilityView;
 
 export function CalendarView({
   tasks,
   member,
+  household,
   planMinutes,
   initialView,
   initialMode,
 }: {
   tasks: Task[];
   member: HouseholdMember;
+  household: Household;
   planMinutes: number | null;
   initialView?: TaskView;
   initialMode?: "day" | "week";
 }) {
   const router = useRouter();
   const [mode, setMode] = useState<"day" | "week">(initialMode ?? "day");
-  const [view, setView] = useState<TaskView>(() => {
-    if (initialView === "mine" || initialView === "all") return initialView;
-    if (typeof window === "undefined") return "mine";
-    try {
-      const saved = localStorage.getItem(VIEW_KEY);
-      return saved === "all" ? "all" : "mine";
-    } catch {
-      return "mine";
-    }
-  });
+  // My Tasks is the default every time the to-do list opens. Only an explicit
+  // link (?view=all) starts on All Household Tasks.
+  const [view, setView] = useState<TaskView>(() =>
+    initialView === "all" ? "all" : DEFAULT_TASK_VIEW,
+  );
   const [dayOffset, setDayOffset] = useState(0);
   const [weekOffset, setWeekOffset] = useState(0);
   // The budget lives on the household, so every device plans the same day.
@@ -158,10 +156,6 @@ export function CalendarView({
       if (pressTimer.current) clearTimeout(pressTimer.current);
     };
   }, []);
-
-  useEffect(() => {
-    try { localStorage.setItem(VIEW_KEY, view); } catch {}
-  }, [view]);
 
   const isDay = mode === "day";
   const today = useMemo(() => startOfToday(), []);
@@ -207,15 +201,10 @@ export function CalendarView({
     setDayOffset(0);
   };
 
-  const completionTarget = (task: Task) => {
-    // Attribute completion to the actual completer; original assignee stays on task.
-    void task;
-    return member.id;
-  };
-
   const complete = (task: Task) => {
     setMessage(null);
-    completion.complete(task.id, task.title, completionTarget(task));
+    // Attribute completion to the actual completer; original assignee stays on task.
+    completion.complete(task.id, task.title, member.id);
   };
 
   const clearPress = () => {
@@ -328,10 +317,12 @@ export function CalendarView({
     const tone = attentionTone(heat.score);
     const assigneeLabel =
       task.assignees.length > 0
-        ? task.assignees
+        ? `Assigned to ${task.assignees
             .map((person) => firstName(person.display_name))
-            .join(", ")
-        : "Anyone";
+            .join(", ")}`
+        : "Unassigned";
+    const canComplete = canCompleteTask(member, household, task);
+    const finishing = completion.finishing.includes(task.id);
     return (
       <div className="mt-1 rounded-lg border border-line bg-paper px-2 py-1.5 text-[10.5px] leading-4 text-muted">
         <p className="flex flex-wrap items-center gap-x-1.5 text-deep">
@@ -365,6 +356,14 @@ export function CalendarView({
           >
             Open
           </Link>
+          <button
+            type="button"
+            onClick={() => complete(task)}
+            disabled={!canComplete || finishing}
+            className="font-semibold text-teal hover:underline disabled:opacity-50"
+          >
+            Mark done
+          </button>
           <button
             type="button"
             onClick={() => moveToTomorrow(task)}
@@ -667,18 +666,27 @@ export function CalendarView({
                         mine && !expanded && "border-teal/30",
                       )}
                     >
-                      <button
-                        type="button"
-                        onClick={() => complete(task)}
-                        disabled={finishing}
-                        className={cn(
-                          "tap-target flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-teal text-white transition-all",
-                          finishing && "animate-star",
-                        )}
-                        aria-label={`Complete ${task.title}`}
-                      >
-                        <Check className="h-3 w-3" strokeWidth={3} />
-                      </button>
+                      {(() => {
+                        const canComplete = canCompleteTask(member, household, task);
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => complete(task)}
+                            disabled={!canComplete || finishing}
+                            className={cn(
+                              "tap-target flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-teal text-white transition-all disabled:opacity-40",
+                              finishing && "animate-star",
+                            )}
+                            aria-label={
+                              canComplete
+                                ? `Complete ${task.title}`
+                                : `${task.title} cannot be completed by you`
+                            }
+                          >
+                            <Check className="h-3 w-3" strokeWidth={3} />
+                          </button>
+                        );
+                      })()}
                       <button
                         type="button"
                         onClick={() =>
@@ -706,11 +714,16 @@ export function CalendarView({
                             {task.title}
                             {view === "all" && task.assignees.length > 0 && (
                               <span className="ml-1 text-[10.5px] font-normal text-muted">
-                                · {task.assignees.map((p) => firstName(p.display_name)).join(", ")}
+                                · Assigned to{" "}
+                                {task.assignees
+                                  .map((p) => firstName(p.display_name))
+                                  .join(", ")}
                               </span>
                             )}
                             {view === "all" && task.assignees.length === 0 && (
-                              <span className="ml-1 text-[10.5px] font-normal text-muted">· Unassigned</span>
+                              <span className="ml-1 text-[10.5px] font-normal text-muted">
+                                · Unassigned
+                              </span>
                             )}
                           </span>
                         </span>
@@ -787,21 +800,39 @@ export function CalendarView({
                       >
                         {task.title}
                       </button>
+                      {view === "all" && (
+                        <span className="shrink-0 text-[10.5px] text-muted">
+                          {task.assignees.length > 0
+                            ? `Assigned to ${task.assignees
+                                .map((p) => firstName(p.display_name))
+                                .join(", ")}`
+                            : "Unassigned"}
+                        </span>
+                      )}
                       <span className="shrink-0 text-[10.5px] text-muted">
                         {formatMinutes(effectiveDuration(task))}
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => complete(task)}
-                        disabled={finishing}
-                        className={cn(
-                          "tap-target flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-teal text-white transition-all",
-                          finishing && "animate-star",
-                        )}
-                        aria-label={`Complete ${task.title}`}
-                      >
-                        <Check className="h-2.5 w-2.5" strokeWidth={3} />
-                      </button>
+                      {(() => {
+                        const canComplete = canCompleteTask(member, household, task);
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => complete(task)}
+                            disabled={!canComplete || finishing}
+                            className={cn(
+                              "tap-target flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-teal text-white transition-all disabled:opacity-40",
+                              finishing && "animate-star",
+                            )}
+                            aria-label={
+                              canComplete
+                                ? `Complete ${task.title}`
+                                : `${task.title} cannot be completed by you`
+                            }
+                          >
+                            <Check className="h-2.5 w-2.5" strokeWidth={3} />
+                          </button>
+                        );
+                      })()}
                     </li>
                   );
                 })}
@@ -922,11 +953,16 @@ export function CalendarView({
                               {task.title}
                               {view === "all" && task.assignees.length > 0 && (
                                 <span className="ml-1 text-[10.5px] font-normal text-muted">
-                                  · {task.assignees.map((p) => firstName(p.display_name)).join(", ")}
+                                  · Assigned to{" "}
+                                  {task.assignees
+                                    .map((p) => firstName(p.display_name))
+                                    .join(", ")}
                                 </span>
                               )}
                               {view === "all" && task.assignees.length === 0 && (
-                                <span className="ml-1 text-[10.5px] font-normal text-muted">· Unassigned</span>
+                                <span className="ml-1 text-[10.5px] font-normal text-muted">
+                                  · Unassigned
+                                </span>
                               )}
                             </span>
                             <span className="shrink-0 text-[10.5px] tabular-nums text-muted">

@@ -131,7 +131,7 @@ export function buildFeedSummary({
       const room = task.room ? ` (${task.room.name})` : "";
       return `${task.title}${room}`;
     });
-    lines.push(`Needs the most attention: ${labels.join("; ")}.`);
+    lines.push(`Highest priority: ${labels.join("; ")}.`);
   } else {
     lines.push("Nothing is waiting right now. The house is caught up.");
   }
