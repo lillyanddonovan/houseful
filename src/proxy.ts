@@ -14,6 +14,13 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next({ request });
   }
 
+  // Server Actions verify and refresh the session themselves in
+  // getActionContext(), so skipping the duplicate Auth round trip here makes
+  // every check-off faster. Full page loads still refresh in the proxy.
+  if (request.method === "POST" && request.headers.has("next-action")) {
+    return NextResponse.next({ request });
+  }
+
   let response = NextResponse.next({ request });
 
   const supabase = createServerClient(SUPABASE_URL, SUPABASE_KEY, {

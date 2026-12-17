@@ -8,6 +8,7 @@ import type {
 } from "@/lib/types";
 import type { HouseholdContext } from "@/lib/auth";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { isMissingSchemaError } from "@/lib/schema";
 import { DEMO_FEED, DEMO_ROOMS, DEMO_TASKS } from "@/lib/demo";
 
 type RawAssignee = {
@@ -34,6 +35,7 @@ function normalizeTask(row: RawTask): Task {
 const taskSelect = "*, room:rooms(*), assignees:task_assignees(member:household_members(*))";
 
 const readySchemas = new Set<string>();
+let memberPointsRpcMissing = false;
 
 /**
  * The Feed tab needs the feed migration. When it has not been applied yet we
@@ -88,7 +90,7 @@ const RECENT_DONE_WINDOW_DAYS = 60;
 export async function getHouseholdTasks(
   supabase: HouseholdContext["supabase"],
   householdId: string,
-  options: { includeAllDone?: boolean } = {},
+  options: { includeAllDone?: boolean; doneSince?: string | Date } = {},
 ): Promise<Task[]> {
   if (!isSupabaseConfigured()) return DEMO_TASKS;
 
@@ -98,8 +100,12 @@ export async function getHouseholdTasks(
     .eq("household_id", householdId);
 
   if (!options.includeAllDone) {
-    const cutoff = new Date();
-    cutoff.setDate(cutoff.getDate() - RECENT_DONE_WINDOW_DAYS);
+    const cutoff = options.doneSince
+      ? new Date(options.doneSince)
+      : new Date();
+    if (!options.doneSince) {
+      cutoff.setDate(cutoff.getDate() - RECENT_DONE_WINDOW_DAYS);
+    }
     query = query.or(`status.neq.done,completed_at.gte.${cutoff.toISOString()}`);
   }
 
@@ -110,6 +116,43 @@ export async function getHouseholdTasks(
   }
 
   return ((data ?? []) as RawTask[]).map(normalizeTask);
+}
+
+/**
+ * All-time points a member has earned. Uses the aggregate RPC when the speed
+ * migration is present so the home page never has to download every past
+ * completion; falls back to a compact points-only query before it is applied.
+ */
+export async function getMemberCompletedPoints(
+  supabase: HouseholdContext["supabase"],
+  householdId: string,
+  memberId: string,
+): Promise<number> {
+  if (!isSupabaseConfigured()) {
+    return DEMO_TASKS.filter(
+      (task) => task.status === "done" && task.completed_by === memberId,
+    ).reduce((sum, task) => sum + task.points, 0);
+  }
+
+  if (!memberPointsRpcMissing) {
+    const { data, error } = await supabase.rpc("member_completed_points", {
+      p_household_id: householdId,
+      p_member_id: memberId,
+    });
+    if (!error && typeof data === "number") return data;
+    if (error && isMissingSchemaError(error)) memberPointsRpcMissing = true;
+  }
+
+  const { data: rows } = await supabase
+    .from("tasks")
+    .select("points")
+    .eq("household_id", householdId)
+    .eq("status", "done")
+    .eq("completed_by", memberId);
+  return ((rows ?? []) as { points: number }[]).reduce(
+    (sum, row) => sum + row.points,
+    0,
+  );
 }
 
 export async function rewardsSchemaReady(

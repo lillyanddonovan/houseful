@@ -2,6 +2,7 @@ import { Flame, Users } from "lucide-react";
 import { FairnessCheckinCard } from "@/components/fairness-checkin";
 import {
   InsightMetrics,
+  type InsightBreakdownItem,
   type InsightMetric,
 } from "@/components/insight-metrics";
 import {
@@ -30,11 +31,14 @@ import {
   computeMemberStats,
   firstName,
   formatDate,
+  formatDateTime,
   formatPoints,
+  isCompletedThisWeek,
   roomHeat,
   startOfWeek,
+  taskHeat,
 } from "@/lib/utils";
-import type { HouseholdMember, MemberStats } from "@/lib/types";
+import type { HouseholdMember, MemberStats, Task } from "@/lib/types";
 
 function ContributionRow({
   entry,
@@ -197,6 +201,51 @@ export default async function InsightsPage() {
   const nextDueText = nextDue
     ? `Next up: ${nextDue.title}${nextDue.due_date ? ` (${formatDate(nextDue.due_date)})` : ""}.`
     : "Nothing has a due date yet.";
+  // Breakdown dialogs should show the actual jobs behind each number, not
+  // just repeat the tile total. Completed jobs keep completion date and who
+  // earned the credit; open jobs show their area and current status label.
+  const completedThisWeekTasks = tasks
+    .filter((task) => task.status === "done" && isCompletedThisWeek(task, weekStart))
+    .sort((a, b) =>
+      (b.completed_at ?? "").localeCompare(a.completed_at ?? ""),
+    );
+  const rankedOpenTasks = tasks
+    .filter((task) => task.status !== "done")
+    .sort((a, b) => taskHeat(b).score - taskHeat(a).score);
+  const areaLabelFor = (task: Task) =>
+    task.room ? `${task.room.emoji} ${task.room.name}` : "🏠 Whole house";
+  const taskHref = (task: Task) =>
+    task.room_id ? `/app/areas/${task.room_id}` : "/app/areas/whole-house";
+  const completedTaskItem = (task: Task): InsightBreakdownItem => ({
+    id: `done-${task.id}`,
+    label: task.title,
+    meta: `${areaLabelFor(task)}${
+      task.completed_at ? ` · ${formatDateTime(task.completed_at)}` : ""
+    }`,
+    value: `${formatPoints(task.points)} pts`,
+    href: taskHref(task),
+  });
+  const openTaskItem = (task: Task): InsightBreakdownItem => ({
+    id: `open-${task.id}`,
+    label: task.title,
+    meta: `${areaLabelFor(task)} · ${taskHeat(task).label}${
+      task.assignees.length > 1
+        ? ` · split ${task.assignees.length} ways`
+        : ""
+    }`,
+    value: `${formatPoints(task.points)} pts`,
+    href: taskHref(task),
+  });
+  const completedByMember = (memberId: string) =>
+    completedThisWeekTasks.filter((task) => task.completed_by === memberId);
+  const openForMember = (memberId: string) =>
+    rankedOpenTasks.filter((task) =>
+      task.assignees.some((assignee) => assignee.id === memberId),
+    );
+  const unassignedRankedOpen = rankedOpenTasks.filter(
+    (task) => task.assignees.length === 0,
+  );
+
   const metricTiles: InsightMetric[] = [
     {
       id: "points",
@@ -206,20 +255,25 @@ export default async function InsightsPage() {
       tone: "dark",
       breakdownTitle: "Points this week",
       breakdownDescription:
-        "Who earned the points credited for responsibilities finished this week.",
+        "Who earned the points credited this week and exactly which jobs they finished.",
       rows:
         pulse.doneThisWeek === 0
           ? []
-          : sortedStats.map((entry) => ({
-              id: entry.member.id,
-              label: memberName(entry.member),
-              value: `${formatPoints(entry.completedPoints)} pts`,
-              detail: `${entry.completedCount} ${entry.completedCount === 1 ? "job" : "jobs"} finished this week`,
-              percent:
-                pulse.pointsThisWeek > 0
-                  ? (entry.completedPoints / pulse.pointsThisWeek) * 100
-                  : 0,
-            })),
+          : sortedStats
+              .filter((entry) => entry.completedCount > 0)
+              .map((entry) => ({
+                id: entry.member.id,
+                label: memberName(entry.member),
+                value: `${formatPoints(entry.completedPoints)} pts`,
+                detail: `${entry.completedCount} ${entry.completedCount === 1 ? "job" : "jobs"} finished this week`,
+                percent:
+                  pulse.pointsThisWeek > 0
+                    ? (entry.completedPoints / pulse.pointsThisWeek) * 100
+                    : 0,
+                items: completedByMember(entry.member.id).map(
+                  completedTaskItem,
+                ),
+              })),
       emptyMessage:
         "No jobs finished this week yet. When someone completes one, its points and who earned them appear here.",
       note: "Credit goes to the person who actually completed each job, not just its original assignee.",
@@ -231,17 +285,22 @@ export default async function InsightsPage() {
       detail: `${pulse.openTasks} still open`,
       breakdownTitle: "Finished this week",
       breakdownDescription:
-        "Which responsibilities were finished, broken down by who completed them.",
+        "Every job completed this week, grouped by who finished it.",
       rows:
         pulse.doneThisWeek === 0
           ? []
-          : finishedStats.map((entry) => ({
-              id: entry.member.id,
-              label: memberName(entry.member),
-              value: `${entry.completedCount} ${entry.completedCount === 1 ? "job" : "jobs"}`,
-              detail: `${formatPoints(entry.completedPoints)} pts credited`,
-              percent: (entry.completedCount / pulse.doneThisWeek) * 100,
-            })),
+          : finishedStats
+              .filter((entry) => entry.completedCount > 0)
+              .map((entry) => ({
+                id: entry.member.id,
+                label: memberName(entry.member),
+                value: `${entry.completedCount} ${entry.completedCount === 1 ? "job" : "jobs"}`,
+                detail: `${formatPoints(entry.completedPoints)} pts credited`,
+                percent: (entry.completedCount / pulse.doneThisWeek) * 100,
+                items: completedByMember(entry.member.id).map(
+                  completedTaskItem,
+                ),
+              })),
       emptyMessage: "No jobs finished this week yet.",
       note: `${pulse.openTasks} ${pulse.openTasks === 1 ? "responsibility is" : "responsibilities are"} still open, ${pulse.unassignedTasks} unassigned. ${nextDueText}`,
     },
@@ -252,38 +311,44 @@ export default async function InsightsPage() {
       detail: "points waiting in tasks",
       breakdownTitle: "Open load",
       breakdownDescription:
-        "Points still waiting in open responsibilities, split between assigned members and unassigned work.",
+        "The jobs still open, grouped by who is assigned and which jobs are waiting for someone.",
       rows:
         pulse.openTasks === 0
           ? []
           : [
               ...stats
                 .slice()
+                .filter((entry) => entry.openCount > 0)
                 .sort(
                   (a, b) =>
                     b.openLoad - a.openLoad || b.openCount - a.openCount,
                 )
-                .map((entry) => ({
-                  id: entry.member.id,
-                  label: memberName(entry.member),
-                  value: `${formatPoints(entry.openLoad)} pts`,
-                  detail: `${entry.openCount} open ${entry.openCount === 1 ? "task" : "tasks"} · shared points split evenly across assignees`,
-                  percent:
-                    pulse.openPoints > 0
-                      ? (entry.openLoad / pulse.openPoints) * 100
-                      : 0,
-                })),
-              ...(unassignedOpenTasks.length > 0
+                .map((entry) => {
+                  const openItems = openForMember(entry.member.id);
+                  return {
+                    id: entry.member.id,
+                    label: memberName(entry.member),
+                    value: `${formatPoints(entry.openLoad)} pts`,
+                    detail: `${entry.openCount} open ${entry.openCount === 1 ? "task" : "tasks"} · shared points split evenly across assignees`,
+                    percent:
+                      pulse.openPoints > 0
+                        ? (entry.openLoad / pulse.openPoints) * 100
+                        : 0,
+                    items: openItems.map(openTaskItem),
+                  };
+                }),
+              ...(unassignedRankedOpen.length > 0
                 ? [
                     {
                       id: "unassigned",
                       label: "Unassigned",
                       value: `${formatPoints(unassignedOpenPoints)} pts`,
-                      detail: `${unassignedOpenTasks.length} open ${unassignedOpenTasks.length === 1 ? "task" : "tasks"} waiting for someone`,
+                      detail: `${unassignedRankedOpen.length} open ${unassignedRankedOpen.length === 1 ? "task" : "tasks"} waiting for someone`,
                       percent:
                         pulse.openPoints > 0
                           ? (unassignedOpenPoints / pulse.openPoints) * 100
                           : 0,
+                      items: unassignedRankedOpen.map(openTaskItem),
                     },
                   ]
                 : []),
@@ -298,7 +363,7 @@ export default async function InsightsPage() {
       detail: "how evenly recorded load landed",
       breakdownTitle: "Spread this week",
       breakdownDescription:
-        "How evenly completed points and open assigned load landed across the adults in the house.",
+        "What each adult finished this week and which open jobs they still carry.",
       rows: adultContributions.map(({ entry, contribution }) => ({
         id: entry.member.id,
         label: memberName(entry.member),
@@ -308,6 +373,10 @@ export default async function InsightsPage() {
           totalContribution > 0
             ? (contribution / totalContribution) * 100
             : 0,
+        items: [
+          ...completedByMember(entry.member.id).map(completedTaskItem),
+          ...openForMember(entry.member.id).map(openTaskItem),
+        ],
       })),
       emptyMessage:
         "Add an adult to the household to see a spread breakdown.",

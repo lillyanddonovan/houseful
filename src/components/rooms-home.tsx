@@ -120,6 +120,7 @@ export function RoomsHome({
   householdName,
   memberCount,
   inviteCode,
+  earnedPoints,
 }: {
   rooms: Room[];
   tasks: Task[];
@@ -130,6 +131,7 @@ export function RoomsHome({
   householdName: string;
   memberCount: number;
   inviteCode: string;
+  earnedPoints: number;
 }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
@@ -170,15 +172,7 @@ export function RoomsHome({
 
   const weekStart = useMemo(() => startOfWeek(), []);
 
-  const myPoints = useMemo(
-    () =>
-      tasks
-        .filter(
-          (task) => task.status === "done" && task.completed_by === member.id,
-        )
-        .reduce((sum, task) => sum + task.points, 0),
-    [tasks, member.id],
-  );
+  const myPoints = earnedPoints;
 
   const weekStats = useMemo(() => {
     const done = tasks.filter((task) => isCompletedThisWeek(task, weekStart));

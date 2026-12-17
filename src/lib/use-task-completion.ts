@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { completeTaskAction, reopenTaskAction } from "@/app/actions/tasks";
 
 type UndoEntry = {
@@ -9,21 +8,19 @@ type UndoEntry = {
   title: string;
 };
 
-/** How long the row stays visible with a line through it before it leaves. */
-const STRIKE_MS = 420;
+const EMPTY_FINISHING: string[] = [];
 
 /**
- * Completion should feel instant. The row first gets a short strike-through
- * beat, then disappears while the server write happens in the background. A
- * seven-second undo window makes an accidental tap recoverable.
+ * Completion should feel instant. The row leaves the list on the tap, the
+ * server write happens right away in the background, and a seven-second undo
+ * window makes an accidental tap recoverable. The server action revalidates
+ * the route, so a second client-side refresh would only duplicate the work.
  */
 export function useTaskCompletion(onError: (message: string) => void) {
-  const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [optimisticDone, setOptimisticDone] = useState<string[]>([]);
-  const [finishing, setFinishing] = useState<string[]>([]);
   const [undo, setUndo] = useState<UndoEntry | null>(null);
-  const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  const inFlight = useRef(new Map<string, Promise<unknown>>());
 
   useEffect(() => {
     if (!undo) return;
@@ -31,70 +28,55 @@ export function useTaskCompletion(onError: (message: string) => void) {
     return () => window.clearTimeout(timer);
   }, [undo]);
 
-  useEffect(() => {
-    const active = timers.current;
-    return () => {
-      for (const timer of active.values()) clearTimeout(timer);
-      active.clear();
-    };
-  }, []);
-
-  const run = (
-    taskId: string,
-    title: string,
-    targetMemberId?: string,
-  ) => {
-    setFinishing((current) => current.filter((id) => id !== taskId));
+  const complete = (taskId: string, title: string, targetMemberId?: string) => {
+    if (optimisticDone.includes(taskId)) return;
     setOptimisticDone((current) =>
       current.includes(taskId) ? current : [...current, taskId],
     );
     setUndo({ taskId, title });
 
     startTransition(async () => {
-      const result = await completeTaskAction(taskId, targetMemberId);
+      const request = completeTaskAction(taskId, targetMemberId);
+      inFlight.current.set(taskId, request);
+      const result = await request;
+      if (inFlight.current.get(taskId) === request) {
+        inFlight.current.delete(taskId);
+      }
       if (result?.error) {
         // Put the task back where it was and tell the household what happened.
         setOptimisticDone((current) => current.filter((id) => id !== taskId));
         setUndo(null);
         onError(result.error);
-        return;
       }
-      router.refresh();
     });
-  };
-
-  const complete = (taskId: string, title: string, targetMemberId?: string) => {
-    if (finishing.includes(taskId) || optimisticDone.includes(taskId)) return;
-    setFinishing((current) =>
-      current.includes(taskId) ? current : [...current, taskId],
-    );
-    const timer = setTimeout(() => {
-      timers.current.delete(taskId);
-      run(taskId, title, targetMemberId);
-    }, STRIKE_MS);
-    timers.current.set(taskId, timer);
   };
 
   const undoLast = () => {
     if (!undo) return;
     const taskId = undo.taskId;
+    const pendingCompletion = inFlight.current.get(taskId);
     setUndo(null);
+    // Bring the row back right away while the reopen call catches up.
+    setOptimisticDone((current) => current.filter((id) => id !== taskId));
 
     startTransition(async () => {
+      // If Undo was tapped while the completion was still being written, let
+      // that finish first so the reopen cannot be overwritten by it.
+      if (pendingCompletion) await pendingCompletion.catch(() => undefined);
       const result = await reopenTaskAction(taskId);
       if (result?.error) {
+        setOptimisticDone((current) =>
+          current.includes(taskId) ? current : [...current, taskId],
+        );
         onError(result.error);
-        return;
       }
-      setOptimisticDone((current) => current.filter((id) => id !== taskId));
-      router.refresh();
     });
   };
 
   return {
     pending,
     optimisticDone,
-    finishing,
+    finishing: EMPTY_FINISHING,
     undo,
     complete,
     undoLast,

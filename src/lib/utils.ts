@@ -1101,7 +1101,46 @@ export function compareTaskPriority(a: Task, b: Task, reference = new Date()) {
 }
 
 export function sortByPriority(tasks: Task[], reference = new Date()) {
-  return [...tasks].sort((a, b) => compareTaskPriority(a, b, reference));
+  // Sorting calls the comparator O(n log n) times. Compute each task's
+  // priority once up front so checking off a long list doesn't recalculate the
+  // same urgency dozens of times per render.
+  const priorities = new Map<Task, number>();
+  for (const task of tasks) {
+    priorities.set(task, taskPriority(task, reference));
+  }
+  const heats = new Map<Task, number>();
+  const heatScore = (task: Task) => {
+    const cached = heats.get(task);
+    if (cached !== undefined) return cached;
+    const score = taskHeat(task, reference).score;
+    heats.set(task, score);
+    return score;
+  };
+  const dueKeys = new Map<Task, string | null>();
+  const dueKey = (task: Task) => {
+    if (dueKeys.has(task)) return dueKeys.get(task) ?? null;
+    const key = expectedDueDateKey(task) ?? task.due_date;
+    dueKeys.set(task, key);
+    return key;
+  };
+
+  return [...tasks].sort((a, b) => {
+    const priorityDiff = (priorities.get(b) ?? 0) - (priorities.get(a) ?? 0);
+    if (Math.abs(priorityDiff) > 1e-6) return priorityDiff;
+
+    const heatDiff = heatScore(b) - heatScore(a);
+    if (heatDiff !== 0) return heatDiff;
+
+    const aDue = dueKey(a);
+    const bDue = dueKey(b);
+    if (aDue && bDue) {
+      const dueDiff = aDue.localeCompare(bDue);
+      if (dueDiff !== 0) return dueDiff;
+    }
+    if (aDue) return -1;
+    if (bDue) return 1;
+    return b.points - a.points;
+  });
 }
 
 export function sortByHeat(tasks: Task[], reference = new Date()) {

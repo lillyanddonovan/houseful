@@ -29,31 +29,26 @@ export async function getActionContext(): Promise<
     return { error: "Your session has expired. Please sign in again." };
   }
 
-  const { data: member } = await supabase
+  // One request fetches the member and their household together instead of
+  // two sequential round trips on every action.
+  const { data: row } = await supabase
     .from("household_members")
-    .select("*")
+    .select("*, household:households(*)")
     .eq("user_id", user.id)
     .maybeSingle();
+  const memberRow = row as (HouseholdMember & { household: Household | null }) | null;
 
-  if (!member) {
+  if (!memberRow?.household) {
     return { error: "We could not find your household." };
   }
 
-  const { data: household } = await supabase
-    .from("households")
-    .select("*")
-    .eq("id", member.household_id)
-    .maybeSingle();
-
-  if (!household) {
-    return { error: "We could not find your household." };
-  }
+  const { household, ...member } = memberRow;
 
   return {
     supabase,
     user,
     member: member as HouseholdMember,
-    household: household as Household,
+    household,
   };
 }
 

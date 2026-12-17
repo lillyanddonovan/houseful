@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import {
   CheckCheck,
   ChevronRight,
@@ -14,12 +15,21 @@ import { cn } from "@/lib/utils";
 
 export type InsightMetricId = "points" | "finished" | "open" | "spread";
 
+export type InsightBreakdownItem = {
+  id: string;
+  label: string;
+  meta?: string;
+  value?: string;
+  href?: string;
+};
+
 export type InsightBreakdownRow = {
   id: string;
   label: string;
   value: string;
   detail?: string;
   percent?: number;
+  items?: InsightBreakdownItem[];
 };
 
 export type InsightMetric = {
@@ -161,6 +171,53 @@ export function InsightMetrics({ metrics }: { metrics: InsightMetric[] }) {
                     )}
                     {row.detail && (
                       <p className="mt-1 text-[11px] text-muted">{row.detail}</p>
+                    )}
+                    {row.items && row.items.length > 0 && (
+                      <ul className="mt-2 divide-y divide-line/60 overflow-hidden rounded-xl border border-line/70 bg-paper/70">
+                        {row.items.map((item) => {
+                          const content = (
+                            <>
+                              <span className="min-w-0 flex-1">
+                                <span className="block truncate text-[12px] font-medium text-deep">
+                                  {item.label}
+                                </span>
+                                {item.meta && (
+                                  <span className="mt-0.5 block truncate text-[10.5px] text-muted">
+                                    {item.meta}
+                                  </span>
+                                )}
+                              </span>
+                              {item.value && (
+                                <span className="shrink-0 text-[11px] font-semibold tabular-nums text-muted">
+                                  {item.value}
+                                </span>
+                              )}
+                              {item.href && (
+                                <ChevronRight
+                                  className="h-3.5 w-3.5 shrink-0 text-muted"
+                                  aria-hidden="true"
+                                />
+                              )}
+                            </>
+                          );
+                          return (
+                            <li key={item.id}>
+                              {item.href ? (
+                                <Link
+                                  href={item.href}
+                                  className="flex min-h-10 items-center gap-2 px-3 py-2 transition-colors hover:bg-wash"
+                                >
+                                  {content}
+                                </Link>
+                              ) : (
+                                <div className="flex min-h-10 items-center gap-2 px-3 py-2">
+                                  {content}
+                                </div>
+                              )}
+                            </li>
+                          );
+                        })}
+                      </ul>
                     )}
                   </li>
                 ))}

@@ -1,9 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { z } from "zod";
 import { getActionContext, friendlySupabaseError } from "@/lib/action-context";
-import { recordEventAfter } from "@/lib/analytics-after";
+import { recordEvent } from "@/lib/analytics";
 import { getHouseholdTask } from "@/lib/data";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -407,7 +408,6 @@ export async function updateTaskAction(
   }
 
   refreshApp();
-  revalidatePath("/app/feed");
   return {
     success: scheduleSaved
       ? "Task updated."
@@ -783,64 +783,77 @@ export async function completeTaskAction(
     }
   }
 
-  // Completed jobs can land on the Feed automatically. The marker lives in
-  // notes so it works without a schema change; failures are ignored so a
-  // missing feed table never blocks completing a job. Daily and off modes
-  // leave individual posts to the digest or the Share button.
-  const feedAutopost = context.household.feed_autopost ?? "instant";
-  if (feedAutopost === "instant" && shareToFeed(task.notes)) {
-    try {
-      const { data: existing } = await context.supabase
-        .from("feed_posts")
-        .select("id")
-        .eq("household_id", context.household.id)
-        .eq("task_id", taskId)
-        .eq("kind", "share")
-        .maybeSingle();
-      if (!existing) {
-        await context.supabase.from("feed_posts").insert({
-          household_id: context.household.id,
-          member_id: target.id,
-          kind: "share",
-          title: `${target.display_name} finished ${task.title}`,
-          body: task.room
-            ? `${task.room.emoji} ${task.room.name} · ${task.points} pts`
-            : `${task.points} pts`,
+  // Feed posting and activation analytics are nice-to-have follow-ups, so
+  // they run after the response is sent and never hold up the check-off.
+  after(async () => {
+    const feedAutopost = context.household.feed_autopost ?? "instant";
+    const feedTask =
+      feedAutopost === "instant" && shareToFeed(task.notes)
+        ? (async () => {
+            try {
+              const { data: existing } = await context.supabase
+                .from("feed_posts")
+                .select("id")
+                .eq("household_id", context.household.id)
+                .eq("task_id", taskId)
+                .eq("kind", "share")
+                .maybeSingle();
+              if (!existing) {
+                await context.supabase.from("feed_posts").insert({
+                  household_id: context.household.id,
+                  member_id: target.id,
+                  kind: "share",
+                  title: `${target.display_name} finished ${task.title}`,
+                  body: task.room
+                    ? `${task.room.emoji} ${task.room.name} · ${task.points} pts`
+                    : `${task.points} pts`,
+                  task_id: task.id,
+                  created_by: context.user.id,
+                });
+              }
+            } catch {
+              // Feed is optional.
+            }
+          })()
+        : Promise.resolve();
+
+    const analyticsTask = (async () => {
+      try {
+        // Activation is measured in completed jobs, not opened screens.
+        // Recurring jobs leave their finished row in history, so this lifetime
+        // count stays stable enough for the first/third-job milestones.
+        const { count: doneCount } = await context.supabase
+          .from("tasks")
+          .select("id", { count: "exact", head: true })
+          .eq("household_id", context.household.id)
+          .eq("status", "done");
+
+        await recordEvent(context, "task_completed", {
           task_id: task.id,
-          created_by: context.user.id,
+          room_id: task.room_id,
+          points: task.points,
+          recurring,
+          on_behalf: target.id !== context.member.id,
         });
+        if ((doneCount ?? 0) === 1) {
+          await recordEvent(context, "first_task_completed", {
+            task_id: task.id,
+          });
+        }
+        if ((doneCount ?? 0) === 3) {
+          await recordEvent(context, "third_task_completed", {
+            task_id: task.id,
+          });
+        }
+      } catch {
+        // Analytics is best-effort.
       }
-    } catch {
-      // Feed is optional.
-    }
-  }
+    })();
 
-  // Activation is measured in completed jobs, not opened screens. Recurring
-  // jobs leave their finished row in history, so this lifetime count stays
-  // stable enough for the first/third-job milestones.
-  const { count: doneCount } = await context.supabase
-    .from("tasks")
-    .select("id", { count: "exact", head: true })
-    .eq("household_id", context.household.id)
-    .eq("status", "done");
-
-  recordEventAfter(context, "task_completed", {
-    task_id: task.id,
-    room_id: task.room_id,
-    points: task.points,
-    recurring,
-    on_behalf: target.id !== context.member.id,
+    await Promise.all([feedTask, analyticsTask]);
   });
 
-  if ((doneCount ?? 0) === 1) {
-    recordEventAfter(context, "first_task_completed", { task_id: task.id });
-  }
-  if ((doneCount ?? 0) === 3) {
-    recordEventAfter(context, "third_task_completed", { task_id: task.id });
-  }
-
   refreshApp();
-  revalidatePath("/app/feed");
   return {
     success:
       target.id === context.member.id

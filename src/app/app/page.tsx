@@ -9,9 +9,10 @@ import {
   getFairnessCheckins,
   getHouseholdRooms,
   getHouseholdTasks,
+  getMemberCompletedPoints,
 } from "@/lib/data";
 import { showKidsCorner } from "@/lib/permissions";
-import { greeting } from "@/lib/utils";
+import { greeting, startOfWeek } from "@/lib/utils";
 
 export const metadata = { title: "Areas" };
 
@@ -22,16 +23,28 @@ export default async function AppHomePage() {
   const periodKey = "current";
   const fairnessEnabled = household.fairness_enabled ?? true;
   const shouldFetchCheckins = fairnessEnabled && adults.length >= 2;
+  // The home screen only displays this week's completed jobs. Sending the
+  // whole completion history on every check-off was the biggest slowdown as
+  // households accumulated months of recurring work.
+  const weekStart = startOfWeek();
 
-  const [tasks, rooms, fairnessReady, checkins, headerList] = await Promise.all([
-    getHouseholdTasks(supabase, household.id, { includeAllDone: true }),
-    getHouseholdRooms(supabase, household.id),
-    fairnessSchemaReady(supabase, household.id),
-    shouldFetchCheckins
-      ? getFairnessCheckins(supabase, household.id, periodKey)
-      : Promise.resolve([]),
-    headers(),
-  ]);
+  const [tasks, rooms, fairnessReady, checkins, headerList, earnedPoints] =
+    await Promise.all([
+      getHouseholdTasks(supabase, household.id, {
+        // A one-day buffer keeps the local week complete across timezone
+        // differences between the server and the household's device.
+        doneSince: new Date(
+          weekStart.getTime() - 24 * 60 * 60 * 1000,
+        ).toISOString(),
+      }),
+      getHouseholdRooms(supabase, household.id),
+      fairnessSchemaReady(supabase, household.id),
+      shouldFetchCheckins
+        ? getFairnessCheckins(supabase, household.id, periodKey)
+        : Promise.resolve([]),
+      headers(),
+      getMemberCompletedPoints(supabase, household.id, member.id),
+    ]);
 
   const kids = members.filter((person) => person.role === "child");
   const revealed =
@@ -87,6 +100,7 @@ export default async function AppHomePage() {
         householdName={household.name}
         memberCount={members.length}
         inviteCode={household.invite_code}
+        earnedPoints={earnedPoints}
       />
     </div>
   );
