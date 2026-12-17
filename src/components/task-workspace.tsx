@@ -54,6 +54,7 @@ import {
 } from "@/lib/permissions";
 import type { Household, HouseholdMember, Room, Task } from "@/lib/types";
 import {
+  blockingDependencyTasks,
   cn,
   daysBetween,
   dueMeta,
@@ -64,6 +65,7 @@ import {
   formatPoints,
   isCompletedThisWeek,
   sortByHeat,
+  taskDependencyTasks,
   taskFrequencyLabel,
   taskHeat,
   todayKey,
@@ -71,6 +73,7 @@ import {
 
 function TaskRow({
   task,
+  allTasks,
   currentMember,
   household,
   members,
@@ -78,6 +81,7 @@ function TaskRow({
   onError,
 }: {
   task: Task;
+  allTasks: Task[];
   currentMember: HouseholdMember;
   household: Household;
   members: HouseholdMember[];
@@ -87,7 +91,11 @@ function TaskRow({
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [optimisticDone, setOptimisticDone] = useState(false);
-  const canComplete = canCompleteTask(currentMember, household, task);
+  const blockingDependencies = blockingDependencyTasks(task, allTasks);
+  const dependencyTasks = taskDependencyTasks(task, allTasks);
+  const canComplete =
+    canCompleteTask(currentMember, household, task) &&
+    blockingDependencies.length === 0;
   const due = dueMeta(task);
   const category = CATEGORY_META[task.category];
   const heat = taskHeat(task);
@@ -212,6 +220,22 @@ function TaskRow({
                 >
                   <CalendarDays className="h-3 w-3" />
                   {fixedStatus ?? fixedCommitment}
+                </span>
+              </>
+            )}
+            {!isDone && dependencyTasks.length > 0 && (
+              <>
+                <span className="h-0.5 w-0.5 rounded-full bg-seaglass" />
+                <span
+                  className={cn(
+                    "inline-flex items-center gap-1 font-semibold",
+                    blockingDependencies.length > 0 ? "text-clay" : "text-muted",
+                  )}
+                >
+                  {blockingDependencies.length > 0 ? "Waiting for " : "After "}
+                  {dependencyTasks
+                    .map((dependency) => dependency.title)
+                    .join(", ")}
                 </span>
               </>
             )}
@@ -587,6 +611,7 @@ export function TaskWorkspace({
                 <TaskRow
                   key={task.id}
                   task={task}
+                  allTasks={tasks}
                   currentMember={currentMember}
                   household={household}
                   members={members}
@@ -624,6 +649,7 @@ export function TaskWorkspace({
                 <TaskRow
                   key={task.id}
                   task={task}
+                  allTasks={tasks}
                   currentMember={currentMember}
                   household={household}
                   members={members}
@@ -653,6 +679,7 @@ export function TaskWorkspace({
           members={members}
           rooms={rooms}
           currentMember={currentMember}
+          dependencyOptions={tasks}
           onDone={() => setCreateOpen(false)}
         />
       </Modal>
@@ -674,6 +701,7 @@ export function TaskWorkspace({
             members={members}
             rooms={rooms}
             currentMember={currentMember}
+            dependencyOptions={tasks}
             canEdit={canEditTask(
               currentMember,
               household,

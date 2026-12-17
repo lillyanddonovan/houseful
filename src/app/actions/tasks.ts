@@ -18,6 +18,7 @@ import { isMissingScheduleColumn } from "@/lib/schema";
 import {
   addDays,
   composeTaskNotes,
+  dependencyIds,
   fixedDayCommitmentLabel,
   frequencyDays,
   isFixedDayTask,
@@ -537,6 +538,7 @@ export async function snoozeTaskAction(
     seasonMonths: seasonMonths(task.notes),
     snoozedUntil: until,
     shareToFeed: shareToFeed(task.notes),
+    dependsOn: dependencyIds(task.notes),
   });
 
   const { error } = await context.supabase
@@ -577,6 +579,7 @@ export async function unsnoozeTaskAction(
     seasonMonths: seasonMonths(task.notes),
     snoozedUntil: null,
     shareToFeed: shareToFeed(task.notes),
+    dependsOn: dependencyIds(task.notes),
   });
 
   const { error } = await context.supabase
@@ -653,6 +656,23 @@ export async function completeTaskAction(
     return { error: "You do not have permission to complete this task." };
   }
 
+  const dependencyTaskIds = dependencyIds(task.notes).filter(
+    (id) => z.string().uuid().safeParse(id).success,
+  );
+  if (dependencyTaskIds.length > 0) {
+    const { data: dependencyRows } = await context.supabase
+      .from("tasks")
+      .select("id, title, status")
+      .eq("household_id", context.household.id)
+      .in("id", dependencyTaskIds);
+    const blocking = (
+      (dependencyRows ?? []) as { id: string; title: string; status: string }[]
+    ).filter((row) => row.status !== "done");
+    if (blocking.length > 0) {
+      return { error: `Finish ${blocking[0].title} first.` };
+    }
+  }
+
   // `target` is the member credited for this completion. Normally that is the
   // signed-in member who actually finished the job, including when finishing
   // someone else's responsibility from All Household Tasks. `targetMemberId`
@@ -721,6 +741,7 @@ export async function completeTaskAction(
         notes: composeTaskNotes(task.notes, {
           seasonMonths: seasonMonths(task.notes),
           shareToFeed: shareToFeed(task.notes),
+          dependsOn: dependencyIds(task.notes),
         }),
         category: task.category,
         priority: task.priority,

@@ -23,6 +23,7 @@ export default async function RoomDetailPage({
       <RoomDetailView
         room={null}
         tasks={roomTasks}
+        allTasks={tasks}
         rooms={rooms}
         members={members}
         household={household}
@@ -40,6 +41,7 @@ export default async function RoomDetailPage({
     <RoomDetailView
       room={room}
       tasks={roomTasks}
+      allTasks={tasks}
       rooms={rooms}
       members={members}
       household={household}

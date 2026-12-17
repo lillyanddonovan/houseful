@@ -44,6 +44,7 @@ import {
   cleanNotes,
   cn,
   composeTaskNotes,
+  dependencyIds,
   fixedDayCommitmentLabel,
   fixedDayStatusLabel,
   formatDate,
@@ -55,6 +56,7 @@ import {
   seasonalLabel,
   shareToFeed as taskSharesToFeed,
   snoozedUntil,
+  taskDependencyTasks,
   toDateKey,
   WEEKDAY_OPTIONS,
 } from "@/lib/utils";
@@ -93,6 +95,7 @@ export function TaskForm({
   onDone,
   canEdit = true,
   defaultRoomId,
+  dependencyOptions = [],
 }: {
   task?: Task;
   members: HouseholdMember[];
@@ -101,6 +104,8 @@ export function TaskForm({
   onDone: () => void;
   canEdit?: boolean;
   defaultRoomId?: string;
+  /** All household tasks available to pick as prerequisites. */
+  dependencyOptions?: Task[];
 }) {
   const isEditing = Boolean(task);
   const action = isEditing ? updateTaskAction : createTaskAction;
@@ -153,6 +158,9 @@ export function TaskForm({
   const [selectedMembers, setSelectedMembers] = useState<string[]>(
     task ? task.assignees.map((member) => member.id) : [currentMember.id],
   );
+  const [dependencies, setDependencies] = useState<string[]>(() =>
+    task ? dependencyIds(task.notes) : [],
+  );
 
   useEffect(() => {
     if (state?.success) onDone();
@@ -162,6 +170,14 @@ export function TaskForm({
     setSelectedMembers((current) =>
       current.includes(id)
         ? current.filter((memberId) => memberId !== id)
+        : [...current, id],
+    );
+  };
+
+  const toggleDependency = (id: string) => {
+    setDependencies((current) =>
+      current.includes(id)
+        ? current.filter((taskId) => taskId !== id)
         : [...current, id],
     );
   };
@@ -253,7 +269,36 @@ export function TaskForm({
     seasonMonths: isSeasonal ? season : [],
     snoozedUntil: snoozeUntil,
     shareToFeed: shareOnFeed,
+    dependsOn: dependencies,
   });
+
+  const dependencyCandidates = (() => {
+    const options = dependencyOptions ?? [];
+    const excluded = new Set<string>();
+    if (task?.id) {
+      excluded.add(task.id);
+      // Exclude jobs that (directly or indirectly) already wait for this one.
+      let changed = true;
+      while (changed) {
+        changed = false;
+        for (const option of options) {
+          if (excluded.has(option.id)) continue;
+          const ids = dependencyIds(option.notes);
+          if (ids.some((id) => excluded.has(id))) {
+            excluded.add(option.id);
+            changed = true;
+          }
+        }
+      }
+    }
+    return options
+      .filter((option) => !excluded.has(option.id))
+      .sort((a, b) => {
+        if (a.status === "done" && b.status !== "done") return 1;
+        if (b.status === "done" && a.status !== "done") return -1;
+        return a.title.localeCompare(b.title);
+      });
+  })();
 
   if (!canEdit && task) {
     return (
@@ -346,6 +391,31 @@ export function TaskForm({
             )}
           </div>
         </div>
+        {taskDependencyTasks(task, dependencyOptions).length > 0 && (
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">
+              Needs to happen after
+            </p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {taskDependencyTasks(task, dependencyOptions).map((dependency) => (
+                <span
+                  key={dependency.id}
+                  className={cn(
+                    "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs",
+                    dependency.status === "done"
+                      ? "bg-mist text-muted"
+                      : "bg-[#f7eae5] text-clay",
+                  )}
+                >
+                  {dependency.title}
+                  <span className="text-[10px] font-semibold">
+                    {dependency.status === "done" ? "Done" : "Waiting"}
+                  </span>
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     );
   }
@@ -887,6 +957,85 @@ export function TaskForm({
           Priority is automatic. It rises with the time since this was last done
           against its rhythm.
         </p>
+      </div>
+
+      <div>
+        <div className="mb-2 flex items-center justify-between gap-3">
+          <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-muted">
+            Dependencies
+          </p>
+          <span className="text-[10px] font-medium text-muted">
+            {dependencies.length > 0
+              ? `${dependencies.length} required first`
+              : "Optional"}
+          </span>
+        </div>
+        <div className="rounded-2xl border border-line bg-wash/60 p-4">
+          <p className="text-[12px] font-semibold text-deep">
+            Needs to happen after
+          </p>
+          <p className="mt-1 text-[10.5px] leading-4 text-muted">
+            Pick jobs that must be finished before this one — for example
+            grocery shopping before putting groceries away, or vacuuming before
+            mopping.
+          </p>
+          {dependencyCandidates.length === 0 ? (
+            <p className="mt-3 rounded-xl bg-paper px-3 py-2.5 text-[11px] text-muted">
+              No other jobs are available to depend on yet.
+            </p>
+          ) : (
+            <div className="mt-3 max-h-56 space-y-1.5 overflow-y-auto pr-1">
+              {dependencyCandidates.map((option) => {
+                const selected = dependencies.includes(option.id);
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    onClick={() => toggleDependency(option.id)}
+                    aria-pressed={selected}
+                    className={cn(
+                      "flex w-full items-center gap-2 rounded-xl border px-2.5 py-2 text-left transition-colors",
+                      selected
+                        ? "border-teal bg-paper"
+                        : "border-line bg-paper/60 hover:border-seaglass",
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        "flex h-4 w-4 shrink-0 items-center justify-center rounded border",
+                        selected
+                          ? "border-teal bg-teal text-white"
+                          : "border-line text-transparent",
+                      )}
+                    >
+                      <Check className="h-2.5 w-2.5" strokeWidth={3} />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[11.5px] font-semibold text-deep">
+                        {option.title}
+                        {option.status === "done" && (
+                          <span className="ml-1 text-[10px] font-medium text-muted">
+                            · Done
+                          </span>
+                        )}
+                      </span>
+                      <span className="block truncate text-[10px] text-muted">
+                        {option.room
+                          ? `${option.room.emoji} ${option.room.name}`
+                          : "Whole house"}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {dependencies.length > 0 && (
+            <p className="mt-2 text-[10px] leading-4 text-muted">
+              This job can’t be checked off until the selected jobs are done.
+            </p>
+          )}
+        </div>
       </div>
 
       <div>

@@ -7,6 +7,7 @@ import {
   ArrowUpDown,
   CalendarDays,
   Check,
+  ChevronDown,
   ChevronRight,
   Plus,
   Search,
@@ -38,7 +39,9 @@ import { canCompleteTask } from "@/lib/permissions";
 import type { Household, HouseholdMember, Room, Task } from "@/lib/types";
 import {
   attentionLabel,
+  blockingDependencyTasks,
   buildShortlist,
+  cleanNotes,
   cn,
   effectiveDuration,
   fixedDayStatusLabel,
@@ -49,6 +52,7 @@ import {
   roomHeat,
   sortByPriority,
   startOfWeek,
+  taskDependencyTasks,
   taskHeat,
   todayKey,
 } from "@/lib/utils";
@@ -148,6 +152,7 @@ export function RoomsHome({
   // "Add another today" is an explicit opt-in: it raises the first-week cap by
   // one so the extra job appears, instead of the list quietly refilling.
   const [extraTaskIds, setExtraTaskIds] = useState<string[]>([]);
+  const [showMoreWork, setShowMoreWork] = useState(false);
 
   const chooseWindow = (minutes: number) => {
     setMessage(null);
@@ -234,7 +239,8 @@ export function RoomsHome({
       sortByPriority(shortlist.waiting).filter(
         (task) =>
           !showIds.has(task.id) &&
-          !completion.optimisticDone.includes(task.id),
+          !completion.optimisticDone.includes(task.id) &&
+          taskHeat(task).score >= 65,
       ),
     [shortlist.waiting, showIds, completion.optimisticDone],
   );
@@ -322,6 +328,26 @@ export function RoomsHome({
       return b.heat.score - a.heat.score;
     });
   }, [rooms, tasksByRoom, query, sort]);
+  const matchingTasks = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return [] as Task[];
+    const matches = tasks.filter((task) =>
+      [
+        task.title,
+        cleanNotes(task.notes) ?? "",
+        task.category,
+        task.room?.name ?? "",
+        ...task.assignees.map((assignee) => assignee.display_name),
+      ]
+        .join(" ")
+        .toLowerCase()
+        .includes(q),
+    );
+    const openMatches = matches.filter((task) => task.status !== "done");
+    const doneMatches = matches.filter((task) => task.status === "done");
+    return [...sortByPriority(openMatches), ...doneMatches];
+  }, [tasks, query]);
+
   const wholeHouseOpen = wholeHouseTasks.filter(
     (task) => task.status !== "done",
   ).length;
@@ -402,7 +428,9 @@ export function RoomsHome({
                   ? `Nothing fits in ${windowMinutes} minutes today. Add the most pressing job or choose a longer window.`
                   : today && today.completed.length > 0
                     ? "Today’s list is done. Want one more?"
-                    : "Nothing open on your list right now. Add the most pressing job anyway?"}
+                    : addAnotherCandidate
+                      ? "Nothing urgent right now. Add the most pressing job anyway?"
+                      : "Nothing open right now."}
               </p>
               {addAnotherCandidate && (
                 <button
@@ -419,7 +447,14 @@ export function RoomsHome({
           ) : (
             <ul className="mt-4 space-y-2">
               {focusTasks.map((task) => {
-                const canComplete = canCompleteTask(member, household, task);
+                const blockingDependencies = blockingDependencyTasks(
+                  task,
+                  tasks,
+                );
+                const dependencyTasks = taskDependencyTasks(task, tasks);
+                const canComplete =
+                  canCompleteTask(member, household, task) &&
+                  blockingDependencies.length === 0;
                 const finishing = completion.finishing.includes(task.id);
                 const heat = taskHeat(task);
                 const fixedStatus = fixedDayStatusLabel(task);
@@ -454,16 +489,38 @@ export function RoomsHome({
                       >
                         {task.title}
                       </span>
-                      {fixedStatus && (
-                        <span
-                          className={cn(
-                            "mt-0.5 truncate text-[10px] font-semibold leading-4",
-                            isFixedDayTask(task) && heat.missedFixedDay
-                              ? "text-clay"
-                              : "text-muted",
+                      {(fixedStatus || dependencyTasks.length > 0) && (
+                        <span className="mt-0.5 block truncate text-[10px] font-semibold leading-4">
+                          {dependencyTasks.length > 0 && (
+                            <span
+                              className={
+                                blockingDependencies.length > 0
+                                  ? "text-clay"
+                                  : "text-muted"
+                              }
+                            >
+                              {blockingDependencies.length > 0
+                                ? "Waiting for "
+                                : "After "}
+                              {dependencyTasks
+                                .map((dependency) => dependency.title)
+                                .join(", ")}
+                            </span>
                           )}
-                        >
-                          {fixedStatus}
+                          {dependencyTasks.length > 0 && fixedStatus && (
+                            <span className="text-muted"> · </span>
+                          )}
+                          {fixedStatus && (
+                            <span
+                              className={
+                                isFixedDayTask(task) && heat.missedFixedDay
+                                  ? "text-clay"
+                                  : "text-muted"
+                              }
+                            >
+                              {fixedStatus}
+                            </span>
+                          )}
                         </span>
                       )}
                     </Link>
@@ -485,7 +542,11 @@ export function RoomsHome({
                       aria-label={
                         canComplete
                           ? `Complete ${task.title}`
-                          : `${task.title} cannot be completed by you`
+                          : blockingDependencies.length > 0
+                            ? `${task.title} is waiting for ${blockingDependencies
+                                .map((dependency) => dependency.title)
+                                .join(", ")}`
+                            : `${task.title} cannot be completed by you`
                       }
                       className={cn(
                         "flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-secondary text-white shadow-soft transition-all hover:bg-secondary-ink disabled:opacity-40",
@@ -502,54 +563,133 @@ export function RoomsHome({
 
           {waitingTasks.length > 0 && (
             <div className="mt-3 rounded-2xl border border-secondary/20 bg-paper/60 px-3 py-2.5">
-              <p className="text-[11px] font-semibold text-secondary-ink">
-                More open work ({waitingTasks.length}) — beyond today’s{" "}
-                {windowMinutes} min plan
-              </p>
-              <ul className="mt-1.5 space-y-1">
-                {waitingTasks.map((task) => {
-                  const heat = taskHeat(task);
-                  const fixedStatus = fixedDayStatusLabel(task);
-                  return (
-                    <li
-                      key={task.id}
-                      className="flex items-center justify-between gap-2 text-[11px]"
-                    >
-                      <Link
-                        href={
-                          task.room_id
-                            ? `/app/areas/${task.room_id}`
-                            : "/app/areas/whole-house"
-                        }
-                        className="min-h-8 min-w-0 flex-1 truncate py-1 text-deep hover:underline"
-                      >
-                        {task.title}
-                        {fixedStatus && (
-                          <span
-                            className={cn(
-                              "ml-1.5 text-[10px] font-semibold",
-                              heat.missedFixedDay ? "text-clay" : "text-muted",
-                            )}
-                          >
-                            {fixedStatus}
-                          </span>
-                        )}
-                      </Link>
-                      <span
+              <button
+                type="button"
+                onClick={() => setShowMoreWork((value) => !value)}
+                aria-expanded={showMoreWork}
+                className="flex w-full items-center justify-between gap-2 text-left"
+              >
+                <span className="min-w-0">
+                  <span className="block text-[11px] font-semibold text-secondary-ink">
+                    More work needing attention ({waitingTasks.length}) — beyond
+                    today’s {windowMinutes} min plan
+                  </span>
+                  <span className="mt-0.5 block text-[10.5px] text-secondary">
+                    {showMoreWork
+                      ? "Tap to hide extra urgent jobs"
+                      : "Tap to see urgent jobs that don’t fit the time window"}
+                  </span>
+                </span>
+                <ChevronDown
+                  className={cn(
+                    "h-4 w-4 shrink-0 text-secondary transition-transform",
+                    showMoreWork && "rotate-180",
+                  )}
+                  aria-hidden="true"
+                />
+              </button>
+              {showMoreWork && (
+                <ul className="mt-2 space-y-1 border-t border-secondary/15 pt-2">
+                  {waitingTasks.map((task) => {
+                    const heat = taskHeat(task);
+                    const fixedStatus = fixedDayStatusLabel(task);
+                    const blockingDependencies = blockingDependencyTasks(
+                      task,
+                      tasks,
+                    );
+                    const dependencyTasks = taskDependencyTasks(task, tasks);
+                    const canComplete =
+                      canCompleteTask(member, household, task) &&
+                      blockingDependencies.length === 0;
+                    const finishing = completion.finishing.includes(task.id);
+                    return (
+                      <li
+                        key={task.id}
                         className={cn(
-                          "shrink-0 text-[10.5px] font-semibold",
-                          attentionTone(heat.score).text,
+                          "flex items-center gap-2 rounded-xl px-1 py-1.5 text-[11px] transition-opacity",
+                          finishing && "opacity-60",
                         )}
                       >
-                        {heat.label}
-                      </span>
-                      <span className="shrink-0 text-[10.5px] tabular-nums text-muted">
-                        {formatMinutes(effectiveDuration(task))} · {task.points}p
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
+                        <Link
+                          href={
+                            task.room_id
+                              ? `/app/areas/${task.room_id}`
+                              : "/app/areas/whole-house"
+                          }
+                          className="min-h-8 min-w-0 flex-1 truncate py-1 text-deep hover:underline"
+                        >
+                          {task.title}
+                          {dependencyTasks.length > 0 && (
+                            <span
+                              className={cn(
+                                "ml-1.5 text-[10px] font-semibold",
+                                blockingDependencies.length > 0
+                                  ? "text-clay"
+                                  : "text-muted",
+                              )}
+                            >
+                              {blockingDependencies.length > 0
+                                ? "Waiting for "
+                                : "After "}
+                              {dependencyTasks
+                                .map((dependency) => dependency.title)
+                                .join(", ")}
+                            </span>
+                          )}
+                          {fixedStatus && (
+                            <span
+                              className={cn(
+                                "ml-1.5 text-[10px] font-semibold",
+                                heat.missedFixedDay
+                                  ? "text-clay"
+                                  : "text-muted",
+                              )}
+                            >
+                              {fixedStatus}
+                            </span>
+                          )}
+                        </Link>
+                        <span
+                          className={cn(
+                            "hidden shrink-0 text-[10.5px] font-semibold sm:inline",
+                            attentionTone(heat.score).text,
+                          )}
+                        >
+                          {heat.label}
+                        </span>
+                        <span className="shrink-0 text-[10.5px] tabular-nums text-muted">
+                          {formatMinutes(effectiveDuration(task))} ·{" "}
+                          {task.points}p
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => complete(task)}
+                          disabled={!canComplete || finishing}
+                          aria-label={
+                            canComplete
+                              ? `Complete ${task.title}`
+                              : blockingDependencies.length > 0
+                                ? `${task.title} is waiting for ${blockingDependencies
+                                    .map((dependency) => dependency.title)
+                                    .join(", ")}`
+                                : `${task.title} cannot be completed by you`
+                          }
+                          className={cn(
+                            "flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-secondary text-white shadow-soft transition-all hover:bg-secondary-ink disabled:opacity-40",
+                            finishing && "animate-star",
+                          )}
+                        >
+                          <Check
+                            className="h-3 w-3"
+                            strokeWidth={3}
+                            aria-hidden="true"
+                          />
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
             </div>
           )}
 
@@ -656,9 +796,9 @@ export function RoomsHome({
               value={query}
               autoFocus
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search areas…"
+              placeholder="Search areas or tasks…"
               className={cn(inputClass, "pl-10 pr-12")}
-              aria-label="Search areas"
+              aria-label="Search areas and tasks"
             />
             <button
               type="button"
@@ -677,7 +817,7 @@ export function RoomsHome({
             type="button"
             onClick={() => setSearchOpen(true)}
             className="flex h-11 w-11 items-center justify-center rounded-full bg-teal text-white shadow-soft transition-colors hover:bg-[#557d7f]"
-            aria-label="Search areas"
+            aria-label="Search areas and tasks"
           >
             <Search className="h-4 w-4" />
           </button>
@@ -705,17 +845,113 @@ export function RoomsHome({
       </div>
       )}
 
-      {roomRows.length === 0 && wholeHouseTasks.length === 0 ? (
-        query ? (
-          <Card className="p-6">
-            <EmptyState
-              title="No matching areas"
-              description="Try another area name or clear your search."
-            />
-          </Card>
-        ) : (
-          <QuickStart householdName={householdName} />
-        )
+      {query.trim() ? (
+        <div className="space-y-4 pb-16 sm:pb-0">
+          {matchingTasks.length > 0 && (
+            <section className="space-y-2">
+              <div className="flex items-baseline justify-between gap-2 px-1">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">
+                  Matching tasks
+                </p>
+                <p className="text-[10.5px] text-muted">
+                  {matchingTasks.length} found
+                </p>
+              </div>
+              <div className="space-y-2">
+                {matchingTasks.map((task) => {
+                  const done = task.status === "done";
+                  const heat = taskHeat(task);
+                  return (
+                    <Link
+                      key={task.id}
+                      href={
+                        task.room_id
+                          ? `/app/areas/${task.room_id}`
+                          : "/app/areas/whole-house"
+                      }
+                      className="group flex items-center gap-3 rounded-2xl border border-line bg-paper px-3.5 py-3 shadow-soft transition-all hover:border-seaglass"
+                    >
+                      <span
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-wash text-[16px]"
+                        aria-hidden="true"
+                      >
+                        {task.room?.emoji ?? "🏠"}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span
+                          className={cn(
+                            "block truncate text-[13px] font-semibold text-deep",
+                            done && "text-muted line-through",
+                          )}
+                        >
+                          {task.title}
+                        </span>
+                        <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[10.5px] text-muted">
+                          <span>{task.room?.name ?? "Whole house"}</span>
+                          {task.assignees.length > 0 && (
+                            <>
+                              <span className="h-0.5 w-0.5 rounded-full bg-seaglass" />
+                              <span className="truncate">
+                                {task.assignees
+                                  .map((person) => person.display_name)
+                                  .join(", ")}
+                              </span>
+                            </>
+                          )}
+                          <span className="h-0.5 w-0.5 rounded-full bg-seaglass" />
+                          <span>
+                            {formatMinutes(effectiveDuration(task))} ·{" "}
+                            {task.points}p
+                          </span>
+                        </span>
+                      </span>
+                      <span
+                        className={cn(
+                          "shrink-0 text-[10.5px] font-semibold",
+                          done
+                            ? "text-muted"
+                            : attentionTone(heat.score).text,
+                        )}
+                      >
+                        {done ? "Done" : heat.label}
+                      </span>
+                      <ChevronRight
+                        className="h-4 w-4 shrink-0 text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-deep"
+                        aria-hidden="true"
+                      />
+                    </Link>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          {roomRows.length > 0 && (
+            <div className="space-y-2.5">
+              {roomRows.map(({ room, openCount, heat }) => (
+                <RoomRow
+                  key={room.id}
+                  href={`/app/areas/${room.id}`}
+                  emoji={room.emoji}
+                  name={room.name}
+                  openCount={openCount}
+                  score={heat.score}
+                />
+              ))}
+            </div>
+          )}
+
+          {matchingTasks.length === 0 && roomRows.length === 0 && (
+            <Card className="p-6">
+              <EmptyState
+                title="No matching areas or tasks"
+                description="Try another area or task name, or clear your search."
+              />
+            </Card>
+          )}
+        </div>
+      ) : roomRows.length === 0 && wholeHouseTasks.length === 0 ? (
+        <QuickStart householdName={householdName} />
       ) : (
         <div className="space-y-2.5 pb-16 sm:pb-0">
           {roomRows.map(({ room, openCount, heat }) => (
@@ -729,7 +965,7 @@ export function RoomsHome({
             />
           ))}
 
-          {wholeHouseTasks.length > 0 && !query.trim() && (
+          {wholeHouseTasks.length > 0 && (
             <RoomRow
               href="/app/areas/whole-house"
               emoji="🏠"

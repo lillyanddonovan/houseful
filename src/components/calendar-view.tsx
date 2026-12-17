@@ -35,6 +35,7 @@ import { canCompleteTask } from "@/lib/permissions";
 import type { Household, HouseholdMember, Task } from "@/lib/types";
 import {
   addDays,
+  blockingDependencyTasks,
   buildShortlist,
   cn,
   daysBetween,
@@ -47,6 +48,7 @@ import {
   isFixedDayTask,
   startOfToday,
   startOfWeek,
+  taskDependencyTasks,
   taskHeat,
   toDateKey,
   DEFAULT_TASK_VIEW,
@@ -341,7 +343,11 @@ export function CalendarView({
             .map((person) => firstName(person.display_name))
             .join(", ")}`
         : "Unassigned";
-    const canComplete = canCompleteTask(member, household, task);
+    const blockingDependencies = blockingDependencyTasks(task, tasks);
+    const dependencyTasks = taskDependencyTasks(task, tasks);
+    const canComplete =
+      canCompleteTask(member, household, task) &&
+      blockingDependencies.length === 0;
     const finishing = completion.finishing.includes(task.id);
     const fixedCommitment = fixedDayCommitmentLabel(task);
     const fixedStatus = fixedDayStatusLabel(task);
@@ -371,6 +377,17 @@ export function CalendarView({
             )}
           >
             {fixedStatus ?? fixedCommitment}
+          </p>
+        )}
+        {dependencyTasks.length > 0 && (
+          <p
+            className={cn(
+              "truncate font-semibold",
+              blockingDependencies.length > 0 ? "text-clay" : "text-muted",
+            )}
+          >
+            {blockingDependencies.length > 0 ? "Waiting for " : "After "}
+            {dependencyTasks.map((dependency) => dependency.title).join(", ")}
           </p>
         )}
         {moved && (
@@ -766,7 +783,9 @@ export function CalendarView({
                       )}
                     >
                       {(() => {
-                        const canComplete = canCompleteTask(member, household, task);
+                        const canComplete =
+                          canCompleteTask(member, household, task) &&
+                          blockingDependencyTasks(task, tasks).length === 0;
                         return (
                           <button
                             type="button"
@@ -912,7 +931,9 @@ export function CalendarView({
                         {formatMinutes(effectiveDuration(task))}
                       </span>
                       {(() => {
-                        const canComplete = canCompleteTask(member, household, task);
+                        const canComplete =
+                          canCompleteTask(member, household, task) &&
+                          blockingDependencyTasks(task, tasks).length === 0;
                         return (
                           <button
                             type="button"

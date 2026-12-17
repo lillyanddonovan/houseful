@@ -51,6 +51,7 @@ import {
 import type { Household, HouseholdMember, Room, Task } from "@/lib/types";
 import {
   DEFAULT_TASK_VIEW,
+  blockingDependencyTasks,
   cn,
   effectiveDuration,
   expectedDueDateKey,
@@ -64,6 +65,7 @@ import {
   seasonMonths,
   seasonalLabel,
   sortByHeat,
+  taskDependencyTasks,
   taskFrequencyLabel,
   taskHeat,
   tasksForView,
@@ -74,12 +76,14 @@ import { suggestionForRoomName } from "@/lib/room-catalog";
 
 function RoomTaskCard({
   task,
+  allTasks,
   household,
   currentMember,
   members,
   onEdit,
 }: {
   task: Task;
+  allTasks: Task[];
   household: Household;
   currentMember: HouseholdMember;
   members: HouseholdMember[];
@@ -92,7 +96,10 @@ function RoomTaskCard({
   const isDone = task.status === "done";
   const heat = taskHeat(task);
   const tone = attentionTone(heat.score);
-  const canComplete = canCompleteTask(currentMember, household, task);
+  const canCompletePermission = canCompleteTask(currentMember, household, task);
+  const blockingDependencies = blockingDependencyTasks(task, allTasks);
+  const dependencyTasks = taskDependencyTasks(task, allTasks);
+  const canComplete = canCompletePermission && blockingDependencies.length === 0;
   const canEdit = canEditTask(currentMember, household, task, currentMember.user_id ?? "");
   const months = seasonMonths(task.notes);
   const fixedCommitment = fixedDayCommitmentLabel(task);
@@ -119,7 +126,17 @@ function RoomTaskCard({
           type="button"
           onClick={complete}
           disabled={pending || isDone || !canComplete}
-          aria-label={isDone ? `${task.title} completed` : `Complete ${task.title}`}
+          aria-label={
+            isDone
+              ? `${task.title} completed`
+              : canComplete
+                ? `Complete ${task.title}`
+                : blockingDependencies.length > 0
+                  ? `${task.title} is waiting for ${blockingDependencies
+                      .map((dependency) => dependency.title)
+                      .join(", ")}`
+                  : `Complete ${task.title}`
+          }
           className={cn(
             "tap-target mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 transition-colors",
             isDone
@@ -180,6 +197,24 @@ function RoomTaskCard({
                     >
                       <CalendarDays className="h-3 w-3" />
                       {fixedStatus ?? fixedCommitment}
+                    </span>
+                  </>
+                )}
+                {!isDone && dependencyTasks.length > 0 && (
+                  <>
+                    <span className="h-0.5 w-0.5 rounded-full bg-seaglass" />
+                    <span
+                      className={cn(
+                        "inline-flex items-center gap-1 font-semibold",
+                        blockingDependencies.length > 0
+                          ? "text-clay"
+                          : "text-muted",
+                      )}
+                    >
+                      {blockingDependencies.length > 0 ? "Waiting for " : "After "}
+                      {dependencyTasks
+                        .map((dependency) => dependency.title)
+                        .join(", ")}
                     </span>
                   </>
                 )}
@@ -275,6 +310,7 @@ function RoomTaskCard({
 export function RoomDetailView({
   room,
   tasks,
+  allTasks,
   rooms,
   members,
   household,
@@ -282,11 +318,13 @@ export function RoomDetailView({
 }: {
   room: Room | null;
   tasks: Task[];
+  allTasks?: Task[];
   rooms: Room[];
   members: HouseholdMember[];
   household: Household;
   currentMember: HouseholdMember;
 }) {
+  const householdTasks = allTasks ?? tasks;
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Task | undefined>(undefined);
   const [showCompleted, setShowCompleted] = useState(false);
@@ -510,6 +548,7 @@ export function RoomDetailView({
                   <RoomTaskCard
                     key={task.id}
                     task={task}
+                    allTasks={householdTasks}
                     household={household}
                     currentMember={currentMember}
                     members={members}
@@ -542,6 +581,7 @@ export function RoomDetailView({
                 <RoomTaskCard
                   key={task.id}
                   task={task}
+                  allTasks={householdTasks}
                   household={household}
                   currentMember={currentMember}
                   members={members}
@@ -637,6 +677,7 @@ export function RoomDetailView({
           rooms={rooms}
           currentMember={currentMember}
           defaultRoomId={room?.id}
+          dependencyOptions={householdTasks}
           onDone={() => setModalOpen(false)}
         />
       </Modal>

@@ -630,6 +630,9 @@ const SEASON_MARKER = /\[\[season:([0-9,]*)\]\]/;
 const SNOOZE_MARKER = /\[\[snooze:(\d{4}-\d{2}-\d{2})\]\]/;
 const FEED_MARKER = /\[\[feed:(on|off)\]\]/;
 const DUE_MARKER = /\[\[due:(\d{4}-\d{2}-\d{2})\]\]/;
+const DEPENDS_MARKER = /\[\[after:([A-Za-z0-9_,-]+)\]\]/;
+
+const DEPENDENCY_ID = /^[A-Za-z0-9_-]+$/;
 
 export const MONTH_LABELS = [
   "Jan",
@@ -653,6 +656,7 @@ export function cleanNotes(notes: string | null | undefined) {
     .replace(SNOOZE_MARKER, "")
     .replace(FEED_MARKER, "")
     .replace(DUE_MARKER, "")
+    .replace(DEPENDS_MARKER, "")
     .replace(/[ \t]+\n/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
@@ -695,6 +699,42 @@ export function snoozedUntil(notes: string | null | undefined) {
   return match ? match[1] : null;
 }
 
+/** Task ids that must be completed before this responsibility can be finished. */
+export function dependencyIds(notes: string | null | undefined) {
+  if (!notes) return [] as string[];
+  const match = notes.match(DEPENDS_MARKER);
+  if (!match) return [] as string[];
+  const ids: string[] = [];
+  for (const raw of match[1].split(",")) {
+    const id = raw.trim();
+    if (!id || !DEPENDENCY_ID.test(id) || ids.includes(id)) continue;
+    ids.push(id);
+  }
+  return ids;
+}
+
+/** The dependency tasks that still exist in the loaded household task list. */
+export function taskDependencyTasks(task: Task, allTasks: Task[]) {
+  const ids = dependencyIds(task.notes);
+  if (ids.length === 0) return [] as Task[];
+  const byId = new Map(allTasks.map((item) => [item.id, item]));
+  return ids
+    .map((id) => byId.get(id))
+    .filter((item): item is Task => Boolean(item));
+}
+
+/** Dependencies that are still open and therefore block completion. */
+export function blockingDependencyTasks(task: Task, allTasks: Task[]) {
+  if (task.status === "done") return [] as Task[];
+  return taskDependencyTasks(task, allTasks).filter(
+    (dependency) => dependency.status !== "done",
+  );
+}
+
+export function isTaskBlocked(task: Task, allTasks: Task[]) {
+  return blockingDependencyTasks(task, allTasks).length > 0;
+}
+
 export function isSnoozed(task: Task, reference = new Date()) {
   const until = snoozedUntil(task.notes);
   return until ? until >= toDateKey(reference) : false;
@@ -707,6 +747,7 @@ export function composeTaskNotes(
     snoozedUntil?: string | null;
     shareToFeed?: boolean;
     delayedFromDue?: string | null;
+    dependsOn?: string[];
   },
 ) {
   const base = cleanNotes(notes) ?? "";
@@ -719,6 +760,15 @@ export function composeTaskNotes(
   }
   if (meta.delayedFromDue) {
     parts.push(`[[due:${meta.delayedFromDue}]]`);
+  }
+  if (meta.dependsOn && meta.dependsOn.length > 0) {
+    const ids: string[] = [];
+    for (const raw of meta.dependsOn) {
+      const id = raw.trim();
+      if (!id || !DEPENDENCY_ID.test(id) || ids.includes(id)) continue;
+      ids.push(id);
+    }
+    if (ids.length > 0) parts.push(`[[after:${ids.join(",")}]]`);
   }
   if (meta.shareToFeed === false) {
     parts.push("[[feed:off]]");
