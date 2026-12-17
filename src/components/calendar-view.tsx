@@ -40,8 +40,11 @@ import {
   daysBetween,
   effectiveDuration,
   firstName,
+  fixedDayCommitmentLabel,
+  fixedDayStatusLabel,
   formatDateTime,
   formatMinutes,
+  isFixedDayTask,
   startOfToday,
   startOfWeek,
   taskHeat,
@@ -232,6 +235,8 @@ export function CalendarView({
 
   const startPress =
     (task: Task, dayKey: string) => (event: ReactPointerEvent) => {
+      // Fixed-day commitments stay on their required day and cannot be dragged.
+      if (isFixedDayTask(task)) return;
       if (event.pointerType === "mouse" && event.button !== 0) return;
       suppressClick.current = false;
       clearPress();
@@ -286,6 +291,10 @@ export function CalendarView({
 
   const moveTo = (dateKey: string) => {
     if (!moving) return;
+    if (isFixedDayTask(moving.task)) {
+      setMoving(null);
+      return;
+    }
     if (dateKey === moving.fromKey) {
       setMoving(null);
       return;
@@ -334,6 +343,9 @@ export function CalendarView({
         : "Unassigned";
     const canComplete = canCompleteTask(member, household, task);
     const finishing = completion.finishing.includes(task.id);
+    const fixedCommitment = fixedDayCommitmentLabel(task);
+    const fixedStatus = fixedDayStatusLabel(task);
+    const fixedTask = isFixedDayTask(task);
     return (
       <div className="mt-1 rounded-lg border border-line bg-paper px-2 py-1.5 text-[10.5px] leading-4 text-muted">
         <p className="flex flex-wrap items-center gap-x-1.5 text-deep">
@@ -351,6 +363,16 @@ export function CalendarView({
             ? ` · last done ${formatDateTime(task.last_completed_at)}`
             : " · not done yet"}
         </p>
+        {fixedCommitment && (
+          <p
+            className={cn(
+              "truncate font-semibold",
+              heat.missedFixedDay ? "text-clay" : "text-deep",
+            )}
+          >
+            {fixedStatus ?? fixedCommitment}
+          </p>
+        )}
         {moved && (
           <p className="text-teal">
             Balanced onto this day to keep the week even.
@@ -375,7 +397,7 @@ export function CalendarView({
           >
             Mark done
           </button>
-          {fromKey !== todayKeyString && (
+          {!fixedTask && fromKey !== todayKeyString && (
             <button
               type="button"
               onClick={() => reschedule(task, todayKeyString)}
@@ -385,7 +407,7 @@ export function CalendarView({
               Move to today
             </button>
           )}
-          {fromKey !== tomorrowKeyString && (
+          {!fixedTask && fromKey !== tomorrowKeyString && (
             <button
               type="button"
               onClick={() => reschedule(task, tomorrowKeyString)}
@@ -395,21 +417,23 @@ export function CalendarView({
               Move to tomorrow
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => {
-              if (moving?.task.id === task.id) {
-                setMoving(null);
-                return;
-              }
-              setMessage(null);
-              setMoving({ task, fromKey });
-            }}
-            disabled={pending}
-            className="font-semibold text-teal hover:underline disabled:opacity-50"
-          >
-            {moving?.task.id === task.id ? "Cancel move" : "Pick another day…"}
-          </button>
+          {!fixedTask && (
+            <button
+              type="button"
+              onClick={() => {
+                if (moving?.task.id === task.id) {
+                  setMoving(null);
+                  return;
+                }
+                setMessage(null);
+                setMoving({ task, fromKey });
+              }}
+              disabled={pending}
+              className="font-semibold text-teal hover:underline disabled:opacity-50"
+            >
+              {moving?.task.id === task.id ? "Cancel move" : "Pick another day…"}
+            </button>
+          )}
           <span
             className={cn(
               "ml-auto h-1.5 w-6 rounded-full",

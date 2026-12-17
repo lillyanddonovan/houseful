@@ -40,36 +40,20 @@ import {
   attentionLabel,
   buildShortlist,
   cn,
-  daysBetween,
   effectiveDuration,
+  fixedDayStatusLabel,
   formatMinutes,
   formatPoints,
   isCompletedThisWeek,
+  isFixedDayTask,
   roomHeat,
   sortByPriority,
   startOfWeek,
   taskHeat,
-  toDateKey,
   todayKey,
 } from "@/lib/utils";
 
 type SortMode = "attention" | "name" | "tasks";
-
-/**
- * The home list is a "what actually needs doing" list, not a full chore
- * catalogue. Red/orange work makes the cut, and anything past its due day is
- * included even when a long rhythm would otherwise keep its score lower.
- */
-const URGENT_HEAT = 65;
-
-function needsTodayList(task: Task) {
-  const heat = taskHeat(task);
-  return (
-    heat.daysOverdue > 0 ||
-    heat.score >= URGENT_HEAT ||
-    task.due_date === todayKey()
-  );
-}
 
 function RoomRow({
   href,
@@ -163,19 +147,7 @@ export function RoomsHome({
   const [addingAnother, startAddAnother] = useTransition();
   // "Add another today" is an explicit opt-in: it raises the first-week cap by
   // one so the extra job appears, instead of the list quietly refilling.
-  const [extraToday, setExtraToday] = useState(0);
   const [extraTaskIds, setExtraTaskIds] = useState<string[]>([]);
-
-  const setupDays = useMemo(() => {
-    if (!household.setup_completed_at) return null;
-    return daysBetween(
-      toDateKey(new Date(household.setup_completed_at)),
-      todayKey(),
-    );
-  }, [household.setup_completed_at]);
-  // The first week is deliberately capped at three jobs a day. Later days are
-  // already spread by the setup schedule, so the list can grow naturally.
-  const firstWeek = setupDays !== null && setupDays >= 0 && setupDays < 7;
 
   const chooseWindow = (minutes: number) => {
     setMessage(null);
@@ -226,39 +198,9 @@ export function RoomsHome({
 
   // The Today card is the first to-do list people see, so completions are
   // optimistic: the row leaves the list after a short strike-through beat and
-  // an Undo toast appears.
-  const urgentSelected = useMemo(
-    () => shortlist.selected.filter(needsTodayList),
-    [shortlist.selected],
-  );
-  const urgentWaiting = useMemo(
-    () => shortlist.waiting.filter(needsTodayList),
-    [shortlist.waiting],
-  );
-
-  // The cap counts what has already been ticked off today, so finishing the
-  // first three does not silently pull the fourth urgent job onto the list.
-  const doneToday = useMemo(() => {
-    const today = todayKey();
-    const doneIds = new Set(
-      tasks
-        .filter(
-          (task) =>
-            task.status === "done" &&
-            task.completed_by === member.id &&
-            task.completed_at &&
-            toDateKey(new Date(task.completed_at)) === today,
-        )
-        .map((task) => task.id),
-    );
-    for (const id of completion.optimisticDone) doneIds.add(id);
-    return doneIds.size;
-  }, [tasks, member.id, completion.optimisticDone]);
-
-  const focusLimit = firstWeek
-    ? Math.max(0, 3 + extraToday - doneToday)
-    : undefined;
-
+  // an Undo toast appears. Every outstanding responsibility is eligible,
+  // regardless of its scheduled date; the priority ordering decides what
+  // appears first and the time window decides how many fit.
   const focusTasks = useMemo(() => {
     const openById = new Map(
       [...shortlist.selected, ...shortlist.waiting].map((task) => [
@@ -269,25 +211,37 @@ export function RoomsHome({
     const explicitlyAdded = extraTaskIds
       .map((id) => openById.get(id))
       .filter((task): task is Task => Boolean(task));
-    const combined = [...urgentSelected];
+    const combined = [...shortlist.selected];
     for (const task of explicitlyAdded) {
       if (!combined.some((item) => item.id === task.id)) combined.push(task);
     }
-    return sortByPriority(combined)
-      .filter((task) => !completion.optimisticDone.includes(task.id))
-      .slice(0, focusLimit);
+    return sortByPriority(combined).filter(
+      (task) => !completion.optimisticDone.includes(task.id),
+    );
   }, [
-    urgentSelected,
     shortlist.selected,
     shortlist.waiting,
     extraTaskIds,
     completion.optimisticDone,
-    focusLimit,
   ]);
+
+  const showIds = useMemo(
+    () => new Set(focusTasks.map((task) => task.id)),
+    [focusTasks],
+  );
+  const waitingTasks = useMemo(
+    () =>
+      sortByPriority(shortlist.waiting).filter(
+        (task) =>
+          !showIds.has(task.id) &&
+          !completion.optimisticDone.includes(task.id),
+      ),
+    [shortlist.waiting, showIds, completion.optimisticDone],
+  );
 
   const addAnotherCandidate = useMemo(() => {
     const shown = new Set(focusTasks.map((task) => task.id));
-    const pool = [...shortlist.selected, ...shortlist.waiting];
+    const pool = sortByPriority([...shortlist.selected, ...shortlist.waiting]);
     const seen = new Set<string>();
 
     return (
@@ -311,15 +265,19 @@ export function RoomsHome({
     const task = addAnotherCandidate;
     setMessage(null);
     startAddAnother(async () => {
-      const result = await rescheduleTaskAction(task.id, todayKey());
-      if (result?.error) {
-        setMessage(result.error);
-        return;
+      // Fixed-day commitments stay tied to their day, but already remain
+      // eligible for Today's list because outstanding work is never filtered
+      // out by its original due date.
+      if (!isFixedDayTask(task)) {
+        const result = await rescheduleTaskAction(task.id, todayKey());
+        if (result?.error) {
+          setMessage(result.error);
+          return;
+        }
       }
       setExtraTaskIds((current) =>
         current.includes(task.id) ? current : [...current, task.id],
       );
-      setExtraToday((current) => current + 1);
       router.refresh();
     });
   };
@@ -395,9 +353,9 @@ export function RoomsHome({
                   ? `${focusTasks.length} ${
                       focusTasks.length === 1 ? "job" : "jobs"
                     } · ${formatMinutes(focusMinutes)}`
-                  : urgentWaiting.length > 0
-                    ? `Urgent jobs need more than ${windowMinutes} min.`
-                    : "Nothing urgent right now."}
+                  : waitingTasks.length > 0
+                    ? `No job fits in ${windowMinutes} min today.`
+                    : "Nothing open right now."}
               </p>
             </div>
             <ButtonLink
@@ -438,13 +396,15 @@ export function RoomsHome({
           </p>
 
           {focusTasks.length === 0 ? (
-            urgentWaiting.length === 0 && addAnotherCandidate ? (
-              <div className="mt-4 rounded-2xl border border-dashed border-secondary/30 bg-paper/60 px-3.5 py-4">
-                <p className="text-[11.5px] leading-5 text-secondary-ink">
-                  {doneToday > 0
+            <div className="mt-4 rounded-2xl border border-dashed border-secondary/30 bg-paper/60 px-3.5 py-4">
+              <p className="text-[11.5px] leading-5 text-secondary-ink">
+                {waitingTasks.length > 0
+                  ? `Nothing fits in ${windowMinutes} minutes today. Add the most pressing job or choose a longer window.`
+                  : today && today.completed.length > 0
                     ? "Today’s list is done. Want one more?"
-                    : "Nothing urgent right now. Add the most pressing job anyway?"}
-                </p>
+                    : "Nothing open on your list right now. Add the most pressing job anyway?"}
+              </p>
+              {addAnotherCandidate && (
                 <button
                   type="button"
                   onClick={addAnotherToToday}
@@ -454,19 +414,15 @@ export function RoomsHome({
                   <Plus className="h-3.5 w-3.5" />
                   {addingAnother ? "Adding…" : "Add another today"}
                 </button>
-              </div>
-            ) : (
-              <p className="mt-4 rounded-2xl border border-dashed border-secondary/30 bg-paper/60 px-3.5 py-4 text-[11.5px] leading-5 text-secondary-ink">
-                {urgentWaiting.length > 0
-                  ? `Today’s jobs take longer than ${windowMinutes} minutes. Try a bigger time window.`
-                  : "Nothing urgent right now. Calmer jobs can wait until they come up."}
-              </p>
-            )
+              )}
+            </div>
           ) : (
             <ul className="mt-4 space-y-2">
               {focusTasks.map((task) => {
                 const canComplete = canCompleteTask(member, household, task);
                 const finishing = completion.finishing.includes(task.id);
+                const heat = taskHeat(task);
+                const fixedStatus = fixedDayStatusLabel(task);
                 return (
                   <li
                     key={task.id}
@@ -487,14 +443,38 @@ export function RoomsHome({
                           ? `/app/areas/${task.room_id}`
                           : "/app/areas/whole-house"
                       }
+                      className="inline-flex min-h-11 min-w-0 flex-1 flex-col justify-center text-left text-[13px] text-deep transition-all duration-300 hover:underline sm:min-h-0"
+                    >
+                      <span
+                        className={cn(
+                          "truncate font-medium",
+                          finishing &&
+                            "line-through decoration-secondary decoration-2",
+                        )}
+                      >
+                        {task.title}
+                      </span>
+                      {fixedStatus && (
+                        <span
+                          className={cn(
+                            "mt-0.5 truncate text-[10px] font-semibold leading-4",
+                            isFixedDayTask(task) && heat.missedFixedDay
+                              ? "text-clay"
+                              : "text-muted",
+                          )}
+                        >
+                          {fixedStatus}
+                        </span>
+                      )}
+                    </Link>
+                    <span
                       className={cn(
-                        "inline-flex min-h-11 min-w-0 flex-1 items-center truncate text-[13px] text-deep transition-all duration-300 hover:underline sm:min-h-0",
-                        finishing &&
-                          "line-through decoration-secondary decoration-2",
+                        "hidden shrink-0 text-[10.5px] font-semibold sm:inline",
+                        attentionTone(heat.score).text,
                       )}
                     >
-                      {task.title}
-                    </Link>
+                      {heat.label}
+                    </span>
                     <span className="shrink-0 text-[11px] tabular-nums text-muted">
                       {formatMinutes(effectiveDuration(task))} · {task.points}p
                     </span>
@@ -520,20 +500,86 @@ export function RoomsHome({
             </ul>
           )}
 
+          {waitingTasks.length > 0 && (
+            <div className="mt-3 rounded-2xl border border-secondary/20 bg-paper/60 px-3 py-2.5">
+              <p className="text-[11px] font-semibold text-secondary-ink">
+                More open work ({waitingTasks.length}) — beyond today’s{" "}
+                {windowMinutes} min plan
+              </p>
+              <ul className="mt-1.5 space-y-1">
+                {waitingTasks.map((task) => {
+                  const heat = taskHeat(task);
+                  const fixedStatus = fixedDayStatusLabel(task);
+                  return (
+                    <li
+                      key={task.id}
+                      className="flex items-center justify-between gap-2 text-[11px]"
+                    >
+                      <Link
+                        href={
+                          task.room_id
+                            ? `/app/areas/${task.room_id}`
+                            : "/app/areas/whole-house"
+                        }
+                        className="min-h-8 min-w-0 flex-1 truncate py-1 text-deep hover:underline"
+                      >
+                        {task.title}
+                        {fixedStatus && (
+                          <span
+                            className={cn(
+                              "ml-1.5 text-[10px] font-semibold",
+                              heat.missedFixedDay ? "text-clay" : "text-muted",
+                            )}
+                          >
+                            {fixedStatus}
+                          </span>
+                        )}
+                      </Link>
+                      <span
+                        className={cn(
+                          "shrink-0 text-[10.5px] font-semibold",
+                          attentionTone(heat.score).text,
+                        )}
+                      >
+                        {heat.label}
+                      </span>
+                      <span className="shrink-0 text-[10.5px] tabular-nums text-muted">
+                        {formatMinutes(effectiveDuration(task))} · {task.points}p
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
+
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
             <p className="text-[11px] text-secondary-ink">
               {formatPoints(focusPoints)} pts on today’s list
-              {urgentWaiting.length > 0
-                ? ` · ${urgentWaiting.length} more waiting for a longer window`
+              {waitingTasks.length > 0
+                ? ` · ${waitingTasks.length} more open not fitting ${windowMinutes} min`
                 : ""}
             </p>
-            <Link
-              href="/app/calendar?mode=week"
-              className="inline-flex min-h-11 items-center gap-1 text-[11.5px] font-semibold text-secondary hover:underline sm:min-h-8"
-            >
-              <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
-              Move jobs
-            </Link>
+            <div className="flex flex-wrap items-center gap-2">
+              {focusTasks.length > 0 && addAnotherCandidate && (
+                <button
+                  type="button"
+                  onClick={addAnotherToToday}
+                  disabled={addingAnother}
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-secondary/30 bg-paper px-3 text-[11.5px] font-semibold text-secondary-ink transition-colors hover:bg-paper/80 disabled:opacity-60 sm:min-h-8"
+                >
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  {addingAnother ? "Adding…" : "Add another today"}
+                </button>
+              )}
+              <Link
+                href="/app/calendar?mode=week"
+                className="inline-flex min-h-11 items-center gap-1 text-[11.5px] font-semibold text-secondary hover:underline sm:min-h-8"
+              >
+                <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
+                Move jobs
+              </Link>
+            </div>
           </div>
 
           <p className="mt-1.5 text-[11px] text-secondary-ink">

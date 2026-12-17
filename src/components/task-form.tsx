@@ -44,6 +44,8 @@ import {
   cleanNotes,
   cn,
   composeTaskNotes,
+  fixedDayCommitmentLabel,
+  fixedDayStatusLabel,
   formatDate,
   frequencyLabel,
   MONTH_LABELS,
@@ -185,6 +187,14 @@ export function TaskForm({
     setDueDate(nextScheduledDate(new Date(), weekday, null, true) ?? "");
   };
 
+  const toggleFixedDay = (enabled: boolean) => {
+    if (!enabled) {
+      setFreqWeekday(null);
+      return;
+    }
+    chooseWeekday(freqWeekday ?? new Date().getDay());
+  };
+
   const chooseMonthday = (value: number | "") => {
     setFreqMonthday(value);
     if (value === "") return;
@@ -298,6 +308,11 @@ export function TaskForm({
                     task.frequency_monthday,
                   )}
             </p>
+            {fixedDayCommitmentLabel(task) && (
+              <p className="mt-1 text-[10.5px] font-semibold text-teal">
+                {fixedDayStatusLabel(task) ?? fixedDayCommitmentLabel(task)}
+              </p>
+            )}
           </div>
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">
@@ -715,48 +730,85 @@ export function TaskForm({
             </div>
 
             <div className="mt-4 rounded-xl border border-line bg-paper p-3">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-muted">
-                  Set day{" "}
-                  <span className="font-medium normal-case tracking-normal text-muted/80">
-                    optional
+              <label
+                htmlFor="task-fixed-day"
+                className="flex cursor-pointer items-start gap-2.5"
+              >
+                <input
+                  id="task-fixed-day"
+                  type="checkbox"
+                  checked={freqWeekday !== null}
+                  onChange={(event) => toggleFixedDay(event.target.checked)}
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-[#2f625f]"
+                />
+                <span className="min-w-0">
+                  <span className="flex items-center gap-1.5 text-[11px] font-semibold text-deep">
+                    <CalendarDays className="h-3.5 w-3.5 text-teal" />
+                    Must be done on a specific day
                   </span>
-                </p>
-                {(freqWeekday !== null || freqMonthday !== "") && (
-                  <button
-                    type="button"
-                    onClick={clearSetDay}
-                    className="text-[10px] font-semibold text-teal hover:text-deep"
-                  >
-                    Any day
-                  </button>
-                )}
-              </div>
+                  <span className="mt-0.5 block text-[10px] leading-4 text-muted">
+                    Keeps this job tied to its weekday. If that day passes, it
+                    stays on your list as missed until someone completes it,
+                    and the next one keeps the same day.
+                  </span>
+                </span>
+              </label>
 
-              <div className="mt-2.5 flex flex-wrap gap-1.5">
-                {WEEKDAY_OPTIONS.map((day) => {
-                  const active = freqWeekday === day.value;
-                  return (
+              {freqWeekday !== null && (
+                <div className="mt-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-muted">
+                      Required weekday
+                    </p>
                     <button
-                      key={day.value}
                       type="button"
-                      onClick={() => chooseWeekday(day.value)}
-                      aria-pressed={active}
-                      className={cn(
-                        "min-w-10 rounded-lg px-2 py-1.5 text-[10.5px] font-semibold transition-colors",
-                        active
-                          ? "bg-teal text-white"
-                          : "bg-wash text-muted hover:text-deep",
-                      )}
+                      onClick={() => setFreqWeekday(null)}
+                      className="text-[10px] font-semibold text-teal hover:text-deep"
                     >
-                      {day.short}
+                      Turn off
                     </button>
-                  );
-                })}
-              </div>
+                  </div>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {WEEKDAY_OPTIONS.map((day) => {
+                      const active = freqWeekday === day.value;
+                      return (
+                        <button
+                          key={day.value}
+                          type="button"
+                          onClick={() => chooseWeekday(day.value)}
+                          aria-pressed={active}
+                          className={cn(
+                            "min-w-10 rounded-lg px-2 py-1.5 text-[10.5px] font-semibold transition-colors",
+                            active
+                              ? "bg-teal text-white"
+                              : "bg-wash text-muted hover:text-deep",
+                          )}
+                        >
+                          {day.short}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="mt-2 text-[10px] font-semibold leading-4 text-teal">
+                    {frequencyLabel(
+                      freqInterval ?? 1,
+                      freqUnit ?? "week",
+                      freqWeekday,
+                      null,
+                    )}{" "}
+                    · Next one lands on{" "}
+                    {formatDate(
+                      nextScheduledDate(new Date(), freqWeekday, null, true) ??
+                        today,
+                      { weekday: "long", day: "numeric", month: "short" },
+                    )}
+                    .
+                  </p>
+                </div>
+              )}
 
-              <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px] text-muted">
-                <label htmlFor="task-monthday">Or monthly on day</label>
+              <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-3 text-[11px] text-muted">
+                <label htmlFor="task-monthday">Or fixed to day of month</label>
                 <input
                   id="task-monthday"
                   type="number"
@@ -773,21 +825,26 @@ export function TaskForm({
                   placeholder="e.g. 15"
                   className="h-8 w-16 rounded-lg border border-line bg-paper px-2 text-center text-[12px] text-deep focus:border-teal focus:outline-none"
                 />
+                {freqMonthday !== "" && (
+                  <button
+                    type="button"
+                    onClick={() => setFreqMonthday("")}
+                    className="text-[10px] font-semibold text-teal hover:text-deep"
+                  >
+                    Clear
+                  </button>
+                )}
               </div>
 
               <p className="mt-2 text-[10px] leading-4 text-muted">
                 {freqWeekday !== null
-                  ? `Next one lands on ${formatDate(
-                      nextScheduledDate(new Date(), freqWeekday, null, true) ??
-                        today,
-                      { weekday: "long", day: "numeric", month: "short" },
-                    )}.`
+                  ? `Fixed-day commitment: must be done on ${WEEKDAY_OPTIONS.find((day) => day.value === freqWeekday)?.long ?? "its day"}. It stays visible if that day is missed.`
                   : freqMonthday !== ""
-                    ? `Next one lands on ${formatDate(
+                    ? `Fixed-day commitment: next one lands on ${formatDate(
                         nextMonthdayDate(new Date(), Number(freqMonthday), true),
                         { day: "numeric", month: "short" },
                       )}.`
-                    : "Pick the day this lands on. It follows that day, not the last time it was done."}
+                    : "Leave this off for a flexible recurring job that can land on any day."}
               </p>
             </div>
           </>

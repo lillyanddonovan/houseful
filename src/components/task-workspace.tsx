@@ -4,6 +4,7 @@ import { useDeferredValue, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import {
+  CalendarDays,
   Check,
   Circle,
   Loader2,
@@ -57,6 +58,8 @@ import {
   daysBetween,
   dueMeta,
   expectedDueDateKey,
+  fixedDayCommitmentLabel,
+  fixedDayStatusLabel,
   firstName,
   formatPoints,
   isCompletedThisWeek,
@@ -89,6 +92,8 @@ function TaskRow({
   const category = CATEGORY_META[task.category];
   const heat = taskHeat(task);
   const heatTone = attentionTone(heat.score);
+  const fixedCommitment = fixedDayCommitmentLabel(task);
+  const fixedStatus = fixedDayStatusLabel(task);
   const completedBy = task.completed_by
     ? members.find((member) => member.id === task.completed_by)
     : undefined;
@@ -193,6 +198,20 @@ function TaskRow({
                 <span className="inline-flex items-center gap-1">
                   <Repeat className="h-3 w-3" />
                   {taskFrequencyLabel(task)}
+                </span>
+              </>
+            )}
+            {!isDone && fixedCommitment && (
+              <>
+                <span className="h-0.5 w-0.5 rounded-full bg-seaglass" />
+                <span
+                  className={cn(
+                    "inline-flex items-center gap-1 font-semibold",
+                    heat.missedFixedDay ? "text-clay" : "text-deep",
+                  )}
+                >
+                  <CalendarDays className="h-3 w-3" />
+                  {fixedStatus ?? fixedCommitment}
                 </span>
               </>
             )}

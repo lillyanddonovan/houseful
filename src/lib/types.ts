@@ -54,6 +54,16 @@ export type TaskHeat = {
   label: string;
   daysOverdue: number;
   lastDoneLabel: string;
+  /** Expected recurrence cycles passed since the due date. */
+  missedCycles?: number;
+  /** Continuous cycles overdue (can be fractional). */
+  overdueCycles?: number;
+  /** This responsibility is tied to a named weekday/month day. */
+  fixedDay?: boolean;
+  /** A fixed-day responsibility whose required day has passed incomplete. */
+  missedFixedDay?: boolean;
+  /** A fixed-day responsibility whose required day is today. */
+  onFixedDay?: boolean;
 };
 
 export type Room = {

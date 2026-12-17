@@ -4,10 +4,10 @@ import {
   compareTaskPriority,
   daysBetween,
   effectiveDuration,
-  frequencyDays,
+  expectedDueDateKey,
   inSeason,
+  isFixedDayTask,
   isSnoozed,
-  nextScheduledDate,
   sortByPriority,
   toDateKey,
 } from "@/lib/utils";
@@ -48,29 +48,11 @@ const dayFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric" });
 const monthFormat = new Intl.DateTimeFormat("en-GB", { month: "short" });
 
 /**
- * The day a job is due, derived without any manual priority:
- * an explicit due date wins, otherwise the rhythm's next occurrence is
- * projected from the last completion (or creation when it has never been done).
+ * The day a job is due. The calendar uses the same due-date source of truth
+ * as the area screen and urgency calculation, so status and placement agree.
  */
 export function taskAnchorKey(task: Task): string | null {
-  if (task.due_date) return task.due_date;
-  const base = task.last_completed_at ?? task.created_at;
-  if (!base) return null;
-  if (
-    task.frequency_weekday !== null &&
-    task.frequency_weekday !== undefined
-  ) {
-    return nextScheduledDate(new Date(base), task.frequency_weekday, null, true);
-  }
-  if (
-    task.frequency_monthday !== null &&
-    task.frequency_monthday !== undefined
-  ) {
-    return nextScheduledDate(new Date(base), null, task.frequency_monthday, true);
-  }
-  const cycle = frequencyDays(task.frequency_interval, task.frequency_unit);
-  if (!cycle) return null;
-  return toDateKey(addDays(new Date(base), Math.round(cycle)));
+  return expectedDueDateKey(task);
 }
 
 /**
@@ -154,9 +136,11 @@ export function buildWeekPlan(
 
     const minutes = effectiveDuration(task);
     // Anything due today (including a task just moved to today) stays on
-    // today's list even when the day is already over its time budget. Future
-    // days still balance under the cap.
-    const pinnedToToday = todayIndex >= 0 && anchorIndex === todayIndex;
+    // today's list even when the day is already over its time budget. Fixed-day
+    // commitments also stay on their designated day instead of being balanced
+    // onto a different day. Future flexible work still balances under the cap.
+    const pinnedToToday =
+      (todayIndex >= 0 && anchorIndex === todayIndex) || isFixedDayTask(task);
     let target = anchorIndex;
     if (!pinnedToToday) {
       target = -1;

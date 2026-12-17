@@ -18,7 +18,9 @@ import { isMissingScheduleColumn } from "@/lib/schema";
 import {
   addDays,
   composeTaskNotes,
+  fixedDayCommitmentLabel,
   frequencyDays,
+  isFixedDayTask,
   nextScheduledDate,
   nextTaskDueKey,
   seasonMonths,
@@ -484,6 +486,15 @@ export async function rescheduleTaskAction(
     !canEditTask(context.member, context.household, task, context.user.id)
   ) {
     return { error: "You do not have permission to move this job." };
+  }
+  // Fixed-day commitments stay tied to their required day instead of being
+  // dragged around the list. They remain on Today's list when missed until
+  // someone completes that occurrence.
+  if (isFixedDayTask(task) && parsedDate.data !== task.due_date) {
+    const commitment = fixedDayCommitmentLabel(task);
+    return {
+      error: `${commitment ?? "This job is fixed to a day"}. Complete it and the next one will land on the same day.`,
+    };
   }
 
   const { error } = await context.supabase

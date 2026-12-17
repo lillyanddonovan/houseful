@@ -739,55 +739,237 @@ export function inSeason(task: Task, reference = new Date()) {
 }
 
 function heatFromProgress(progress: number) {
-  // Map progress (0 = just done, 1 = due, >1 overdue) to a 0-100 score.
-  // Thresholds are proportional to the recurrence interval (the caller computes
-  // progress relative to the cycle), so a daily job reaches "due" in 1 day and
-  // a monthly job in ~30 days.
+  // Progress up to 1 maps to the pre-due part of the status scale:
+  // 0 = freshly done, 0.5 = halfway through the rhythm, 1 = due today.
+  // Overdue time is handled separately using the fraction of a recurrence
+  // cycle that has passed, so a daily job escalates much faster than a
+  // weekly or monthly one.
   if (progress <= 0) return 0;
   if (progress < 0.5) return Math.round((progress / 0.5) * 19); // Looking Good
   if (progress < 0.9) return Math.round(20 + ((progress - 0.5) / 0.4) * 19); // Coming Up
-  if (progress < 1.15) return Math.round(40 + ((progress - 0.9) / 0.25) * 24); // Worth a Look
-  if (progress < 1.6) return Math.round(65 + ((progress - 1.15) / 0.45) * 19); // A Little Behind
-  return Math.round(85 + clamp((progress - 1.6) / 0.9, 0, 1) * 15); // Time to Get It Done
+  return Math.round(40 + ((Math.min(progress, 1) - 0.9) / 0.1) * 10); // Worth a Look (up to 50 at due)
+}
+
+/** True when a responsibility is tied to a named weekday or day of month. */
+export function isFixedDayTask(task: Task) {
+  return (
+    (task.frequency_weekday !== null &&
+      task.frequency_weekday !== undefined) ||
+    (task.frequency_monthday !== null && task.frequency_monthday !== undefined)
+  );
+}
+
+/** Human label for the required day, e.g. "Thursday" or "the 15th". */
+export function fixedDayLabel(task: Task): string | null {
+  if (task.frequency_weekday !== null && task.frequency_weekday !== undefined) {
+    return weekdayLongLabel(task.frequency_weekday);
+  }
+  if (task.frequency_monthday !== null && task.frequency_monthday !== undefined) {
+    return `the ${ordinal(task.frequency_monthday)}`;
+  }
+  return null;
+}
+
+/** Clear fixed-day commitment wording for forms and task cards. */
+export function fixedDayCommitmentLabel(task: Task): string | null {
+  const day = fixedDayLabel(task);
+  return day ? `Must be done on ${day}` : null;
 }
 
 /**
- * Intended recurrence due date for a responsibility.
+ * Fixed-day status wording. A missed fixed day keeps its wording until the
+ * occurrence is completed; it never silently rolls into next week.
+ */
+export function fixedDayStatusLabel(
+  task: Task,
+  reference = new Date(),
+): string | null {
+  const commitment = fixedDayCommitmentLabel(task);
+  if (!commitment) return null;
+  const dueKey = expectedDueDateKey(task);
+  const today = toDateKey(reference);
+  const diff = dueKey ? daysBetween(today, dueKey) : null;
+  const day = fixedDayLabel(task);
+  if (diff !== null && diff < 0 && day) return `Missed ${day}`;
+  if (diff === 0) return `Due today · ${commitment}`;
+  return commitment;
+}
+
+/**
+ * The next due date implied purely by the responsibility's rhythm and its
+ * completion history. A task with a completion date can already have missed
+ * recurrence cycles even when its stored due date was rolled forward.
+ */
+function rhythmDueDateKey(task: Task): string | null {
+  const cycle = frequencyDays(task.frequency_interval, task.frequency_unit);
+  const fixedWeekday =
+    task.frequency_weekday !== null && task.frequency_weekday !== undefined
+      ? task.frequency_weekday
+      : null;
+  const fixedMonthday =
+    task.frequency_monthday !== null && task.frequency_monthday !== undefined
+      ? task.frequency_monthday
+      : null;
+  const hasFixedDay = fixedWeekday !== null || fixedMonthday !== null;
+  if (!cycle && !hasFixedDay) return null;
+
+  const completed = task.last_completed_at
+    ? new Date(task.last_completed_at)
+    : null;
+  // Never-completed jobs with an explicit scheduled due date use that date as
+  // their first occurrence plan rather than counting from creation.
+  if (!completed && task.due_date) return null;
+  const base = completed ?? (task.created_at ? new Date(task.created_at) : null);
+  if (!base) return null;
+
+  if (hasFixedDay) {
+    // After a completion the next occurrence is strictly the next named day;
+    // a never-completed job created on its named day is due that same day.
+    return nextScheduledDate(
+      base,
+      fixedWeekday,
+      fixedMonthday,
+      !completed,
+    );
+  }
+  return toDateKey(addDays(base, Math.round(cycle as number)));
+}
+
+/**
+ * Intended due date for a responsibility.
  *
- * Delaying a task moves `task.due_date` (its planned day on the calendar) but
- * must not erase its intended recurrence rhythm or overdue status.
+ * A responsibility can be behind either because its scheduled due date has
+ * passed or because its own maintenance rhythm (last completion + frequency)
+ * has passed. We use the earlier of those two dates so neither a delayed due
+ * date nor a stale completion can make overdue work look on track. Status,
+ * the area screen, the calendar and the Today list all read this same value.
  */
 export function expectedDueDateKey(task: Task): string | null {
-  // A specific day set for a task is its plan of record: the day trumps the
-  // recurrence rhythm. Without one, fall back to the rhythm.
-  if (task.due_date) return task.due_date;
+  const scheduled = task.due_date || null;
+  const rhythm = rhythmDueDateKey(task);
+  if (scheduled && rhythm) {
+    const lastKey = task.last_completed_at
+      ? toDateKey(new Date(task.last_completed_at))
+      : null;
+    // A completion on/after the scheduled day satisfies that occurrence; the
+    // next deadline is the following rhythm occurrence.
+    if (lastKey && lastKey >= scheduled) return rhythm;
+    return scheduled <= rhythm ? scheduled : rhythm;
+  }
+  return scheduled ?? rhythm;
+}
 
+export type TaskUrgency = {
+  cycleDays: number | null;
+  expectedDueKey: string | null;
+  dueInDays: number | null;
+  daysOverdue: number;
+  /** Continuous expected recurrence cycles past the due date. */
+  overdueCycles: number;
+  /** Whole expected cycles missed (at least one once past due). */
+  missedCycles: number;
+  /** Continuous urgency score before rounding/bucketing into a label. */
+  rawScore: number;
+  fixedDay: boolean;
+  missedFixedDay: boolean;
+  onFixedDay: boolean;
+  daysSinceLast: number | null;
+};
+
+/**
+ * The shared recurrence-aware urgency calculation behind both status labels
+ * (`taskHeat`) and task ordering (`taskPriority`).
+ *
+ * Overdue time is measured in cycles of the responsibility's own rhythm, not
+ * in raw days: two days late is two full cycles for a daily job, 0.67 of a
+ * cycle for an every-3-days job, and only 0.29 of a cycle for a weekly job.
+ * Completion history can only increase urgency when the task is already past
+ * due, so a deliberately scheduled future day still stays calm.
+ */
+export function taskUrgency(task: Task, reference = new Date()): TaskUrgency {
+  const today = toDateKey(reference);
   const cycle = frequencyDays(task.frequency_interval, task.frequency_unit);
-  const hasFixedDay =
-    (task.frequency_weekday !== null && task.frequency_weekday !== undefined) ||
-    (task.frequency_monthday !== null && task.frequency_monthday !== undefined);
+  const expectedDue = expectedDueDateKey(task);
+  const dueIn = expectedDue ? daysBetween(today, expectedDue) : null;
+  const daysOverdue = dueIn !== null ? Math.max(0, -dueIn) : 0;
 
-  if (task.last_completed_at && (cycle || hasFixedDay)) {
-    return nextTaskDueKey(task, new Date(task.last_completed_at));
+  const fixedWeekday =
+    task.frequency_weekday !== null && task.frequency_weekday !== undefined
+      ? task.frequency_weekday
+      : null;
+  const fixedMonthday =
+    task.frequency_monthday !== null && task.frequency_monthday !== undefined
+      ? task.frequency_monthday
+      : null;
+  const fixedDay = fixedWeekday !== null || fixedMonthday !== null;
+
+  const lastBase = task.last_completed_at ?? task.created_at;
+  const daysSinceLast = lastBase
+    ? Math.max(0, daysBetween(toDateKey(new Date(lastBase)), today))
+    : null;
+
+  let overdueCycles = 0;
+  if (daysOverdue > 0) {
+    const denominator = cycle && cycle > 0 ? cycle : 1;
+    const fromDue = daysOverdue / denominator;
+    let fromCompletion = 0;
+    if (task.last_completed_at && cycle && cycle > 0 && daysSinceLast !== null) {
+      fromCompletion = Math.max(0, daysSinceLast - cycle) / cycle;
+    }
+    overdueCycles = Math.max(fromDue, fromCompletion);
+  }
+  const missedCycles = overdueCycles > 0 ? Math.ceil(overdueCycles - 1e-9) : 0;
+  const onFixedDay = fixedDay && daysOverdue === 0 && dueIn === 0;
+  const missedFixedDay = fixedDay && daysOverdue > 0;
+
+  let rawScore = 0;
+  if (daysOverdue > 0) {
+    // Each complete cycle overdue is a full step up the scale. Because the
+    // increment scales with the responsibility's own cycle, daily work
+    // deteriorates fastest and monthly work much more slowly. Anything past
+    // its due day is at least "A Little Behind" (orange) — never yellow/green
+    // — and still rises steadily with the cycles it has missed.
+    rawScore = Math.max(
+      50 + 35 * overdueCycles,
+      65 + 5 * overdueCycles,
+    );
+  } else if (dueIn !== null) {
+    const window = cycle && cycle > 0 ? cycle : 7;
+    const progress = clamp(1 - dueIn / window, 0, 1);
+    rawScore = heatFromProgress(progress);
+  } else if (cycle && daysSinceLast !== null) {
+    rawScore = heatFromProgress(clamp(daysSinceLast / cycle, 0, 1));
   }
 
-  if (task.created_at && (cycle || hasFixedDay)) {
-    return nextTaskDueKey(task, new Date(task.created_at));
+  // Fixed-day commitments get a small visibility/priority lift on their day
+  // and while they remain missed, without pretending an on-time job is late.
+  if (fixedDay) {
+    rawScore += missedFixedDay ? 4 : onFixedDay ? 6 : 0;
   }
 
-  return null;
+  return {
+    cycleDays: cycle,
+    expectedDueKey: expectedDue,
+    dueInDays: dueIn,
+    daysOverdue,
+    overdueCycles,
+    missedCycles,
+    rawScore,
+    fixedDay,
+    missedFixedDay,
+    onFixedDay,
+    daysSinceLast,
+  };
 }
 
 /**
  * Centralized responsibility status calculation.
  *
- * Status is proportional to the recurrence interval (not fixed days). Progress
- * is measured as elapsed time / cycle length, so a daily job deteriorates much
- * faster than a monthly one. Delaying `due_date` does not reset status.
+ * Status is proportional to the recurrence interval (not fixed days), so a
+ * daily job deteriorates much faster than a weekly or monthly one. Delaying
+ * `due_date` moves the plan day, but status remains tied to the task's rhythm.
  */
 export function taskHeat(task: Task, reference = new Date()): TaskHeat {
-  const today = toDateKey(reference);
-
   if (isSnoozed(task, reference)) {
     const until = snoozedUntil(task.notes);
     return {
@@ -801,41 +983,11 @@ export function taskHeat(task: Task, reference = new Date()): TaskHeat {
     };
   }
 
-  const cycle = frequencyDays(task.frequency_interval, task.frequency_unit);
-  const expectedDue = expectedDueDateKey(task);
-  const dueIn = expectedDue ? daysBetween(today, expectedDue) : null;
-  const lastDoneAt = task.last_completed_at ?? task.created_at;
-  const daysSinceLast = lastDoneAt
-    ? Math.max(0, daysBetween(toDateKey(new Date(lastDoneAt)), today))
-    : null;
-
-  // Progress: 0 = just done, 1 = due now, >1 = overdue. Proportional to cycle.
-  let progress = 0;
-  if (dueIn !== null) {
-    const window = cycle ?? 7;
-    // 1 - dueIn/window => 0 when a full cycle remains, 1 when due today.
-    progress = 1 - dueIn / window;
-  } else if (cycle && daysSinceLast !== null) {
-    progress = daysSinceLast / cycle;
-  } else if (daysSinceLast !== null) {
-    // One-off with no due date: stay calm unless it's very old.
-    progress = 0;
-  }
-
-  const daysOverdue =
-    dueIn !== null
-      ? Math.max(0, -dueIn)
-      : cycle && daysSinceLast !== null
-        ? Math.max(0, daysSinceLast - cycle)
-        : 0;
-
-  let score = task.status === "done" ? 0 : clamp(heatFromProgress(progress), 0, 100);
-  // A responsibility past its due day is at least "A Little Behind" (orange),
-  // even when its rhythm is monthly or yearly and three days is a small piece
-  // of that cycle. Daily/weekly work still escalates further by its rhythm.
-  if (task.status !== "done" && daysOverdue > 0) {
-    score = Math.max(score, 65);
-  }
+  const urgency = taskUrgency(task, reference);
+  const score =
+    task.status === "done"
+      ? 0
+      : clamp(Math.round(urgency.rawScore), 0, 100);
   const tone =
     score >= 85
       ? "critical"
@@ -851,31 +1003,33 @@ export function taskHeat(task: Task, reference = new Date()): TaskHeat {
     score,
     tone,
     label: attentionLabel(score),
-    daysOverdue,
+    daysOverdue: urgency.daysOverdue,
     lastDoneLabel: relativeLastDone(task.last_completed_at),
+    missedCycles: urgency.missedCycles,
+    overdueCycles: urgency.overdueCycles,
+    fixedDay: urgency.fixedDay,
+    missedFixedDay: task.status !== "done" && urgency.missedFixedDay,
+    onFixedDay: task.status !== "done" && urgency.onFixedDay,
   };
 }
 
 /**
  * Dynamic priority calculation — separate from maintenance status (`taskHeat`).
  *
- * Considers intended recurrence frequency (deterioration rate), completion
- * history, expected due date, days overdue, and current status. Overdue tasks
- * grow unboundedly in priority so a neglected weekly/monthly task can outrank
- * a daily task that was only recently due.
+ * Ordering uses the continuous recurrence-aware urgency, plus a small cadence
+ * lift so shorter rhythms deteriorate sooner, the whole missed-cycle count,
+ * and fixed-day commitment urgency. Status labels are only buckets of that
+ * calculation, never the sort key.
  */
 export function taskPriority(task: Task, reference = new Date()): number {
   if (task.status === "done" || isSnoozed(task, reference)) return -1;
 
-  const heat = taskHeat(task, reference);
-  const cycle = frequencyDays(task.frequency_interval, task.frequency_unit) ?? 7;
-  const rateWeight = 1 / Math.sqrt(Math.max(1, cycle));
+  const urgency = taskUrgency(task, reference);
+  const cycle =
+    urgency.cycleDays && urgency.cycleDays > 0 ? urgency.cycleDays : 7;
+  const cadenceWeight = 1 / Math.sqrt(Math.max(1, cycle));
 
-  if (heat.daysOverdue > 0) {
-    return 100 + heat.daysOverdue * (10 + 15 * rateWeight);
-  }
-
-  return heat.score + rateWeight;
+  return urgency.rawScore + cadenceWeight * 5 + urgency.missedCycles;
 }
 
 export function compareTaskPriority(a: Task, b: Task, reference = new Date()) {

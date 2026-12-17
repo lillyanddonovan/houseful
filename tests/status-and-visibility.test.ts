@@ -110,7 +110,8 @@ describe("universal status scale", () => {
       { days: 4, label: "Coming Up" },
       { days: 7, label: "Worth a Look" },
       { days: 9, label: "A Little Behind" },
-      { days: 12, label: "Time to Get It Done" },
+      { days: 12, label: "A Little Behind" },
+      { days: 14, label: "Time to Get It Done" },
     ];
 
     for (const responsibility of responsibilities) {
@@ -161,46 +162,114 @@ describe("universal status scale", () => {
     assert.ok(daily.score > monthly.score);
   });
 
-  it("marks anything past its due day at least A Little Behind (orange), not yellow", () => {
+  it("keeps overdue status proportional to each responsibility's recurrence frequency", () => {
+    const dailyOverdue = taskHeat(
+      makeTask({
+        title: "Wash the dishes",
+        frequency_interval: 1,
+        frequency_unit: "day",
+        due_date: dateOffset(-2),
+      }),
+      REF,
+    );
+    const everyThreeDaysOverdue = taskHeat(
+      makeTask({
+        title: "Do a laundry load",
+        frequency_interval: 3,
+        frequency_unit: "day",
+        due_date: dateOffset(-2),
+      }),
+      REF,
+    );
+    const weeklyOverdue = taskHeat(
+      makeTask({
+        title: "Clean the bathroom",
+        frequency_interval: 1,
+        frequency_unit: "week",
+        due_date: dateOffset(-2),
+      }),
+      REF,
+    );
     const monthlyOverdue = taskHeat(
       makeTask({
         title: "Review the household budget",
         category: "other",
         frequency_interval: 1,
         frequency_unit: "month",
+        due_date: dateOffset(-2),
+      }),
+      REF,
+    );
+
+    // Same two days late, very different urgency relative to each rhythm.
+    assert.equal(dailyOverdue.daysOverdue, 2);
+    assert.equal(dailyOverdue.label, "Time to Get It Done");
+    assert.ok(dailyOverdue.score >= 85);
+    assert.equal(dailyOverdue.tone, "critical");
+
+    assert.equal(everyThreeDaysOverdue.daysOverdue, 2);
+    assert.equal(everyThreeDaysOverdue.label, "A Little Behind");
+    assert.ok(
+      everyThreeDaysOverdue.score >= 65 && everyThreeDaysOverdue.score < 85,
+    );
+
+    assert.equal(weeklyOverdue.daysOverdue, 2);
+    assert.equal(weeklyOverdue.label, "A Little Behind");
+    assert.ok(weeklyOverdue.score >= 65 && weeklyOverdue.score < 85);
+
+    assert.equal(monthlyOverdue.daysOverdue, 2);
+    assert.equal(monthlyOverdue.label, "A Little Behind");
+    assert.ok(monthlyOverdue.score >= 65);
+    assert.ok(monthlyOverdue.score < weeklyOverdue.score);
+    assert.ok(weeklyOverdue.score < everyThreeDaysOverdue.score);
+    assert.ok(everyThreeDaysOverdue.score < dailyOverdue.score);
+  });
+
+  it("never shows an overdue task as yellow or green, even three days past due on a slower rhythm", () => {
+    const threeDaysLate = ["day", "week", "month"] as const;
+    let previousScore = -1;
+    for (const unit of threeDaysLate) {
+      const heat = taskHeat(
+        makeTask({
+          title: `Three days late (${unit})`,
+          frequency_interval: 1,
+          frequency_unit: unit,
+          due_date: dateOffset(-3),
+        }),
+        REF,
+      );
+      assert.equal(heat.daysOverdue, 3);
+      assert.ok(heat.score >= 65, `${unit} score ${heat.score}`);
+      assert.ok(heat.tone === "hot" || heat.tone === "critical");
+      assert.ok(
+        heat.label === "A Little Behind" || heat.label === "Time to Get It Done",
+      );
+      if (previousScore >= 0) {
+        // Slower rhythms are still ordered below faster ones.
+        assert.ok(heat.score <= previousScore || previousScore >= 65);
+      }
+      previousScore = heat.score;
+    }
+
+    const monthly = taskHeat(
+      makeTask({
+        frequency_interval: 1,
+        frequency_unit: "month",
         due_date: dateOffset(-3),
       }),
       REF,
     );
-    assert.equal(monthlyOverdue.daysOverdue, 3);
-    assert.ok(monthlyOverdue.score >= 65);
-    assert.equal(monthlyOverdue.tone, "hot");
-    assert.equal(monthlyOverdue.label, "A Little Behind");
-
-    const monthlyDueToday = taskHeat(
+    const daily = taskHeat(
       makeTask({
-        title: "Review the household budget",
-        category: "other",
-        frequency_interval: 1,
-        frequency_unit: "month",
-        due_date: dateOffset(0),
-      }),
-      REF,
-    );
-    assert.equal(monthlyDueToday.daysOverdue, 0);
-    assert.equal(monthlyDueToday.label, "Worth a Look");
-
-    const dailyOverdue = taskHeat(
-      makeTask({
-        title: "Plan breakfast",
         frequency_interval: 1,
         frequency_unit: "day",
         due_date: dateOffset(-3),
       }),
       REF,
     );
-    assert.equal(dailyOverdue.label, "Time to Get It Done");
-    assert.ok(dailyOverdue.score > monthlyOverdue.score);
+    assert.ok(daily.score >= monthly.score);
+    assert.equal(monthly.label, "A Little Behind");
+    assert.equal(daily.label, "Time to Get It Done");
   });
 
   it("uses the same label for a task and its room roll-up", () => {

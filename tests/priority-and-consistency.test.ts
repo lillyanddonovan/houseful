@@ -7,6 +7,8 @@ import {
   composeTaskNotes,
   dueMeta,
   expectedDueDateKey,
+  fixedDayStatusLabel,
+  nextTaskDueKey,
   roomHeat,
   sortByHeat,
   sortByPriority,
@@ -171,23 +173,47 @@ describe("dynamic prioritization, recurrence, and status", () => {
     );
   });
 
-  it("lets a specific due date trump the recurrence rhythm", () => {
+  it("keeps a missed rhythm overdue even when the scheduled day was moved later", () => {
     const delayedVacuum = makeTask({
       id: "vacuum-delayed",
       title: "Vacuum",
       frequency_interval: 3,
       frequency_unit: "day",
-      last_completed_at: daysAgoIso(6), // rhythm would say due 3 days ago
+      last_completed_at: daysAgoIso(6), // rhythm due 3 days ago
       due_date: dateOffset(1), // moved to tomorrow
     });
 
     const heat = taskHeat(delayedVacuum, REF);
     const meta = dueMeta(delayedVacuum, REF);
 
-    assert.equal(expectedDueDateKey(delayedVacuum), dateOffset(1));
-    assert.equal(heat.daysOverdue, 0);
-    assert.equal(meta.overdue, false);
-    assert.ok(heat.score < 40);
+    assert.equal(expectedDueDateKey(delayedVacuum), dateOffset(-3));
+    assert.equal(heat.daysOverdue, 3);
+    assert.equal(meta.overdue, true);
+    assert.ok(heat.score >= 65);
+    assert.ok(heat.label !== "Looking Good" && heat.label !== "Coming Up");
+  });
+
+  it("shows a rhythm-overdue task on Today and in the calendar even with a future scheduled date", () => {
+    const behindMirror = makeTask({
+      id: "mirror",
+      title: "Clean bathroom mirror",
+      frequency_interval: 1,
+      frequency_unit: "week",
+      last_completed_at: daysAgoIso(8), // rhythm due yesterday
+      due_date: dateOffset(2), // rolled forward in the schedule
+      duration_minutes: 10,
+    });
+
+    assert.equal(expectedDueDateKey(behindMirror), dateOffset(-1));
+    assert.equal(taskHeat(behindMirror, REF).daysOverdue, 1);
+    assert.ok(taskHeat(behindMirror, REF).score >= 65);
+
+    const shortlist = buildShortlist([behindMirror], undefined, 60, REF);
+    assert.deepEqual(shortlist.selected.map((task) => task.id), ["mirror"]);
+
+    const plan = buildWeekPlan([behindMirror], WEEK_START, 60, REF);
+    const today = plan.days.find((day) => day.isToday);
+    assert.ok(today?.planned.some((entry) => entry.task.id === "mirror"));
   });
 
   it("uses the due date instead of a stored delayed note marker", () => {
@@ -250,6 +276,161 @@ describe("dynamic prioritization, recurrence, and status", () => {
         `expected daily task on ${plan.days[i].key}`,
       );
     }
+  });
+
+  it("keeps every outstanding job eligible for today's shortlist ranked by urgency", () => {
+    const dailyOverdue = makeTask({
+      id: "daily-overdue",
+      title: "Dishes",
+      frequency_interval: 1,
+      frequency_unit: "day",
+      due_date: dateOffset(-2),
+      duration_minutes: 10,
+    });
+    const weeklyOverdue = makeTask({
+      id: "weekly-overdue",
+      title: "Clean bathroom",
+      frequency_interval: 1,
+      frequency_unit: "week",
+      due_date: dateOffset(-2),
+      duration_minutes: 10,
+    });
+    const dueToday = makeTask({
+      id: "due-today",
+      title: "Bath mats",
+      frequency_interval: 1,
+      frequency_unit: "week",
+      due_date: dateOffset(0),
+      duration_minutes: 10,
+    });
+    const future = makeTask({
+      id: "future",
+      title: "Deep clean oven",
+      frequency_interval: 1,
+      frequency_unit: "week",
+      due_date: dateOffset(5),
+      duration_minutes: 10,
+    });
+    const all = [future, dueToday, weeklyOverdue, dailyOverdue];
+
+    const roomy = buildShortlist(all, undefined, 40, REF);
+    assert.deepEqual(
+      roomy.selected.map((task) => task.id),
+      ["daily-overdue", "weekly-overdue", "due-today", "future"],
+    );
+    // A due-today job is not automatically ahead of genuinely urgent overdue work.
+    assert.ok(
+      roomy.selected.findIndex((task) => task.id === "weekly-overdue") <
+        roomy.selected.findIndex((task) => task.id === "due-today"),
+    );
+
+    // Tight time decides how many fit, but nothing is silently dropped.
+    const tight = buildShortlist(all, undefined, 10, REF);
+    assert.deepEqual(tight.selected.map((task) => task.id), ["daily-overdue"]);
+    assert.equal(tight.selected.length + tight.waiting.length, all.length);
+    assert.ok(tight.waiting.some((task) => task.id === "weekly-overdue"));
+  });
+
+  it("treats fixed-weekday jobs as commitments on their day and keeps missed ones visible", () => {
+    const refWeekday = REF.getDay();
+    const base = {
+      frequency_interval: 1 as const,
+      frequency_unit: "week" as const,
+      due_date: dateOffset(0),
+      duration_minutes: 15,
+    };
+    const flexibleToday = makeTask({ id: "flex-today", ...base });
+    const fixedToday = makeTask({
+      id: "fixed-today",
+      ...base,
+      frequency_weekday: refWeekday,
+    });
+
+    const fixedHeat = taskHeat(fixedToday, REF);
+    assert.equal(fixedHeat.fixedDay, true);
+    assert.equal(fixedHeat.onFixedDay, true);
+    assert.equal(fixedHeat.missedFixedDay, false);
+    assert.ok(taskPriority(fixedToday, REF) > taskPriority(flexibleToday, REF));
+    assert.match(
+      fixedDayStatusLabel(fixedToday, REF) ?? "",
+      /Due today.*Must be done on/,
+    );
+
+    // Missed fixed day: stays overdue, keeps the fixed weekday, remains visible.
+    const missedDate = dateOffset(-2);
+    const missedWeekday = new Date(
+      REF.getFullYear(),
+      REF.getMonth(),
+      REF.getDate() - 2,
+    ).getDay();
+    const missed = makeTask({
+      id: "missed-fixed",
+      title: "Put bins out",
+      frequency_interval: 1,
+      frequency_unit: "week",
+      frequency_weekday: missedWeekday,
+      due_date: missedDate,
+      duration_minutes: 15,
+    });
+    const missedHeat = taskHeat(missed, REF);
+    assert.equal(missedHeat.daysOverdue, 2);
+    assert.equal(missedHeat.fixedDay, true);
+    assert.equal(missedHeat.missedFixedDay, true);
+    assert.equal(missedHeat.missedCycles, 1);
+    assert.match(fixedDayStatusLabel(missed, REF) ?? "", /^Missed /);
+
+    const shortlist = buildShortlist([missed], undefined, 120, REF);
+    assert.ok(shortlist.selected.some((task) => task.id === "missed-fixed"));
+    const plan = buildWeekPlan([missed], WEEK_START, 120, REF);
+    assert.ok(
+      plan.days
+        .find((day) => day.isToday)
+        ?.planned.some((entry) => entry.task.id === "missed-fixed"),
+    );
+
+    // The next occurrence keeps the same required weekday.
+    const nextDue = nextTaskDueKey(missed, REF);
+    assert.ok(nextDue);
+    assert.equal(new Date(`${nextDue}T12:00:00`).getDay(), missedWeekday);
+  });
+
+  it("keeps fixed-day jobs on their designated day instead of balancing them elsewhere", () => {
+    const tomorrowKey = dateOffset(1);
+    const tomorrowWeekday = new Date(
+      REF.getFullYear(),
+      REF.getMonth(),
+      REF.getDate() + 1,
+    ).getDay();
+    const fixedTomorrow = makeTask({
+      id: "fixed-tomorrow",
+      title: "School bags",
+      frequency_interval: 1,
+      frequency_unit: "week",
+      frequency_weekday: tomorrowWeekday,
+      due_date: tomorrowKey,
+      duration_minutes: 15,
+    });
+    const flexibleTomorrow = makeTask({
+      id: "flex-tomorrow",
+      title: "Tidy hallway",
+      frequency_interval: 1,
+      frequency_unit: "week",
+      due_date: tomorrowKey,
+      duration_minutes: 15,
+    });
+
+    const plan = buildWeekPlan(
+      [fixedTomorrow, flexibleTomorrow],
+      WEEK_START,
+      10,
+      REF,
+    );
+    const fixedEntry = plan.days
+      .flatMap((day) => day.planned)
+      .find((entry) => entry.task.id === "fixed-tomorrow");
+    assert.ok(fixedEntry);
+    assert.equal(fixedEntry.moved, false);
+    assert.equal(fixedEntry.task.frequency_weekday, tomorrowWeekday);
   });
 
   it("keeps status labels, colour tones, and priority ordering consistent across helpers", () => {

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import {
   ArrowLeft,
+  CalendarDays,
   Check,
   Clock,
   Leaf,
@@ -52,9 +53,13 @@ import {
   DEFAULT_TASK_VIEW,
   cn,
   effectiveDuration,
+  expectedDueDateKey,
+  fixedDayCommitmentLabel,
+  fixedDayStatusLabel,
   formatDateTime,
   formatMinutes,
   frequencyLabel,
+  isFixedDayTask,
   roomHeat,
   seasonMonths,
   seasonalLabel,
@@ -62,6 +67,7 @@ import {
   taskFrequencyLabel,
   taskHeat,
   tasksForView,
+  todayKey,
   type TaskVisibilityView,
 } from "@/lib/utils";
 import { suggestionForRoomName } from "@/lib/room-catalog";
@@ -89,6 +95,8 @@ function RoomTaskCard({
   const canComplete = canCompleteTask(currentMember, household, task);
   const canEdit = canEditTask(currentMember, household, task, currentMember.user_id ?? "");
   const months = seasonMonths(task.notes);
+  const fixedCommitment = fixedDayCommitmentLabel(task);
+  const fixedStatus = fixedDayStatusLabel(task);
   const completedBy = task.completed_by
     ? members.find((member) => member.id === task.completed_by)
     : undefined;
@@ -161,6 +169,20 @@ function RoomTaskCard({
                     </>
                   )
                 )}
+                {!isDone && fixedCommitment && (
+                  <>
+                    <span className="h-0.5 w-0.5 rounded-full bg-seaglass" />
+                    <span
+                      className={cn(
+                        "inline-flex items-center gap-1 font-semibold",
+                        heat.missedFixedDay ? "text-clay" : "text-deep",
+                      )}
+                    >
+                      <CalendarDays className="h-3 w-3" />
+                      {fixedStatus ?? fixedCommitment}
+                    </span>
+                  </>
+                )}
                 <span className="h-0.5 w-0.5 rounded-full bg-seaglass" />
                 <span className="inline-flex items-center gap-1">
                   <Clock className="h-3 w-3" />
@@ -224,7 +246,7 @@ function RoomTaskCard({
               <span className={cn("shrink-0 text-[11px] font-semibold", tone.text)}>
                 {heat.label}
               </span>
-              {canEdit && (
+              {canEdit && !isFixedDayTask(task) && (
                 <button
                   type="button"
                   onClick={onEdit}
@@ -293,10 +315,14 @@ export function RoomDetailView({
     {
       key: "now",
       label: "Needs doing now",
-      hint: "Past its rhythm or nearly there.",
+      hint: "Past its rhythm, missed its fixed day, or due today.",
       tasks: openTasks.filter((task) => {
         const item = taskHeat(task);
-        return item.tone === "critical" || item.daysOverdue > 0;
+        return (
+          item.tone === "critical" ||
+          item.daysOverdue > 0 ||
+          (isFixedDayTask(task) && expectedDueDateKey(task) === todayKey())
+        );
       }),
     },
     {

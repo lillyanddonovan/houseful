@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { taskHeat, daysBetween, toDateKey } from "@/lib/utils";
+import { taskHeat, taskPriority, toDateKey } from "@/lib/utils";
 import type { Task } from "@/lib/types";
 
 const REF = new Date(2026, 4, 15, 12, 0, 0, 0); // 2026-05-15
@@ -85,8 +85,11 @@ describe("taskHeat - recurrence-proportional status", () => {
     assert.ok(fresh.score < 20, `fresh ${fresh.score}`);
     assert.ok(mid.score >= 20 && mid.score < 65, `mid ${mid.score} ${mid.label}`);
     assert.ok(due.score >= 40, `due ${due.score} ${due.label}`);
-    assert.ok(overdue.score >= 85, `overdue ${overdue.score} ${overdue.label}`);
-    assert.equal(overdue.tone, "critical");
+    // Two days late on a three-day rhythm is 0.67 of a cycle: moderate, not
+    // the red urgent state a daily job reaches in the same time.
+    assert.ok(overdue.score >= 65 && overdue.score < 85, `overdue ${overdue.score} ${overdue.label}`);
+    assert.equal(overdue.tone, "hot");
+    assert.equal(overdue.label, "A Little Behind");
   });
 
   it("monthly task completed yesterday stays shiny green", () => {
@@ -138,6 +141,76 @@ describe("taskHeat - recurrence-proportional status", () => {
       REF,
     );
     assert.ok(h.score >= 65, `expected overdue, got ${h.score} (${h.label})`);
+  });
+
+  it("measures two days overdue differently for daily, 3-day, weekly and monthly rhythms", () => {
+    const due = dateDaysAgo(2);
+    const daily = task({
+      id: "daily",
+      frequency_interval: 1,
+      frequency_unit: "day",
+      due_date: due,
+    });
+    const everyThree = task({
+      id: "three",
+      frequency_interval: 3,
+      frequency_unit: "day",
+      due_date: due,
+    });
+    const weekly = task({
+      id: "weekly",
+      frequency_interval: 1,
+      frequency_unit: "week",
+      due_date: due,
+    });
+    const monthly = task({
+      id: "monthly",
+      frequency_interval: 1,
+      frequency_unit: "month",
+      due_date: due,
+    });
+
+    const dailyHeat = taskHeat(daily, REF);
+    const threeHeat = taskHeat(everyThree, REF);
+    const weeklyHeat = taskHeat(weekly, REF);
+    const monthlyHeat = taskHeat(monthly, REF);
+
+    assert.equal(dailyHeat.label, "Time to Get It Done");
+    assert.equal(threeHeat.label, "A Little Behind");
+    assert.equal(weeklyHeat.label, "A Little Behind");
+    assert.equal(monthlyHeat.label, "A Little Behind");
+    assert.ok(dailyHeat.score >= 85);
+    assert.ok(threeHeat.score >= 65);
+    assert.ok(weeklyHeat.score >= 65);
+    assert.ok(monthlyHeat.score >= 65);
+
+    assert.ok(dailyHeat.score > threeHeat.score);
+    assert.ok(threeHeat.score > weeklyHeat.score);
+    assert.ok(weeklyHeat.score > monthlyHeat.score);
+
+    assert.ok(taskPriority(daily, REF) > taskPriority(everyThree, REF));
+    assert.ok(taskPriority(everyThree, REF) > taskPriority(weekly, REF));
+    assert.ok(taskPriority(weekly, REF) > taskPriority(monthly, REF));
+  });
+
+  it("escalates as more expected recurrence cycles are missed", () => {
+    const weekly = (daysLate: number) =>
+      task({
+        frequency_interval: 1,
+        frequency_unit: "week",
+        due_date: dateDaysAgo(daysLate),
+      });
+
+    const oneDay = weekly(1);
+    const oneCycle = weekly(7);
+    const twoCycles = weekly(14);
+
+    assert.ok(taskPriority(oneCycle, REF) > taskPriority(oneDay, REF));
+    assert.ok(taskPriority(twoCycles, REF) > taskPriority(oneCycle, REF));
+    assert.equal(taskHeat(oneDay, REF).missedCycles, 1);
+    assert.equal(taskHeat(oneCycle, REF).missedCycles, 1);
+    assert.equal(taskHeat(twoCycles, REF).missedCycles, 2);
+    assert.equal(taskHeat(twoCycles, REF).label, "Time to Get It Done");
   });
 
   it("completed task is always cool", () => {
