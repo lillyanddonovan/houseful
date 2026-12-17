@@ -51,6 +51,7 @@ import {
   isFixedDayTask,
   roomHeat,
   sortByPriority,
+  sortByPriorityWithDependencies,
   startOfWeek,
   taskDependencyTasks,
   taskHeat,
@@ -214,13 +215,26 @@ export function RoomsHome({
     for (const task of explicitlyAdded) {
       if (!combined.some((item) => item.id === task.id)) combined.push(task);
     }
-    return sortByPriority(combined).filter(
-      (task) => !completion.optimisticDone.includes(task.id),
-    );
+    const optimistic = new Set(completion.optimisticDone);
+    const ordered = sortByPriorityWithDependencies(combined);
+    // Never surface a dependent job before, or without, the work it waits on.
+    const kept: Task[] = [];
+    const keptIds = new Set<string>();
+    for (const task of ordered) {
+      const prerequisitesReady = blockingDependencyTasks(task, tasks).every(
+        (dependency) =>
+          optimistic.has(dependency.id) || keptIds.has(dependency.id),
+      );
+      if (!prerequisitesReady) continue;
+      kept.push(task);
+      keptIds.add(task.id);
+    }
+    return kept.filter((task) => !optimistic.has(task.id));
   }, [
     shortlist.selected,
     shortlist.waiting,
     extraTaskIds,
+    tasks,
     completion.optimisticDone,
   ]);
 
@@ -228,35 +242,54 @@ export function RoomsHome({
     () => new Set(focusTasks.map((task) => task.id)),
     [focusTasks],
   );
-  const waitingTasks = useMemo(
-    () =>
-      sortByPriority(shortlist.waiting).filter(
-        (task) =>
-          !showIds.has(task.id) &&
-          !completion.optimisticDone.includes(task.id) &&
-          taskHeat(task).score >= 65,
-      ),
-    [shortlist.waiting, showIds, completion.optimisticDone],
-  );
+  const waitingTasks = useMemo(() => {
+    const optimistic = new Set(completion.optimisticDone);
+    const ordered = sortByPriorityWithDependencies(shortlist.waiting);
+    const onList = new Set(showIds);
+    const visible: Task[] = [];
+    for (const task of ordered) {
+      if (onList.has(task.id) || optimistic.has(task.id)) continue;
+      const prerequisitesOnList = blockingDependencyTasks(task, tasks).every(
+        (dependency) =>
+          optimistic.has(dependency.id) || onList.has(dependency.id),
+      );
+      if (!prerequisitesOnList) continue;
+      if (taskHeat(task).score < 65) continue;
+      visible.push(task);
+      onList.add(task.id);
+    }
+    return visible;
+  }, [shortlist.waiting, showIds, tasks, completion.optimisticDone]);
 
   const addAnotherCandidate = useMemo(() => {
     const shown = new Set(focusTasks.map((task) => task.id));
-    const pool = sortByPriority([...shortlist.selected, ...shortlist.waiting]);
+    const optimistic = new Set(completion.optimisticDone);
+    const pool = sortByPriorityWithDependencies([
+      ...shortlist.selected,
+      ...shortlist.waiting,
+    ]);
     const seen = new Set<string>();
 
-    return (
-      pool.find((task) => {
-        if (seen.has(task.id)) return false;
-        seen.add(task.id);
-        return (
-          !completion.optimisticDone.includes(task.id) && !shown.has(task.id)
-        );
-      }) ?? null
-    );
+    for (const task of pool) {
+      if (seen.has(task.id)) continue;
+      seen.add(task.id);
+      if (optimistic.has(task.id) || shown.has(task.id)) continue;
+      // Prerequisites sort first in the pool, so if one is still unshown it
+      // is offered before this task. If it cannot be shown at all, skip the
+      // dependent instead of adding it alone.
+      const prerequisitesReady = blockingDependencyTasks(task, tasks).every(
+        (dependency) =>
+          optimistic.has(dependency.id) || shown.has(dependency.id),
+      );
+      if (!prerequisitesReady) continue;
+      return task;
+    }
+    return null;
   }, [
     focusTasks,
     shortlist.selected,
     shortlist.waiting,
+    tasks,
     completion.optimisticDone,
   ]);
 

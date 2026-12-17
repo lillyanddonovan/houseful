@@ -8,6 +8,7 @@ import {
   inSeason,
   isFixedDayTask,
   isSnoozed,
+  orderTasksWithDependencies,
   sortByPriority,
   toDateKey,
 } from "@/lib/utils";
@@ -192,7 +193,15 @@ export function buildWeekPlan(
   }
 
   for (const day of days) {
-    day.planned.sort((a, b) => compareTaskPriority(a.task, b.task, reference));
+    const entriesById = new Map(day.planned.map((entry) => [entry.task.id, entry]));
+    const ordered = orderTasksWithDependencies(
+      day.planned
+        .map((entry) => entry.task)
+        .sort((a, b) => compareTaskPriority(a, b, reference)),
+    );
+    day.planned = ordered
+      .map((task) => entriesById.get(task.id))
+      .filter((entry): entry is PlannedTask => Boolean(entry));
     day.completed.sort((a, b) =>
       (b.completed_at ?? "").localeCompare(a.completed_at ?? ""),
     );

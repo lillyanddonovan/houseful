@@ -735,6 +735,40 @@ export function isTaskBlocked(task: Task, allTasks: Task[]) {
   return blockingDependencyTasks(task, allTasks).length > 0;
 }
 
+/**
+ * Orders tasks so any prerequisite present in the list comes before the task
+ * waiting for it. The incoming order is kept everywhere else, so callers can
+ * pass a priority-sorted list and only dependency pairs are rearranged.
+ */
+export function orderTasksWithDependencies(tasks: Task[]) {
+  const byId = new Map(tasks.map((task) => [task.id, task]));
+  const state = new Map<string, "visiting" | "done">();
+  const ordered: Task[] = [];
+
+  const visit = (task: Task) => {
+    const current = state.get(task.id);
+    if (current === "done" || current === "visiting") return;
+    state.set(task.id, "visiting");
+    for (const dependencyId of dependencyIds(task.notes)) {
+      const dependency = byId.get(dependencyId);
+      if (dependency) visit(dependency);
+    }
+    state.set(task.id, "done");
+    ordered.push(task);
+  };
+
+  for (const task of tasks) visit(task);
+  return ordered;
+}
+
+/** Priority order with prerequisites placed ahead of the tasks waiting on them. */
+export function sortByPriorityWithDependencies(
+  tasks: Task[],
+  reference = new Date(),
+) {
+  return orderTasksWithDependencies(sortByPriority(tasks, reference));
+}
+
 export function isSnoozed(task: Task, reference = new Date()) {
   const until = snoozedUntil(task.notes);
   return until ? until >= toDateKey(reference) : false;
@@ -1225,18 +1259,64 @@ export function buildShortlist(
           task.assignees.some((member) => member.id === memberId),
         );
   const ranked = sortByPriority(scoped, reference);
+  const scopedById = new Map(scoped.map((task) => [task.id, task]));
 
   const selected: Task[] = [];
+  const selectedIds = new Set<string>();
   const waiting: Task[] = [];
   let totalMinutes = 0;
   let totalPoints = 0;
 
+  const addSelected = (task: Task) => {
+    if (selectedIds.has(task.id)) return;
+    selected.push(task);
+    selectedIds.add(task.id);
+    totalMinutes += effectiveDuration(task);
+    totalPoints += task.points;
+  };
+
+  // A task that is waiting on open prerequisites can only join the list with
+  // them, behind them. Missing prerequisites (another person's job in My
+  // Tasks, snoozed work, or a task outside this week's scope) mean the
+  // dependent stays out of today's plan.
+  const missingPrerequisites = (task: Task) => {
+    const chain: Task[] = [];
+    const seen = new Set<string>([task.id]);
+    let unavailable = false;
+
+    const visit = (current: Task) => {
+      for (const dependency of blockingDependencyTasks(current, tasks)) {
+        if (selectedIds.has(dependency.id)) continue;
+        const dependencyTask = scopedById.get(dependency.id);
+        if (!dependencyTask) {
+          unavailable = true;
+          continue;
+        }
+        if (seen.has(dependencyTask.id)) continue;
+        seen.add(dependencyTask.id);
+        visit(dependencyTask);
+        chain.push(dependencyTask);
+      }
+    };
+
+    visit(task);
+    return { chain, unavailable };
+  };
+
   for (const task of ranked) {
-    const minutes = effectiveDuration(task);
-    if (totalMinutes + minutes <= availableMinutes) {
-      selected.push(task);
-      totalMinutes += minutes;
-      totalPoints += task.points;
+    if (selectedIds.has(task.id)) continue;
+    const prerequisites = missingPrerequisites(task);
+    if (prerequisites.unavailable) {
+      waiting.push(task);
+      continue;
+    }
+    const chain = [...prerequisites.chain, task];
+    const chainMinutes = chain.reduce(
+      (sum, item) => sum + effectiveDuration(item),
+      0,
+    );
+    if (totalMinutes + chainMinutes <= availableMinutes) {
+      for (const item of chain) addSelected(item);
     } else {
       waiting.push(task);
     }
