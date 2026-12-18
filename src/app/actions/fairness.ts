@@ -100,8 +100,6 @@ export async function saveAgreedSplitAction(
   if (failed) return failed;
 
   revalidatePath("/app", "layout");
-  revalidatePath("/app/settings");
-  revalidatePath("/app/insights");
   return {
     success:
       setValues.length > 0
@@ -167,6 +165,5 @@ export async function submitPerceivedSplitAction(
   if (error) return schemaError(error);
 
   revalidatePath("/app", "layout");
-  revalidatePath("/app/insights");
   return { success: "Check-in saved. You'll see everyone's view once all adults have checked in." };
 }

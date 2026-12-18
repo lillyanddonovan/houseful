@@ -1,17 +1,8 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useMemo, useState } from "react";
 import Link from "next/link";
-import {
-  ArrowUpRight,
-  Crown,
-  Loader2,
-  Medal,
-  Scale,
-  Star,
-} from "lucide-react";
-import { reassignTaskAction } from "@/app/actions/tasks";
+import { ArrowUpRight, Crown, Medal, Star } from "lucide-react";
 import {
   AttentionBar,
   Avatar,
@@ -20,7 +11,6 @@ import {
 } from "@/components/ui";
 import type { HouseholdMember, Room, Task } from "@/lib/types";
 import {
-  balanceScore,
   cn,
   computeMemberStats,
   firstName,
@@ -202,22 +192,17 @@ export function FairShareSummary({
   rooms: Room[];
   currentMember: HouseholdMember;
 }) {
-  const router = useRouter();
-  const [pending, startTransition] = useTransition();
-  const [rebalanceMessage, setRebalanceMessage] = useState<string | null>(null);
   const weekStart = useMemo(() => startOfWeek(), []);
   const stats = useMemo(
     () => computeMemberStats(members, tasks, weekStart),
     [members, tasks, weekStart],
   );
-  const balance = balanceScore(stats);
   const doneThisWeek = tasks.filter((task) =>
     isCompletedThisWeek(task, weekStart),
   );
   const points = doneThisWeek.reduce((sum, task) => sum + task.points, 0);
 
-  // Rebalancing is a grown-ups-only conversation: children keep their own
-  // chores and are never moved into the fairness shuffle.
+  // Children keep their own chores and are never mixed into the adult split.
   const adults = stats
     .filter((entry) => entry.member.role !== "child")
     .sort(
@@ -225,48 +210,6 @@ export function FairShareSummary({
         b.completedPoints - a.completedPoints ||
         b.completedCount - a.completedCount,
     );
-  const contribution = (entry: (typeof adults)[number]) =>
-    entry.completedPoints + entry.openLoad;
-  const busiest = [...adults].sort(
-    (a, b) => contribution(b) - contribution(a),
-  )[0];
-  const quietest = [...adults].sort(
-    (a, b) => contribution(a) - contribution(b),
-  )[0];
-  const spread =
-    busiest && quietest
-      ? contribution(busiest) - contribution(quietest)
-      : 0;
-  const rebalanceTask =
-    busiest && quietest && busiest.member.id !== quietest.member.id
-      ? tasks.find(
-          (task) =>
-            task.status !== "done" &&
-            task.assignees.length === 1 &&
-            task.assignees[0].id === busiest.member.id,
-        )
-      : undefined;
-  const showRebalance =
-    Boolean(rebalanceTask) &&
-    (busiest?.completedPoints ?? 0) > 0 &&
-    spread >= Math.max(10, contribution(busiest) * 0.25);
-
-  const rebalance = () => {
-    if (!rebalanceTask || !quietest) return;
-    setRebalanceMessage(null);
-    startTransition(async () => {
-      const result = await reassignTaskAction(
-        rebalanceTask.id,
-        quietest.member.id,
-      );
-      if (result?.error) {
-        setRebalanceMessage(result.error);
-        return;
-      }
-      setRebalanceMessage(result?.success ?? null);
-      router.refresh();
-    });
-  };
 
   const attentionRooms = rooms
     .map((room) => ({

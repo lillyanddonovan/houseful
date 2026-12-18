@@ -598,12 +598,12 @@ export function CalendarView({
           <Link
             href="/app"
             className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line bg-paper px-3 text-[11.5px] font-medium text-muted transition-colors hover:border-seaglass hover:text-deep sm:min-h-9"
-            title="Your daily time budget is set on the Areas page"
+            title="Your daily time budget is set on the Home page"
           >
             <Clock className="h-3.5 w-3.5 text-teal" />
             Planning {windowMinutes} min a day
             <span className="text-seaglass">·</span>
-            <span className="font-semibold text-teal">Change in Areas</span>
+            <span className="font-semibold text-teal">Change on Home</span>
           </Link>
         </div>
       </div>
@@ -892,7 +892,7 @@ export function CalendarView({
             {fitsToday.selected.length === 0 ? (
               <p className="mt-1.5 text-[10.5px] text-muted">
                 Every open job takes longer than this window. Try a bigger one on
-                the Areas page, or enjoy the break.
+                Home, or enjoy the break.
               </p>
             ) : (
               <ul className="mt-2 flex flex-wrap gap-1.5">

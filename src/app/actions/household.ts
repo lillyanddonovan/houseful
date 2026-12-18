@@ -255,7 +255,6 @@ export async function saveHouseholdSettingsAction(
   }
 
   revalidatePath("/app", "layout");
-  revalidatePath("/app/settings");
   return { success: "Household settings saved." };
 }
 
@@ -326,8 +325,6 @@ export async function saveDisplayPreferencesAction(
       }
 
       revalidatePath("/app", "layout");
-      revalidatePath("/app/settings");
-      revalidatePath("/app/feed");
       return {
         success:
           "Display settings saved. Feed auto-posting needs the latest database migration.",
@@ -343,8 +340,6 @@ export async function saveDisplayPreferencesAction(
   }
 
   revalidatePath("/app", "layout");
-  revalidatePath("/app/settings");
-  revalidatePath("/app/feed");
   return { success: "Display settings saved." };
 }
 
@@ -392,10 +387,6 @@ export async function resetHouseholdAction(
   }
 
   revalidatePath("/app", "layout");
-  revalidatePath("/app/settings");
-  revalidatePath("/app/areas");
-  revalidatePath("/app/calendar");
-  revalidatePath("/app/feed");
   redirect("/app/setup?fresh=1");
 }
 
@@ -430,7 +421,6 @@ export async function savePlanWindowAction(
   }
 
   revalidatePath("/app", "layout");
-  revalidatePath("/app/calendar");
   return { success: "Daily time budget saved." };
 }
 

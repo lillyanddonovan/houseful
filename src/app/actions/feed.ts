@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { friendlySupabaseError, getActionContext } from "@/lib/action-context";
+import { isMissingSchemaError } from "@/lib/schema";
 import { recordEventAfter } from "@/lib/analytics-after";
 import { getHouseholdTask } from "@/lib/data";
 import { isAdmin } from "@/lib/permissions";
@@ -20,6 +21,37 @@ export async function toggleHeartAction(
     return { error: "That post could not be found." };
   }
 
+  // The button sends the state it wants, so a double tap or a stale page can
+  // never accidentally undo a like that was already saved.
+  let shouldLike = liked;
+  if (shouldLike === undefined) {
+    const { data: existing } = await context.supabase
+      .from("feed_hearts")
+      .select("post_id")
+      .eq("post_id", postId)
+      .eq("member_id", context.member.id)
+      .maybeSingle();
+    shouldLike = !existing;
+  }
+
+  // Prefer the atomic household-wide RPC: every member of the post's
+  // household can like any post, including app/recap posts with no author.
+  const { data: changed, error: rpcError } = await context.supabase.rpc(
+    "toggle_feed_heart",
+    { p_post_id: postId, p_liked: shouldLike },
+  );
+  if (!rpcError) {
+    if (shouldLike && changed === true) {
+      recordEventAfter(context, "heart_given", { post_id: postId });
+    }
+    revalidatePath("/app/feed");
+    return { success: shouldLike ? "Liked." : "Unliked." };
+  }
+  if (!isMissingSchemaError(rpcError)) {
+    return { error: friendlySupabaseError(rpcError.message) };
+  }
+
+  // Fallback for a database that has not run the latest feed-heart migration.
   const { data: post } = await context.supabase
     .from("feed_posts")
     .select("id, household_id")
@@ -29,35 +61,29 @@ export async function toggleHeartAction(
 
   if (!post) return { error: "That post could not be found." };
 
-  const { data: existing } = await context.supabase
-    .from("feed_hearts")
-    .select("post_id")
-    .eq("post_id", postId)
-    .eq("member_id", context.member.id)
-    .maybeSingle();
-
-  // The button sends the state it wants, so a double tap or a stale page can
-  // never accidentally undo a like that was already saved.
-  const shouldLike = liked ?? !existing;
-
-  if (!shouldLike && existing) {
+  if (shouldLike) {
+    const { error } = await context.supabase.from("feed_hearts").insert({
+      post_id: postId,
+      member_id: context.member.id,
+    });
+    // A duplicate means this member already liked the post; treat it as saved.
+    if (error && error.code !== "23505") {
+      return { error: friendlySupabaseError(error.message) };
+    }
+    if (!error) {
+      recordEventAfter(context, "heart_given", { post_id: postId });
+    }
+  } else {
     const { error } = await context.supabase
       .from("feed_hearts")
       .delete()
       .eq("post_id", postId)
       .eq("member_id", context.member.id);
     if (error) return { error: friendlySupabaseError(error.message) };
-  } else if (shouldLike && !existing) {
-    const { error } = await context.supabase.from("feed_hearts").insert({
-      post_id: postId,
-      member_id: context.member.id,
-    });
-    if (error) return { error: friendlySupabaseError(error.message) };
-    recordEventAfter(context, "heart_given", { post_id: postId });
   }
 
   revalidatePath("/app/feed");
-  return { success: "Updated." };
+  return { success: shouldLike ? "Liked." : "Unliked." };
 }
 
 export async function shareTaskAction(taskId: string): Promise<ActionState> {

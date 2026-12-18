@@ -21,7 +21,6 @@ const rewardSchema = z.object({
 
 function refreshRewards() {
   revalidatePath("/app", "layout");
-  revalidatePath("/app/kids");
 }
 
 function missingSchema(error: { code?: string; message: string }) {

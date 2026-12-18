@@ -43,9 +43,6 @@ const vacationSchema = z
 
 function refreshVacations() {
   revalidatePath("/app", "layout");
-  revalidatePath("/app/settings");
-  revalidatePath("/app/calendar");
-  revalidatePath("/app/areas");
 }
 
 function schemaError(error: { code?: string; message: string }) {

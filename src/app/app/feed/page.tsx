@@ -67,7 +67,7 @@ export default async function FeedPage() {
                 href="/app"
                 className="text-[11px] font-semibold text-teal hover:underline"
               >
-                Back to the areas
+                Back to home
               </Link>
             </div>
           </Card>

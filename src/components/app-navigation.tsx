@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  CalendarDays,
   ChartColumn,
   House,
   LogOut,
@@ -20,16 +19,10 @@ import type { HouseholdMember } from "@/lib/types";
 const baseNavItems = [
   {
     href: "/app",
-    label: "Areas",
-    shortLabel: "Areas",
+    label: "Home",
+    shortLabel: "Home",
     icon: House,
     exact: true,
-  },
-  {
-    href: "/app/calendar",
-    label: "Calendar",
-    shortLabel: "Calendar",
-    icon: CalendarDays,
   },
   {
     href: "/app/feed",

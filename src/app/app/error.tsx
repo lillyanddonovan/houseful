@@ -25,7 +25,7 @@ export default function AppError({
         We couldn&rsquo;t load this part of the house.
       </h1>
       <p className="mt-2 text-[13px] leading-5 text-muted">
-        Your jobs are safe. Try again in a moment, or head back to the areas.
+        Your jobs are safe. Try again in a moment, or head back home.
       </p>
       <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
         <button
@@ -40,7 +40,7 @@ export default function AppError({
           href="/app"
           className="inline-flex h-11 items-center rounded-2xl border border-line bg-paper px-4 text-[13px] font-medium text-deep transition-colors hover:border-seaglass hover:bg-wash"
         >
-          Back to areas
+          Back to home
         </Link>
       </div>
     </div>

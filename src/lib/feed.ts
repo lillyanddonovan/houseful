@@ -1,7 +1,7 @@
 import type { Household, HouseholdMember, Task } from "@/lib/types";
 import type { HouseholdContext } from "@/lib/auth";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
-import { shareToFeed, sortByHeat, taskHeat } from "@/lib/utils";
+import { shareToFeed, sortByHeat } from "@/lib/utils";
 
 const DAY_MS = 86_400_000;
 
@@ -404,16 +404,4 @@ export async function ensureFeedShares(
   if (rows.length > 0) {
     await supabase.from("feed_posts").insert(rows);
   }
-}
-
-/** A tiny helper for the feed cards: who a post belongs to. */
-export function feedAuthorName(post: {
-  member: HouseholdMember | null;
-  title: string;
-}) {
-  return post.member?.display_name ?? "Houseful";
-}
-
-export function feedTaskHeat(task: Task) {
-  return taskHeat(task);
 }

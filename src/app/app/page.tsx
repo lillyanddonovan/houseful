@@ -14,7 +14,7 @@ import {
 import { showKidsCorner } from "@/lib/permissions";
 import { greeting, startOfWeek } from "@/lib/utils";
 
-export const metadata = { title: "Areas" };
+export const metadata = { title: "Home" };
 
 export default async function AppHomePage() {
   const { supabase, household, member, members } = await requireHousehold();
@@ -69,7 +69,6 @@ export default async function AppHomePage() {
             fallback={greeting(timeZone)}
           />
         }
-        description="Start with today’s jobs and the time you have, then tap an area to see how things are going."
       />
       {showCheckinPrompt && (!fairnessReady ? (
         <div className="mb-5 rounded-[22px] border border-dashed border-seaglass bg-paper p-5 shadow-soft">
@@ -86,7 +85,6 @@ export default async function AppHomePage() {
             currentMemberId={member.id}
             checkins={visibleCheckins}
             revealed={revealed}
-            periodKey={periodKey}
           />
         </div>
       ))}
@@ -101,6 +99,7 @@ export default async function AppHomePage() {
         memberCount={members.length}
         inviteCode={household.invite_code}
         earnedPoints={earnedPoints}
+        members={members}
       />
     </div>
   );

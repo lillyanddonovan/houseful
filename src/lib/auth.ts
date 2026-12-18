@@ -52,34 +52,31 @@ export const requireHousehold = cache(async (): Promise<HouseholdContext> => {
   if (!user) redirect("/login");
 
   const supabase = await getSupabase();
-  const { data: membership } = await supabase
+  // One request fetches the signed-in member and their household together;
+  // then the household roster loads in parallel with nothing else blocking.
+  const { data: row } = await supabase
     .from("household_members")
-    .select("*")
+    .select("*, household:households(*)")
     .eq("user_id", user.id)
     .maybeSingle();
+  const memberRow = row as
+    | (HouseholdMember & { household: Household | null })
+    | null;
 
-  if (!membership) redirect("/onboarding");
+  if (!memberRow?.household) redirect("/onboarding");
 
-  const [{ data: household }, { data: members }] = await Promise.all([
-    supabase
-      .from("households")
-      .select("*")
-      .eq("id", membership.household_id)
-      .maybeSingle(),
-    supabase
-      .from("household_members")
-      .select("*")
-      .eq("household_id", membership.household_id)
-      .order("created_at", { ascending: true }),
-  ]);
-
-  if (!household) redirect("/onboarding");
+  const { household, ...member } = memberRow;
+  const { data: members } = await supabase
+    .from("household_members")
+    .select("*")
+    .eq("household_id", household.id)
+    .order("created_at", { ascending: true });
 
   return {
     supabase,
     user,
-    member: membership as HouseholdMember,
-    household: household as Household,
+    member: member as HouseholdMember,
+    household,
     members: (members ?? []) as HouseholdMember[],
   };
 });

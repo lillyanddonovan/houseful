@@ -38,12 +38,14 @@ import { useTaskCompletion } from "@/lib/use-task-completion";
 import { canCompleteTask } from "@/lib/permissions";
 import type { Household, HouseholdMember, Room, Task } from "@/lib/types";
 import {
+  agreedSplitFor,
   attentionLabel,
   blockingDependencyTasks,
   buildShortlist,
   cleanNotes,
   cn,
   effectiveDuration,
+  firstName,
   fixedDayStatusLabel,
   formatMinutes,
   formatPoints,
@@ -66,48 +68,117 @@ function RoomRow({
   name,
   openCount,
   score,
+  tasks,
+  expanded,
+  onToggle,
 }: {
   href: string;
   emoji: string;
   name: string;
   openCount: number;
   score: number;
+  tasks: Task[];
+  expanded: boolean;
+  onToggle: () => void;
 }) {
   const tone = attentionTone(score);
   return (
-    <Link
-      href={href}
-      className="group flex items-center justify-between gap-4 rounded-2xl border border-line bg-paper px-4 py-3.5 shadow-soft transition-all hover:-translate-y-0.5 hover:border-seaglass"
-    >
-      <div className="flex min-w-0 flex-1 items-center gap-3">
-        <span
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-wash text-xl"
-          aria-hidden="true"
-        >
-          {emoji}
+    <div className="overflow-hidden rounded-2xl border border-line bg-paper shadow-soft transition-colors hover:border-seaglass">
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={expanded}
+        className="flex w-full items-center justify-between gap-4 px-4 py-3.5 text-left"
+      >
+        <span className="flex min-w-0 flex-1 items-center gap-3">
+          <span
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-wash text-xl"
+            aria-hidden="true"
+          >
+            {emoji}
+          </span>
+          <span className="min-w-0">
+            <span className="block truncate text-[16.5px] font-semibold leading-tight text-deep">
+              {name}
+            </span>
+            <span className="mt-0.5 block truncate text-[11px] text-muted">
+              {openCount === 0
+                ? "Nothing waiting"
+                : `${openCount} ${openCount === 1 ? "task" : "tasks"} left`}
+            </span>
+          </span>
         </span>
-        <div className="min-w-0">
-          <p className="truncate text-[16.5px] font-semibold leading-tight text-deep">
-            {name}
-          </p>
-          <p className="mt-0.5 truncate text-[11px] text-muted">
-            {openCount === 0
-              ? "Nothing waiting"
-              : `${openCount} ${openCount === 1 ? "task" : "tasks"} left`}
-          </p>
-        </div>
-      </div>
 
-      <div className="flex shrink-0 items-center gap-2">
-        <div className="w-28 text-right sm:w-36">
-          <AttentionBar score={score} label={`${name} status`} />
-          <p className={cn("mt-1 text-[10.5px] font-medium leading-tight", tone.text)}>
-            {attentionLabel(score, openCount)}
-          </p>
+        <span className="flex shrink-0 items-center gap-2">
+          <span className="block w-28 text-right sm:w-36">
+            <AttentionBar score={score} label={`${name} status`} />
+            <span
+              className={cn(
+                "mt-1 block text-[10.5px] font-medium leading-tight",
+                tone.text,
+              )}
+            >
+              {attentionLabel(score, openCount)}
+            </span>
+          </span>
+          <ChevronDown
+            className={cn(
+              "h-4 w-4 shrink-0 text-muted transition-transform",
+              expanded && "rotate-180",
+            )}
+            aria-hidden="true"
+          />
+        </span>
+      </button>
+      {expanded && (
+        <div className="border-t border-line/70 bg-wash/30 px-4 py-3">
+          {tasks.length > 0 ? (
+            <ul className="space-y-1.5">
+              {tasks.map((task) => {
+                const heat = taskHeat(task);
+                return (
+                  <li key={task.id}>
+                    <Link
+                      href={href}
+                      className="flex items-center gap-2 rounded-xl border border-line/60 bg-paper px-3 py-2 text-[12px] transition-colors hover:border-seaglass"
+                    >
+                      <span className="min-w-0 flex-1 truncate font-medium text-deep">
+                        {task.title}
+                      </span>
+                      <span
+                        className={cn(
+                          "hidden shrink-0 text-[10px] font-semibold sm:inline",
+                          attentionTone(heat.score).text,
+                        )}
+                      >
+                        {heat.label}
+                      </span>
+                      <span className="shrink-0 text-[10.5px] tabular-nums text-muted">
+                        {formatMinutes(effectiveDuration(task))} ·{" "}
+                        {task.points}p
+                      </span>
+                      <ChevronRight
+                        className="h-3.5 w-3.5 shrink-0 text-muted"
+                        aria-hidden="true"
+                      />
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="text-[11px] text-muted">Nothing open in this room.</p>
+          )}
+          <Link
+            href={href}
+            className="mt-2 inline-flex min-h-9 items-center gap-1 text-[11px] font-semibold text-teal hover:underline"
+          >
+            Open {name}
+            <ChevronRight className="h-3 w-3" aria-hidden="true" />
+          </Link>
         </div>
-        <ChevronRight className="h-4 w-4 shrink-0 text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-deep" />
-      </div>
-    </Link>
+      )}
+    </div>
   );
 }
 
@@ -122,6 +193,7 @@ export function RoomsHome({
   memberCount,
   inviteCode,
   earnedPoints,
+  members,
 }: {
   rooms: Room[];
   tasks: Task[];
@@ -133,6 +205,7 @@ export function RoomsHome({
   memberCount: number;
   inviteCode: string;
   earnedPoints: number;
+  members: HouseholdMember[];
 }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
@@ -156,6 +229,8 @@ export function RoomsHome({
   // one so the extra job appears, instead of the list quietly refilling.
   const [extraTaskIds, setExtraTaskIds] = useState<string[]>([]);
   const [showMoreWork, setShowMoreWork] = useState(false);
+  const [todoView, setTodoView] = useState<"mine" | "all">("mine");
+  const [roomExpanded, setRoomExpanded] = useState<Record<string, boolean>>({});
 
   const chooseWindow = (minutes: number) => {
     setMessage(null);
@@ -191,9 +266,64 @@ export function RoomsHome({
     [tasks, weekStart, windowMinutes],
   );
 
+  const adults = useMemo(
+    () => members.filter((person) => person.role !== "child"),
+    [members],
+  );
+  const agreedSplit = useMemo(
+    () => agreedSplitFor(members, tasks),
+    [members, tasks],
+  );
+  const weekSplit = useMemo(() => {
+    const done = tasks.filter((task) => isCompletedThisWeek(task, weekStart));
+    const pointsByMember = new Map<string, number>();
+    for (const task of done) {
+      if (!task.completed_by) continue;
+      if (!adults.some((adult) => adult.id === task.completed_by)) continue;
+      pointsByMember.set(
+        task.completed_by,
+        (pointsByMember.get(task.completed_by) ?? 0) + task.points,
+      );
+    }
+    const total = [...pointsByMember.values()].reduce(
+      (sum, points) => sum + points,
+      0,
+    );
+    return { total, pointsByMember };
+  }, [tasks, weekStart, adults]);
+  const splitName = (person: HouseholdMember) =>
+    person.id === member.id ? "You" : firstName(person.display_name);
+  const agreedSplitText =
+    agreedSplit && adults.length > 0
+      ? adults
+          .map(
+            (adult) =>
+              `${splitName(adult)} ${agreedSplit.get(adult.id) ?? 0}%`,
+          )
+          .join(" · ")
+      : "Not set";
+  const weekSplitText =
+    weekSplit.total > 0
+      ? adults
+          .map(
+            (adult) =>
+              `${splitName(adult)} ${Math.round(
+                ((weekSplit.pointsByMember.get(adult.id) ?? 0) /
+                  weekSplit.total) *
+                  100,
+              )}%`,
+          )
+          .join(" · ")
+      : "No points yet";
+
   const shortlist = useMemo(
-    () => buildShortlist(tasks, member.id, windowMinutes),
-    [tasks, member.id, windowMinutes],
+    () =>
+      buildShortlist(
+        tasks,
+        todoView === "mine" ? member.id : undefined,
+        windowMinutes,
+      ),
+    [tasks, member.id, todoView, windowMinutes],
   );
 
   // The Today card is the first to-do list people see, so completions are
@@ -341,11 +471,11 @@ export function RoomsHome({
     const mapped = rooms
       .map((room) => {
         const roomTasks = tasksByRoom.get(room.id) ?? [];
-        const openCount = roomTasks.filter(
-          (task) => task.status !== "done",
-        ).length;
+        const openTasks = sortByPriority(
+          roomTasks.filter((task) => task.status !== "done"),
+        );
         const heat = roomHeat(roomTasks);
-        return { room, openCount, heat };
+        return { room, openCount: openTasks.length, heat, openTasks };
       })
       .filter(({ room }) => !q || room.name.toLowerCase().includes(q));
 
@@ -375,14 +505,17 @@ export function RoomsHome({
     return [...sortByPriority(openMatches), ...doneMatches];
   }, [tasks, query]);
 
-  const wholeHouseOpen = wholeHouseTasks.filter(
-    (task) => task.status !== "done",
-  ).length;
+  const wholeHouseOpenTasks = useMemo(
+    () =>
+      sortByPriority(wholeHouseTasks.filter((task) => task.status !== "done")),
+    [wholeHouseTasks],
+  );
+  const wholeHouseOpen = wholeHouseOpenTasks.length;
   const wholeHouseHeat = roomHeat(wholeHouseTasks);
 
-  const needingAttention = roomRows.filter(
-    ({ openCount, heat }) => openCount > 0 && heat.score >= 65,
-  ).length;
+  const toggleRoom = (key: string, current: boolean) => {
+    setRoomExpanded((previous) => ({ ...previous, [key]: !current }));
+  };
 
   const hasAreas = rooms.length > 0 || wholeHouseTasks.length > 0;
 
@@ -422,7 +555,42 @@ export function RoomsHome({
             </ButtonLink>
           </div>
 
-          <div className="mt-4 flex flex-wrap items-center gap-1.5">
+          <div
+            className="mt-4 inline-flex rounded-xl border border-secondary/25 bg-paper/70 p-0.5"
+            role="tablist"
+            aria-label="Today’s list visibility"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={todoView === "mine"}
+              onClick={() => setTodoView("mine")}
+              className={cn(
+                "min-h-11 rounded-[10px] px-3.5 text-[12px] font-semibold transition-colors sm:min-h-9",
+                todoView === "mine"
+                  ? "bg-secondary text-white shadow-sm"
+                  : "text-secondary-ink hover:text-deep",
+              )}
+            >
+              My tasks
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={todoView === "all"}
+              onClick={() => setTodoView("all")}
+              className={cn(
+                "min-h-11 rounded-[10px] px-3.5 text-[12px] font-semibold transition-colors sm:min-h-9",
+                todoView === "all"
+                  ? "bg-secondary text-white shadow-sm"
+                  : "text-secondary-ink hover:text-deep",
+              )}
+            >
+              All tasks
+            </button>
+          </div>
+
+          <div className="mt-3 flex flex-wrap items-center gap-1.5">
             <span className="mr-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-secondary-ink">
               Time you have
             </span>
@@ -516,8 +684,25 @@ export function RoomsHome({
                       >
                         {task.title}
                       </span>
-                      {(fixedStatus || dependencyTasks.length > 0) && (
+                      {(todoView === "all" ||
+                        fixedStatus ||
+                        dependencyTasks.length > 0) && (
                         <span className="mt-0.5 block truncate text-[10px] font-semibold leading-4">
+                          {todoView === "all" && (
+                            <span className="text-muted">
+                              {task.assignees.length > 0
+                                ? task.assignees
+                                    .map((person) =>
+                                      firstName(person.display_name),
+                                    )
+                                    .join(", ")
+                                : "Unassigned"}
+                            </span>
+                          )}
+                          {todoView === "all" &&
+                            (dependencyTasks.length > 0 || fixedStatus) && (
+                              <span className="text-muted"> · </span>
+                            )}
                           {dependencyTasks.length > 0 && (
                             <span
                               className={
@@ -764,7 +949,7 @@ export function RoomsHome({
       )}
 
       {hasAreas && (
-        <div className="grid gap-2 rounded-2xl border border-line bg-paper p-3 shadow-soft sm:grid-cols-3 sm:items-center sm:gap-3">
+        <div className="grid gap-2 rounded-2xl border border-line bg-paper p-3 shadow-soft sm:grid-cols-[1fr_1fr_1.4fr] sm:items-center sm:gap-3">
           <div className="flex items-center gap-2.5">
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-mist text-teal">
               <Star className="h-3.5 w-3.5" />
@@ -792,19 +977,16 @@ export function RoomsHome({
               </p>
             </div>
           </div>
-          <div className="sm:border-l sm:border-line sm:pl-3">
-            <span
-              className={cn(
-                "inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold",
-                needingAttention > 0
-                  ? "bg-[#f7eae5] text-[#98543f]"
-                  : "bg-mist text-teal",
-              )}
-            >
-              {needingAttention > 0
-                ? `${needingAttention} ${needingAttention === 1 ? "area" : "areas"} worth a look`
-                : "All areas on track"}
-            </span>
+          <div className="min-w-0 sm:border-l sm:border-line sm:pl-3">
+            <p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-muted">
+              Split
+            </p>
+            <p className="mt-0.5 text-[11.5px] font-semibold leading-4 text-deep">
+              Agreed: {agreedSplitText}
+            </p>
+            <p className="mt-0.5 text-[10.5px] leading-4 text-muted">
+              This week: {weekSplitText}
+            </p>
           </div>
         </div>
       )}
@@ -955,16 +1137,22 @@ export function RoomsHome({
 
           {roomRows.length > 0 && (
             <div className="space-y-2.5">
-              {roomRows.map(({ room, openCount, heat }) => (
-                <RoomRow
-                  key={room.id}
-                  href={`/app/areas/${room.id}`}
-                  emoji={room.emoji}
-                  name={room.name}
-                  openCount={openCount}
-                  score={heat.score}
-                />
-              ))}
+              {roomRows.map(({ room, openCount, heat, openTasks }) => {
+                const expanded = roomExpanded[room.id] ?? heat.score >= 65;
+                return (
+                  <RoomRow
+                    key={room.id}
+                    href={`/app/areas/${room.id}`}
+                    emoji={room.emoji}
+                    name={room.name}
+                    openCount={openCount}
+                    score={heat.score}
+                    tasks={openTasks}
+                    expanded={expanded}
+                    onToggle={() => toggleRoom(room.id, expanded)}
+                  />
+                );
+              })}
             </div>
           )}
 
@@ -981,16 +1169,22 @@ export function RoomsHome({
         <QuickStart householdName={householdName} />
       ) : (
         <div className="space-y-2.5 pb-16 sm:pb-0">
-          {roomRows.map(({ room, openCount, heat }) => (
-            <RoomRow
-              key={room.id}
-              href={`/app/areas/${room.id}`}
-              emoji={room.emoji}
-              name={room.name}
-              openCount={openCount}
-              score={heat.score}
-            />
-          ))}
+          {roomRows.map(({ room, openCount, heat, openTasks }) => {
+            const expanded = roomExpanded[room.id] ?? heat.score >= 65;
+            return (
+              <RoomRow
+                key={room.id}
+                href={`/app/areas/${room.id}`}
+                emoji={room.emoji}
+                name={room.name}
+                openCount={openCount}
+                score={heat.score}
+                tasks={openTasks}
+                expanded={expanded}
+                onToggle={() => toggleRoom(room.id, expanded)}
+              />
+            );
+          })}
 
           {wholeHouseTasks.length > 0 && (
             <RoomRow
@@ -999,6 +1193,14 @@ export function RoomsHome({
               name="Whole house"
               openCount={wholeHouseOpen}
               score={wholeHouseHeat.score}
+              tasks={wholeHouseOpenTasks}
+              expanded={roomExpanded["whole-house"] ?? wholeHouseHeat.score >= 65}
+              onToggle={() =>
+                toggleRoom(
+                  "whole-house",
+                  roomExpanded["whole-house"] ?? wholeHouseHeat.score >= 65,
+                )
+              }
             />
           )}
         </div>

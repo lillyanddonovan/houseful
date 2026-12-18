@@ -65,11 +65,10 @@ export function addDays(date: Date, days: number) {
 }
 
 export function startOfWeek(date = new Date()) {
+  // Weeks start on Sunday for every weekly summary and planning window.
   const copy = new Date(date);
   copy.setHours(0, 0, 0, 0);
-  const day = copy.getDay();
-  const diff = day === 0 ? -6 : 1 - day;
-  copy.setDate(copy.getDate() + diff);
+  copy.setDate(copy.getDate() - copy.getDay());
   return copy;
 }
 

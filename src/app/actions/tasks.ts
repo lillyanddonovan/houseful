@@ -594,50 +594,6 @@ export async function unsnoozeTaskAction(
   return { success: "Back on the rhythm." };
 }
 
-export async function reassignTaskAction(
-  taskId: string,
-  memberId: string,
-): Promise<ActionState> {
-  const context = await getActionContext();
-  if ("error" in context) return { error: context.error };
-
-  if (
-    !z.string().uuid().safeParse(taskId).success ||
-    !z.string().uuid().safeParse(memberId).success
-  ) {
-    return { error: "That job or person could not be found." };
-  }
-
-  const task = await getHouseholdTask(
-    context.supabase,
-    context.household.id,
-    taskId,
-  );
-  if (!task) return { error: "That task could not be found." };
-  if (
-    !canEditTask(context.member, context.household, task, context.user.id)
-  ) {
-    return { error: "You do not have permission to reassign this job." };
-  }
-
-  const ids = await validAssigneeIds(
-    context.supabase,
-    context.household.id,
-    [memberId],
-  );
-  if (ids.length === 0) return { error: "That person is not in this household." };
-
-  await replaceAssignees(
-    context.supabase,
-    taskId,
-    context.household.id,
-    ids,
-  );
-
-  refreshApp();
-  return { success: "Load rebalanced." };
-}
-
 export async function completeTaskAction(
   taskId: string,
   targetMemberId?: string,

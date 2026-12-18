@@ -425,7 +425,7 @@ export function RoomDetailView({
         <div className="flex items-center gap-3">
           <ButtonLink href="/app" variant="ghost" size="sm">
             <ArrowLeft className="h-4 w-4" />
-            Areas
+            Home
           </ButtonLink>
         </div>
         <div className="flex flex-wrap items-center gap-2">

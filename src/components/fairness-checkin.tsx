@@ -22,13 +22,11 @@ export function FairnessCheckinCard({
   currentMemberId,
   checkins,
   revealed,
-  periodKey: _periodKey,
 }: {
   adults: HouseholdMember[];
   currentMemberId: string;
   checkins: FairnessCheckin[];
   revealed: boolean;
-  periodKey: string;
 }) {
   const mine = checkins.find((c) => c.member_id === currentMemberId);
   const router = useRouter();

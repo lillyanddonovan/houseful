@@ -57,9 +57,9 @@ export function taskAnchorKey(task: Task): string | null {
 }
 
 /**
- * Lays the open jobs across a Monday-to-Sunday week. Overdue jobs roll onto the
- * start of the week, and anything that would push a day past the minute cap is
- * moved to the nearest lighter day. Pure and on-device.
+ * Lays the open jobs across a Sunday-to-Saturday week. Overdue jobs roll onto
+ * the start of the week, and anything that would push a day past the minute cap
+ * is moved to the nearest lighter day. Pure and on-device.
  */
 export function buildWeekPlan(
   tasks: Task[],

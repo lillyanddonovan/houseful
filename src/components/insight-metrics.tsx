@@ -6,14 +6,13 @@ import {
   CheckCheck,
   ChevronRight,
   Scale,
-  Star,
   TrendingUp,
 } from "lucide-react";
 import { Modal } from "@/components/modal";
 import { ProgressBar } from "@/components/ui";
 import { cn } from "@/lib/utils";
 
-export type InsightMetricId = "points" | "finished" | "open" | "spread";
+export type InsightMetricId = "finished" | "open" | "split";
 
 export type InsightBreakdownItem = {
   id: string;
@@ -23,6 +22,12 @@ export type InsightBreakdownItem = {
   href?: string;
 };
 
+export type InsightBreakdownGroup = {
+  id: string;
+  label: string;
+  items: InsightBreakdownItem[];
+};
+
 export type InsightBreakdownRow = {
   id: string;
   label: string;
@@ -30,6 +35,7 @@ export type InsightBreakdownRow = {
   detail?: string;
   percent?: number;
   items?: InsightBreakdownItem[];
+  groups?: InsightBreakdownGroup[];
 };
 
 export type InsightMetric = {
@@ -46,11 +52,60 @@ export type InsightMetric = {
 };
 
 const ICONS = {
-  points: Star,
   finished: CheckCheck,
   open: TrendingUp,
-  spread: Scale,
+  split: Scale,
 } as const;
+
+function BreakdownItemList({ items }: { items: InsightBreakdownItem[] }) {
+  return (
+    <ul className="divide-y divide-line/60 overflow-hidden rounded-xl border border-line/70 bg-paper/70">
+      {items.map((item) => {
+        const content = (
+          <>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[12px] font-medium text-deep">
+                {item.label}
+              </span>
+              {item.meta && (
+                <span className="mt-0.5 block truncate text-[10.5px] text-muted">
+                  {item.meta}
+                </span>
+              )}
+            </span>
+            {item.value && (
+              <span className="shrink-0 text-[11px] font-semibold tabular-nums text-muted">
+                {item.value}
+              </span>
+            )}
+            {item.href && (
+              <ChevronRight
+                className="h-3.5 w-3.5 shrink-0 text-muted"
+                aria-hidden="true"
+              />
+            )}
+          </>
+        );
+        return (
+          <li key={item.id}>
+            {item.href ? (
+              <Link
+                href={item.href}
+                className="flex min-h-10 items-center gap-2 px-3 py-2 transition-colors hover:bg-wash"
+              >
+                {content}
+              </Link>
+            ) : (
+              <div className="flex min-h-10 items-center gap-2 px-3 py-2">
+                {content}
+              </div>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
 
 export function InsightMetrics({ metrics }: { metrics: InsightMetric[] }) {
   const [activeId, setActiveId] = useState<InsightMetricId | null>(null);
@@ -58,7 +113,7 @@ export function InsightMetrics({ metrics }: { metrics: InsightMetric[] }) {
 
   return (
     <>
-      <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-3">
         {metrics.map((metric) => {
           const dark = metric.tone === "dark";
           const Icon = ICONS[metric.id];
@@ -172,53 +227,22 @@ export function InsightMetrics({ metrics }: { metrics: InsightMetric[] }) {
                     {row.detail && (
                       <p className="mt-1 text-[11px] text-muted">{row.detail}</p>
                     )}
-                    {row.items && row.items.length > 0 && (
-                      <ul className="mt-2 divide-y divide-line/60 overflow-hidden rounded-xl border border-line/70 bg-paper/70">
-                        {row.items.map((item) => {
-                          const content = (
-                            <>
-                              <span className="min-w-0 flex-1">
-                                <span className="block truncate text-[12px] font-medium text-deep">
-                                  {item.label}
-                                </span>
-                                {item.meta && (
-                                  <span className="mt-0.5 block truncate text-[10.5px] text-muted">
-                                    {item.meta}
-                                  </span>
-                                )}
-                              </span>
-                              {item.value && (
-                                <span className="shrink-0 text-[11px] font-semibold tabular-nums text-muted">
-                                  {item.value}
-                                </span>
-                              )}
-                              {item.href && (
-                                <ChevronRight
-                                  className="h-3.5 w-3.5 shrink-0 text-muted"
-                                  aria-hidden="true"
-                                />
-                              )}
-                            </>
-                          );
-                          return (
-                            <li key={item.id}>
-                              {item.href ? (
-                                <Link
-                                  href={item.href}
-                                  className="flex min-h-10 items-center gap-2 px-3 py-2 transition-colors hover:bg-wash"
-                                >
-                                  {content}
-                                </Link>
-                              ) : (
-                                <div className="flex min-h-10 items-center gap-2 px-3 py-2">
-                                  {content}
-                                </div>
-                              )}
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    )}
+                    {row.groups && row.groups.length > 0 ? (
+                      <div className="mt-2 space-y-2">
+                        {row.groups.map((group) => (
+                          <div key={group.id}>
+                            <p className="px-1 pb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
+                              {group.label}
+                            </p>
+                            <BreakdownItemList items={group.items} />
+                          </div>
+                        ))}
+                      </div>
+                    ) : row.items && row.items.length > 0 ? (
+                      <div className="mt-2">
+                        <BreakdownItemList items={row.items} />
+                      </div>
+                    ) : null}
                   </li>
                 ))}
               </ul>

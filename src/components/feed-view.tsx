@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { Heart, Loader2, Rss, Share2, Sparkles } from "lucide-react";
 import { shareTaskAction, toggleHeartAction } from "@/app/actions/feed";
 import { FairShareSummary, Leaderboard } from "@/components/leaderboard";
@@ -23,7 +22,6 @@ function FeedPostCard({
   post: FeedPost;
   member: HouseholdMember;
 }) {
-  const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [hearts, setHearts] = useState(post.hearts);
   const [heartError, setHeartError] = useState<string | null>(null);
@@ -35,22 +33,23 @@ function FeedPostCard({
     // Update the heart straight away so a slow round trip never looks like the
     // like was lost. If the save fails, put the previous state back.
     const previous = hearts;
-    setHearts(
-      hearted
-        ? hearts.filter((memberId) => memberId !== member.id)
-        : [...hearts, member.id],
+    const nextLiked = !hearted;
+    setHearts((current) =>
+      nextLiked
+        ? current.includes(member.id)
+          ? current
+          : [...current, member.id]
+        : current.filter((memberId) => memberId !== member.id),
     );
     setHeartError(null);
 
     startTransition(async () => {
       try {
-        const result = await toggleHeartAction(post.id, !hearted);
+        const result = await toggleHeartAction(post.id, nextLiked);
         if (result?.error) {
           setHearts(previous);
           setHeartError(result.error);
-          return;
         }
-        router.refresh();
       } catch {
         setHearts(previous);
         setHeartError("Could not save that like. Try again.");
@@ -127,13 +126,11 @@ function FeedPostCard({
 }
 
 function ShareRow({ task }: { task: Task }) {
-  const router = useRouter();
   const [pending, startTransition] = useTransition();
 
   const share = () => {
     startTransition(async () => {
       await shareTaskAction(task.id);
-      router.refresh();
     });
   };
 
