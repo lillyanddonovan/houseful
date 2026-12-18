@@ -394,12 +394,12 @@ export default async function InsightsPage() {
     },
     {
       id: "split",
-      label: "Agreed vs this week",
-      value: agreedOverallText,
-      detail: `This week ${weekOverallText}`,
-      breakdownTitle: "Agreed vs this week",
+      label: "Split this week",
+      value: weekOverallText,
+      detail: `Agreed ${agreedSplit ? agreedOverallText : "not set"}`,
+      breakdownTitle: "Split this week",
       breakdownDescription:
-        "The agreed split compared with the share of points each adult earned this week.",
+        "This week’s share of points compared with the agreed split.",
       rows:
         adults.length === 0
           ? []
@@ -412,9 +412,9 @@ export default async function InsightsPage() {
               return {
                 id: adult.id,
                 label: memberName(adult),
-                value: `Agreed ${
-                  agreed !== null ? `${agreed}%` : "—"
-                } · This week ${tracked !== null ? `${tracked}%` : "—"}`,
+                value: `This week ${
+                  tracked !== null ? `${tracked}%` : "—"
+                } · Agreed ${agreed !== null ? `${agreed}%` : "—"}`,
                 detail: `${formatPoints(entry?.completedPoints ?? 0)} pts from ${
                   entry?.completedCount ?? 0
                 } finished this week`,
@@ -507,14 +507,11 @@ export default async function InsightsPage() {
               />
               <div className="relative">
                 <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-teal">
-                  Split all time vs agreed
+                  Split all time
                 </p>
                 <h2 className="mt-1 font-display text-xl font-medium tracking-[-0.03em] text-deep">
-                  What you agreed, what has happened overall
+                  All time vs agreed
                 </h2>
-                <p className="mt-1 text-[11px] leading-5 text-muted">
-                  The agreed split comes from what your household saved in Settings, or is estimated from assigned responsibility points when no agreed split is saved. All time is each adult’s share of every recorded completion. A gap is a conversation starter, not a verdict.
-                </p>
 
                 <div className="mt-4 space-y-3">
                   {adults.map((adult) => {
@@ -563,6 +560,7 @@ export default async function InsightsPage() {
                 currentMemberId={member.id}
                 checkins={visibleCheckins}
                 revealed={revealed}
+                compact
               />
             </div>
           )}

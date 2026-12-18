@@ -22,16 +22,19 @@ export function FairnessCheckinCard({
   currentMemberId,
   checkins,
   revealed,
+  compact = false,
 }: {
   adults: HouseholdMember[];
   currentMemberId: string;
   checkins: FairnessCheckin[];
   revealed: boolean;
+  compact?: boolean;
 }) {
   const mine = checkins.find((c) => c.member_id === currentMemberId);
   const router = useRouter();
   const [state, formAction, pending] = useActionState(submitPerceivedSplitAction, null);
   const [editing, setEditing] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   useEffect(() => {
     if (state?.success) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- close the form after a successful save
@@ -55,14 +58,72 @@ export function FairnessCheckinCard({
   const submittedCount = new Set(checkins.map((c) => c.member_id)).size;
   const showForm = !mine || editing;
 
+  const remaining = Math.max(0, adults.length - submittedCount);
+  const statusText = !mine
+    ? "Not checked in yet."
+    : revealed
+      ? "Everyone has checked in."
+      : `Waiting for ${remaining} more ${remaining === 1 ? "person" : "people"} to check in.`;
+
+  if (compact && !expanded) {
+    return (
+      <Card className="p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-teal">
+              Perception check-in
+            </p>
+            <p className="mt-0.5 font-display text-lg font-medium tracking-[-0.02em] text-deep">
+              How does it feel right now?
+            </p>
+            <p className="mt-0.5 text-[11px] text-muted">{statusText}</p>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            onClick={() => {
+              setExpanded(true);
+              if (mine && !revealed) setEditing(true);
+            }}
+          >
+            {!mine ? "Check in" : revealed ? "View views" : "Edit check-in"}
+          </Button>
+        </div>
+      </Card>
+    );
+  }
+
   return (
-    <Card className="p-5">
-      <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-teal">
-        Perception check-in
-      </p>
-      <h2 className="mt-1 font-display text-2xl font-medium tracking-[-0.03em] text-deep">
-        How does it feel right now?
-      </h2>
+    <Card className={compact ? "p-4" : "p-5"}>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-teal">
+            Perception check-in
+          </p>
+          <h2
+            className={cn(
+              "mt-1 font-display font-medium tracking-[-0.03em] text-deep",
+              compact ? "text-xl" : "text-2xl",
+            )}
+          >
+            How does it feel right now?
+          </h2>
+        </div>
+        {compact && (
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              setExpanded(false);
+              setEditing(false);
+            }}
+          >
+            Close
+          </Button>
+        )}
+      </div>
       <p className="mt-1 text-[12px] leading-5 text-muted">
         Privately share how you think household responsibilities are currently divided. Your answer stays private until every adult has checked in. There are no wrong answers.
       </p>
@@ -116,7 +177,7 @@ export function FairnessCheckinCard({
           <p className="mt-1">
             {revealed
               ? "Everyone has checked in — you can compare views below."
-              : `Waiting for ${Math.max(0, adults.length - submittedCount)} more ${adults.length - submittedCount === 1 ? "person" : "people"} to check in before answers are shown.`}
+              : `Waiting for ${remaining} more ${remaining === 1 ? "person" : "people"} to check in before answers are shown.`}
           </p>
           <button
             type="button"

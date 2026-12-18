@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
   ArrowUpDown,
-  CalendarDays,
   Check,
   ChevronDown,
   ChevronRight,
@@ -544,15 +543,6 @@ export function RoomsHome({
                     : "Nothing open right now."}
               </p>
             </div>
-            <ButtonLink
-              href="/app/calendar?mode=week"
-              variant="secondary"
-              size="sm"
-              className="shrink-0 px-3 text-[12px]"
-            >
-              <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
-              Week
-            </ButtonLink>
           </div>
 
           <div
@@ -924,13 +914,6 @@ export function RoomsHome({
                   {addingAnother ? "Adding…" : "Add another today"}
                 </button>
               )}
-              <Link
-                href="/app/calendar?mode=week"
-                className="inline-flex min-h-11 items-center gap-1 text-[11.5px] font-semibold text-secondary hover:underline sm:min-h-8"
-              >
-                <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
-                Move jobs
-              </Link>
             </div>
           </div>
 
@@ -1138,7 +1121,7 @@ export function RoomsHome({
           {roomRows.length > 0 && (
             <div className="space-y-2.5">
               {roomRows.map(({ room, openCount, heat, openTasks }) => {
-                const expanded = roomExpanded[room.id] ?? heat.score >= 65;
+                const expanded = roomExpanded[room.id] ?? false;
                 return (
                   <RoomRow
                     key={room.id}
@@ -1170,7 +1153,7 @@ export function RoomsHome({
       ) : (
         <div className="space-y-2.5 pb-16 sm:pb-0">
           {roomRows.map(({ room, openCount, heat, openTasks }) => {
-            const expanded = roomExpanded[room.id] ?? heat.score >= 65;
+            const expanded = roomExpanded[room.id] ?? false;
             return (
               <RoomRow
                 key={room.id}
@@ -1194,12 +1177,9 @@ export function RoomsHome({
               openCount={wholeHouseOpen}
               score={wholeHouseHeat.score}
               tasks={wholeHouseOpenTasks}
-              expanded={roomExpanded["whole-house"] ?? wholeHouseHeat.score >= 65}
+              expanded={roomExpanded["whole-house"] ?? false}
               onToggle={() =>
-                toggleRoom(
-                  "whole-house",
-                  roomExpanded["whole-house"] ?? wholeHouseHeat.score >= 65,
-                )
+                toggleRoom("whole-house", roomExpanded["whole-house"] ?? false)
               }
             />
           )}

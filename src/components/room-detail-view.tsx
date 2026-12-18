@@ -462,12 +462,6 @@ export function RoomDetailView({
               Choose areas
             </ButtonLink>
           )}
-          <ButtonLink href="/app/calendar?mode=week" variant="secondary" size="sm">
-            Week
-          </ButtonLink>
-          <ButtonLink href="/app/calendar?mode=day" variant="secondary" size="sm">
-            Today
-          </ButtonLink>
           {allowCreate && (
             <Button
               type="button"

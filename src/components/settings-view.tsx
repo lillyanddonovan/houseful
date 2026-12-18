@@ -1030,7 +1030,7 @@ export function SettingsView({
   const adults = members.filter((person) => person.role !== "child");
 
   return (
-    <div className="grid gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
+    <div className="grid items-start gap-5 lg:grid-cols-2">
       <div className="space-y-5">
         <Card className="p-5">
           <div className="mb-4 flex items-center gap-2">
@@ -1102,9 +1102,8 @@ export function SettingsView({
             </div>
           )}
         </Card>
-      </div>
 
-      <div className="space-y-5">
+
         <Card className="p-5">
           <div className="mb-4 flex items-center gap-2">
             <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-mist text-teal">
@@ -1161,7 +1160,9 @@ export function SettingsView({
             displayReady={displayReady}
           />
         </Card>
+      </div>
 
+      <div className="space-y-5">
         <Card className="p-5">
           <div className="mb-4 flex items-center gap-2">
             <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-mist text-teal">

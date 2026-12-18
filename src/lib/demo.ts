@@ -209,7 +209,7 @@ export const DEMO_TASKS: Task[] = [
   task("demo-task-1", {
     title: "Wipe down the kitchen benches",
     notes: "The spray is under the sink. Don’t forget the crumbs by the toaster.",
-    category: "kitchen",
+    category: "cleaning",
     roomKey: "kitchen",
     status: "todo",
     priority: "medium",
@@ -230,7 +230,7 @@ export const DEMO_TASKS: Task[] = [
     notes: "Two baskets in the hallway. Towels go in the linen cupboard.",
     category: "laundry",
     roomKey: "laundry",
-    status: "in_progress",
+    status: "todo",
     priority: "medium",
     points: 20,
     durationMinutes: 20,
@@ -388,7 +388,7 @@ export const DEMO_TASKS: Task[] = [
   }),
   task("demo-task-11", {
     title: "Put away the clean dishes",
-    category: "kitchen",
+    category: "organizing",
     roomKey: "kitchen",
     status: "done",
     priority: "low",

@@ -12,7 +12,6 @@ import {
   Plus,
   Repeat,
   RotateCcw,
-  Share2,
   Sparkles,
   Star,
   Trash2,
@@ -41,7 +40,6 @@ import type {
 } from "@/lib/types";
 import {
   addDays,
-  cleanNotes,
   cn,
   composeTaskNotes,
   dependencyIds,
@@ -67,7 +65,6 @@ import {
   Field,
   inputClass,
   selectClass,
-  textareaClass,
 } from "@/components/ui";
 
 function ActionMessage({ state }: { state: ActionState }) {
@@ -114,21 +111,14 @@ export function TaskForm({
   const [actionMessage, setActionMessage] = useState<string | null>(null);
 
   const [title, setTitle] = useState(task?.title ?? "");
-  const [notes, setNotes] = useState(cleanNotes(task?.notes) ?? "");
   const [season, setSeason] = useState<number[]>(() =>
     seasonMonths(task?.notes),
   );
   const [snoozeUntil] = useState<string | null>(() =>
     snoozedUntil(task?.notes),
   );
-  const [shareOnFeed, setShareOnFeed] = useState(() =>
-    task ? taskSharesToFeed(task.notes) : true,
-  );
   const [category, setCategory] = useState<TaskCategory>(
     task?.category ?? "cleaning",
-  );
-  const [status, setStatus] = useState<"todo" | "in_progress">(
-    task?.status === "in_progress" ? "in_progress" : "todo",
   );
   const [roomId, setRoomId] = useState(task?.room_id ?? defaultRoomId ?? "");
   const [points, setPoints] = useState(task?.points ?? 10);
@@ -265,10 +255,10 @@ export function TaskForm({
 
   const today = toDateKey(new Date());
   const isSeasonal = mode === "seasonal";
-  const finalNotes = composeTaskNotes(notes, {
+  const finalNotes = composeTaskNotes(task?.notes ?? null, {
     seasonMonths: isSeasonal ? season : [],
     snoozedUntil: snoozeUntil,
-    shareToFeed: shareOnFeed,
+    shareToFeed: taskSharesToFeed(task?.notes),
     dependsOn: dependencies,
   });
 
@@ -294,6 +284,10 @@ export function TaskForm({
     return options
       .filter((option) => !excluded.has(option.id))
       .sort((a, b) => {
+        // Tasks in the area currently chosen for this job come first.
+        const aSameArea = roomId ? a.room_id === roomId : !a.room_id;
+        const bSameArea = roomId ? b.room_id === roomId : !b.room_id;
+        if (aSameArea !== bSameArea) return aSameArea ? -1 : 1;
         if (a.status === "done" && b.status !== "done") return 1;
         if (b.status === "done" && a.status !== "done") return -1;
         return a.title.localeCompare(b.title);
@@ -303,12 +297,13 @@ export function TaskForm({
   if (!canEdit && task) {
     return (
       <div className="space-y-5">
-        <div className="rounded-2xl bg-wash p-4">
+        <div className="rounded-2xl bg-wash px-4 py-3">
           <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">
-            {CATEGORY_META[task.category].label}
+            Category
           </p>
-          <p className="mt-1.5 text-sm leading-6 text-deep">
-            {cleanNotes(task.notes) || "No notes on this one yet."}
+          <p className="mt-0.5 text-sm font-medium text-deep">
+            {CATEGORY_META[task.category].emoji}{" "}
+            {CATEGORY_META[task.category].label}
           </p>
         </div>
         <div className="grid gap-4 text-sm sm:grid-cols-2">
@@ -358,17 +353,6 @@ export function TaskForm({
                 {fixedDayStatusLabel(task) ?? fixedDayCommitmentLabel(task)}
               </p>
             )}
-          </div>
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">
-              Feed
-            </p>
-            <p className="mt-1 flex items-center gap-1.5 text-deep">
-              <Share2 className="h-4 w-4 text-teal" />
-              {taskSharesToFeed(task.notes)
-                ? "Finishing it shares a win"
-                : "Kept off the feed"}
-            </p>
           </div>
         </div>
         <div>
@@ -421,11 +405,11 @@ export function TaskForm({
   }
 
   return (
-    <form action={formAction} className="space-y-6">
+    <form action={formAction} className="space-y-5">
       {task && <input type="hidden" name="taskId" value={task.id} />}
       <input type="hidden" name="category" value={category} />
       <input type="hidden" name="priority" value="medium" />
-      <input type="hidden" name="status" value={status} />
+      <input type="hidden" name="status" value="todo" />
       <input
         type="hidden"
         name="frequency_interval"
@@ -443,7 +427,7 @@ export function TaskForm({
         value={freqMonthday}
       />
 
-      <div className="space-y-4">
+      <div className="space-y-3">
         <Field label="What needs doing?" htmlFor="task-title">
           <input
             id="task-title"
@@ -475,67 +459,27 @@ export function TaskForm({
           )}
         </Field>
 
-        <Field label="Any notes?" htmlFor="task-notes" hint="Optional">
-          <textarea
-            id="task-notes"
-            maxLength={3800}
-            value={notes}
-            onChange={(event) => setNotes(event.target.value)}
-            placeholder="Anything useful to know before someone starts…"
-            className={textareaClass}
-          />
-        </Field>
         <input type="hidden" name="notes" value={finalNotes ?? ""} />
-
-        <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-line bg-paper p-3.5">
-          <input
-            type="checkbox"
-            checked={shareOnFeed}
-            onChange={(event) => setShareOnFeed(event.target.checked)}
-            className="mt-0.5 h-4 w-4 shrink-0 accent-[#2f625f]"
-          />
-          <span className="min-w-0">
-            <span className="flex items-center gap-1.5 text-[12px] font-semibold text-deep">
-              <Share2 className="h-3.5 w-3.5 text-teal" />
-              Share this win on the Feed
-            </span>
-            <span className="mt-0.5 block text-[10.5px] leading-4 text-muted">
-              When someone finishes this job, it appears on the Feed. Turn this
-              off for private jobs or routine upkeep you would rather keep
-              quiet.
-            </span>
-          </span>
-        </label>
-      </div>
-
-      <div>
-        <p className="mb-2 text-[12px] font-semibold uppercase tracking-[0.12em] text-muted">
-          Category
-        </p>
-        <div className="flex flex-wrap gap-2">
-          {CATEGORY_ORDER.map((value) => {
-            const meta = CATEGORY_META[value];
-            return (
-              <button
-                key={value}
-                type="button"
-                onClick={() => setCategory(value)}
-                className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12px] font-medium transition-all",
-                  category === value
-                    ? "border-deep bg-deep text-white"
-                    : "border-line bg-paper text-muted hover:border-seaglass hover:text-deep",
-                )}
-              >
-                <span aria-hidden="true">{meta.emoji}</span>
-                {meta.label}
-              </button>
-            );
-          })}
-        </div>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Category" htmlFor="task-category">
+          <select
+            id="task-category"
+            value={category}
+            onChange={(event) =>
+              setCategory(event.target.value as TaskCategory)
+            }
+            className={selectClass}
+          >
+            {CATEGORY_ORDER.map((value) => (
+              <option key={value} value={value}>
+                {CATEGORY_META[value].emoji} {CATEGORY_META[value].label}
+              </option>
+            ))}
+          </select>
+        </Field>
+
         <Field label="Area" htmlFor="task-room" hint="Optional">
           <div className="relative">
             <MapPin className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
@@ -555,7 +499,9 @@ export function TaskForm({
             </select>
           </div>
         </Field>
+      </div>
 
+      <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <p className="mb-2 text-[12px] font-semibold uppercase tracking-[0.12em] text-muted">
             Points
@@ -594,9 +540,7 @@ export function TaskForm({
             </div>
           </div>
         </div>
-      </div>
 
-      <div className="grid gap-4 sm:grid-cols-2">
         <Field label="How long?" htmlFor="task-duration" hint="Optional">
           <div className="relative">
             <Clock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
@@ -984,7 +928,7 @@ export function TaskForm({
               No other jobs are available to depend on yet.
             </p>
           ) : (
-            <div className="mt-3 max-h-56 space-y-1.5 overflow-y-auto pr-1">
+            <div className="mt-3 max-h-44 space-y-1.5 overflow-y-auto pr-1">
               {dependencyCandidates.map((option) => {
                 const selected = dependencies.includes(option.id);
                 return (
@@ -1036,34 +980,6 @@ export function TaskForm({
             </p>
           )}
         </div>
-      </div>
-
-      <div>
-        <p className="mb-2 text-[12px] font-semibold uppercase tracking-[0.12em] text-muted">
-          Status
-        </p>
-        <div className="grid grid-cols-2 rounded-xl border border-line bg-wash p-1">
-          {(["todo", "in_progress"] as const).map((value) => (
-            <button
-              key={value}
-              type="button"
-              onClick={() => setStatus(value)}
-              className={cn(
-                "rounded-lg px-2 py-2 text-[11px] font-semibold capitalize transition-all",
-                status === value
-                  ? "bg-paper text-deep shadow-sm"
-                  : "text-muted hover:text-deep",
-              )}
-            >
-              {value === "todo" ? "To do" : "In progress"}
-            </button>
-          ))}
-        </div>
-        {task?.status === "done" && (
-          <p className="mt-2 text-[10px] leading-4 text-muted">
-            This task is done. Saving changes reopens it as “To do”.
-          </p>
-        )}
       </div>
 
       <div>
@@ -1131,6 +1047,11 @@ export function TaskForm({
         ))}
       </div>
 
+      {task?.status === "done" && (
+        <p className="text-[10.5px] leading-4 text-muted">
+          This job is done. Saving changes reopens it as an open task.
+        </p>
+      )}
       <ActionMessage state={state} />
       {actionMessage && (
         <p className="rounded-xl bg-[#f7eae5] px-3.5 py-2.5 text-[12px] text-[#98543f]">

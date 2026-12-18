@@ -86,22 +86,29 @@ export function AppNavigation({
       <aside className="sticky top-0 hidden h-dvh w-[264px] shrink-0 flex-col border-r border-line/70 bg-[#f1f5f4] px-4 py-5 lg:flex">
         <div className="px-2">
           <Logo href="/app" />
+          <div className="mt-4 border-t border-line/60 pt-3.5">
+            <div className="flex items-start gap-2.5">
+              <span
+                className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-teal"
+                aria-hidden="true"
+              />
+              <div className="min-w-0 flex-1">
+                <p
+                  className="line-clamp-2 font-display text-[18px] font-medium leading-snug tracking-[-0.025em] text-deep [overflow-wrap:anywhere]"
+                  title={householdName}
+                >
+                  {householdName}
+                </p>
+                <p className="mt-0.5 text-[10.5px] leading-4 text-muted">
+                  {memberCount} {memberCount === 1 ? "person" : "people"}{" "}
+                  keeping things moving
+                </p>
+              </div>
+            </div>
+          </div>
         </div>
 
-        <div className="mt-8 rounded-2xl border border-white/80 bg-white/55 p-3.5">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-muted">
-            Your household
-          </p>
-          <p className="mt-1 truncate font-display text-[19px] font-medium tracking-[-0.02em] text-deep">
-            {householdName}
-          </p>
-          <p className="mt-0.5 text-[11px] text-muted">
-            {memberCount} {memberCount === 1 ? "person" : "people"} keeping
-            things moving
-          </p>
-        </div>
-
-        <nav className="mt-7 space-y-1.5" aria-label="Main navigation">
+        <nav className="mt-6 space-y-1.5" aria-label="Main navigation">
           {navItems.map((item) => {
             const active = isActive(pathname, item.href, item.exact);
             const Icon = item.icon;
