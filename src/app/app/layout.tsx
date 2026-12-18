@@ -58,7 +58,6 @@ export default async function AppLayout({
       <AppNavigation
         householdName={household.name}
         member={member}
-        memberCount={members.length}
         showKids={showKidsCorner(household, members)}
       />
       <main

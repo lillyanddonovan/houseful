@@ -111,7 +111,9 @@ export async function createVacationAction(
   if (!saved) return { error: "Time away could not be saved." };
 
   const [tasks, vacations, memberRows] = await Promise.all([
-    getHouseholdTasks(context.supabase, context.household.id),
+    getHouseholdTasks(context.supabase, context.household.id, {
+      openOnly: true,
+    }),
     getHouseholdVacations(context.supabase, context.household.id),
     context.supabase
       .from("household_members")

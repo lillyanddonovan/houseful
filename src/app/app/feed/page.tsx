@@ -1,5 +1,7 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { headers } from "next/headers";
+import { after } from "next/server";
 import { ArrowRight, Database } from "lucide-react";
 import { FeedView } from "@/components/feed-view";
 import { FairShareSummary, Leaderboard } from "@/components/leaderboard";
@@ -9,9 +11,11 @@ import { requireHousehold } from "@/lib/auth";
 import {
   feedSchemaReady,
   getHouseholdFeed,
+  getHouseholdMemberPoints,
   getHouseholdRooms,
   getHouseholdTasks,
 } from "@/lib/data";
+import { startOfWeek } from "@/lib/utils";
 import {
   ensureFeedAutopost,
   ensureFeedShares,
@@ -20,24 +24,55 @@ import {
 
 export const metadata = { title: "Feed" };
 
-export default async function FeedPage() {
+export default function FeedPage() {
+  return (
+    <div>
+      <PageHeader
+        eyebrow="Feed"
+        title="The small wins, made visible."
+        description="Houseful posts a recap on your chosen rhythm, highlights what everyone finished, and shows how the week is spread. Share a job you are proud of and heart the ones that made you smile."
+      />
+      <Suspense fallback={<FeedLoading />}>
+        <FeedContent />
+      </Suspense>
+    </div>
+  );
+}
+
+function FeedLoading() {
+  return (
+    <div role="status" aria-live="polite" className="grid gap-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,0.65fr)]">
+      <div className="space-y-3 animate-pulse" aria-hidden="true">
+        {Array.from({ length: 3 }).map((_, index) => (
+          <div key={index} className="h-32 rounded-[22px] border border-line bg-paper shadow-soft" />
+        ))}
+      </div>
+      <div className="space-y-4 animate-pulse" aria-hidden="true">
+        <div className="h-64 rounded-[22px] border border-line bg-paper shadow-soft" />
+        <div className="h-48 rounded-[22px] border border-line bg-paper shadow-soft" />
+      </div>
+      <span className="sr-only">Loading the feed…</span>
+    </div>
+  );
+}
+
+async function FeedContent() {
   const { supabase, household, member, members } = await requireHousehold();
-  const [tasks, rooms, feedReady, headerList] = await Promise.all([
-    getHouseholdTasks(supabase, household.id, { includeAllDone: true }),
+  const [tasks, rooms, feedReady, headerList, pointTotals] = await Promise.all([
+    getHouseholdTasks(supabase, household.id, {
+      doneSince: startOfWeek().toISOString(),
+    }),
     getHouseholdRooms(supabase, household.id),
     feedSchemaReady(supabase, household.id),
     headers(),
+    getHouseholdMemberPoints(supabase, household.id),
   ]);
+  const allTimeTotals = Object.fromEntries(pointTotals);
 
   if (!feedReady) {
     return (
       <div>
         <PageTracker event="feed_opened" />
-        <PageHeader
-          eyebrow="Feed"
-          title="The small wins, made visible."
-          description="Houseful posts a recap on your chosen rhythm and shows how the week is spread. Share a job you are proud of and heart the ones that made you smile."
-        />
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,0.65fr)]">
           <Card className="p-6">
             <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-mist text-teal">
@@ -77,6 +112,7 @@ export default async function FeedPage() {
               members={members}
               tasks={tasks}
               currentMemberId={member.id}
+              allTimeTotals={allTimeTotals}
             />
             <FairShareSummary
               members={members}
@@ -91,11 +127,14 @@ export default async function FeedPage() {
   }
 
   const timeZone = headerList.get("x-vercel-ip-timezone");
-  await Promise.all([
-    ensureFeedAutopost(supabase, household, members, tasks, timeZone),
-    ensureFeedSummary(supabase, household, members, tasks),
-    ensureFeedShares(supabase, household, tasks, members),
-  ]);
+  // Recaps and backfill run after the response so opening the Feed is quick.
+  after(async () => {
+    await Promise.all([
+      ensureFeedAutopost(supabase, household, members, tasks, timeZone),
+      ensureFeedSummary(supabase, household, members, tasks),
+      ensureFeedShares(supabase, household, tasks, members),
+    ]);
+  });
 
   const posts = await getHouseholdFeed(supabase, household.id);
   const sharedTaskIds = new Set(
@@ -114,11 +153,6 @@ export default async function FeedPage() {
   return (
     <div>
       <PageTracker event="feed_opened" />
-      <PageHeader
-        eyebrow="Feed"
-        title="The small wins, made visible."
-        description="Houseful posts a recap on your chosen rhythm, highlights what everyone finished, and shows how the week is spread. Share a job you are proud of and heart the ones that made you smile."
-      />
       <FeedView
         posts={posts}
         member={member}
@@ -127,6 +161,7 @@ export default async function FeedPage() {
         rooms={rooms}
         shareable={shareable}
         feedFrequency={household.feed_frequency}
+        allTimeTotals={allTimeTotals}
       />
     </div>
   );

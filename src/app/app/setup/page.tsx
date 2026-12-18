@@ -19,7 +19,7 @@ export default async function SetupPage({
   const { supabase, household, member, members } = await requireHousehold();
   const [rooms, tasks] = await Promise.all([
     getHouseholdRooms(supabase, household.id),
-    getHouseholdTasks(supabase, household.id),
+    getHouseholdTasks(supabase, household.id, { openOnly: true }),
   ]);
   const preview = !isSupabaseConfigured();
   const admin = isAdmin(member);

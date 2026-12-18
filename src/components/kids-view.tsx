@@ -498,12 +498,14 @@ export function KidsView({
   actor,
   rewards = [],
   rewardsReady = false,
+  allTimeTotals,
 }: {
   kids: HouseholdMember[];
   tasks: Task[];
   actor: HouseholdMember;
   rewards?: KidReward[];
   rewardsReady?: boolean;
+  allTimeTotals?: Record<string, { points: number; count: number }>;
 }) {
   const [selectedId, setSelectedId] = useState(kids[0]?.id ?? "");
   const [error, setError] = useState<string | null>(null);
@@ -534,16 +536,17 @@ export function KidsView({
       const done = tasks.filter(
         (task) => task.status === "done" && task.completed_by === kid.id,
       );
+      const allTime = allTimeTotals?.[kid.id];
       map.set(kid.id, {
         week: done
           .filter((task) => isCompletedThisWeek(task, weekStart))
           .reduce((sum, task) => sum + task.points, 0),
-        total: done.reduce((sum, task) => sum + task.points, 0),
-        count: done.length,
+        total: allTime ? allTime.points : done.reduce((sum, task) => sum + task.points, 0),
+        count: allTime ? allTime.count : done.length,
       });
     }
     return map;
-  }, [kids, tasks, weekStart]);
+  }, [kids, tasks, weekStart, allTimeTotals]);
 
   if (kids.length === 0) {
     return (

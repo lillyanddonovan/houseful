@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { Flame, Users } from "lucide-react";
 import { FairnessCheckinCard } from "@/components/fairness-checkin";
 import {
@@ -20,6 +21,7 @@ import { requireHousehold } from "@/lib/auth";
 import {
   fairnessSchemaReady,
   getFairnessCheckins,
+  getHouseholdMemberPoints,
   getHouseholdRooms,
   getHouseholdTasks,
 } from "@/lib/data";
@@ -37,6 +39,7 @@ import {
   isCompletedThisWeek,
   pointShare,
   roomHeat,
+  startOfToday,
   startOfWeek,
   taskHeat,
   toDateKey,
@@ -98,7 +101,45 @@ function ContributionRow({
 
 export const metadata = { title: "Insights" };
 
-export default async function InsightsPage() {
+export default function InsightsPage() {
+  return (
+    <div>
+      <PageHeader
+        eyebrow="Household picture"
+        title="The shape of your home."
+        description="A calm look at what is getting done and how the load is landing, so your household can check in and adjust together."
+        action={
+          <ButtonLink href="/app/areas" variant="secondary" size="sm">
+            <Users className="h-3.5 w-3.5" />
+            View the areas
+          </ButtonLink>
+        }
+      />
+      <Suspense fallback={<InsightsLoading />}>
+        <InsightsContent />
+      </Suspense>
+    </div>
+  );
+}
+
+function InsightsLoading() {
+  return (
+    <div role="status" aria-live="polite" className="animate-pulse" aria-hidden="true">
+      <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-3">
+        {Array.from({ length: 3 }).map((_, index) => (
+          <div key={index} className="h-28 rounded-[22px] border border-line bg-paper shadow-soft" />
+        ))}
+      </div>
+      <div className="mt-5 grid gap-5 lg:grid-cols-[1.25fr_0.75fr]">
+        <div className="h-64 rounded-[22px] border border-line bg-paper shadow-soft" />
+        <div className="h-64 rounded-[22px] border border-line bg-paper shadow-soft" />
+      </div>
+      <span className="sr-only">Loading insights…</span>
+    </div>
+  );
+}
+
+async function InsightsContent() {
   const { supabase, household, member, members } = await requireHousehold();
   const weekStart = startOfWeek();
   // "current" = one-time check-in (redoable), not a weekly prompt.
@@ -111,10 +152,16 @@ export default async function InsightsPage() {
         : [],
     }),
   );
-  const [tasks, rooms, fairnessState] = await Promise.all([
-    getHouseholdTasks(supabase, household.id, { includeAllDone: true }),
+  // Only the last seven days of completed jobs are needed for the chart,
+  // week metrics and tiles. All-time totals come from one aggregate RPC.
+  const seriesStart = addDays(startOfToday(), -6);
+  const [tasks, rooms, fairnessState, memberPointTotals] = await Promise.all([
+    getHouseholdTasks(supabase, household.id, {
+      doneSince: seriesStart.toISOString(),
+    }),
     getHouseholdRooms(supabase, household.id),
     fairnessLookup,
+    getHouseholdMemberPoints(supabase, household.id),
   ]);
   const fairnessReady = fairnessState.ready;
   const checkins = fairnessState.checkins;
@@ -186,15 +233,12 @@ export default async function InsightsPage() {
   // Saved household shares (e.g. 60/40) win; only estimate from assigned
   // responsibility points when no agreed split has been saved.
   const agreedSplit = agreedSplitFor(members, tasks);
-  const allTimePointsByAdult = new Map<string, number>();
-  for (const task of tasks) {
-    if (task.status !== "done" || !task.completed_by) continue;
-    if (!adults.some((adult) => adult.id === task.completed_by)) continue;
-    allTimePointsByAdult.set(
-      task.completed_by,
-      (allTimePointsByAdult.get(task.completed_by) ?? 0) + task.points,
-    );
-  }
+  const allTimePointsByAdult = new Map<string, number>(
+    adults.map((adult) => [
+      adult.id,
+      memberPointTotals.get(adult.id)?.points ?? 0,
+    ]),
+  );
   const totalAllTimeAdultPoints = [...allTimePointsByAdult.values()].reduce(
     (sum, points) => sum + points,
     0,
@@ -430,18 +474,6 @@ export default async function InsightsPage() {
 
   return (
     <div>
-      <PageHeader
-        eyebrow="Household picture"
-        title="The shape of your home."
-        description="A calm look at what is getting done and how the load is landing, so your household can check in and adjust together."
-        action={
-          <ButtonLink href="/app/areas" variant="secondary" size="sm">
-            <Users className="h-3.5 w-3.5" />
-            View the areas
-          </ButtonLink>
-        }
-      />
-
       {!fairnessEnabled ? (
         <Card className="p-5">
           <p className="text-[12px] font-semibold text-deep">Points and fairness are turned off</p>

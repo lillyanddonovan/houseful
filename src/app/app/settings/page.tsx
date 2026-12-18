@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { headers } from "next/headers";
 import { SettingsView } from "@/components/settings-view";
 import { PageHeader } from "@/components/ui";
@@ -12,7 +13,44 @@ import {
 
 export const metadata = { title: "Settings" };
 
-export default async function SettingsPage() {
+export default function SettingsPage() {
+  return (
+    <div>
+      <PageHeader
+        eyebrow="Settings"
+        title="Make the house work your way."
+      />
+      <Suspense fallback={<SettingsLoading />}>
+        <SettingsContent />
+      </Suspense>
+    </div>
+  );
+}
+
+function SettingsLoading() {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="grid items-start gap-5 lg:grid-cols-2"
+    >
+      {Array.from({ length: 4 }).map((_, index) => (
+        <div
+          key={index}
+          className="animate-pulse rounded-[22px] border border-line bg-paper p-5 shadow-soft"
+          aria-hidden="true"
+        >
+          <div className="h-4 w-32 rounded-full bg-mist" />
+          <div className="mt-4 h-11 w-full rounded-xl bg-mist/70" />
+          <div className="mt-2 h-11 w-full rounded-xl bg-mist/60" />
+        </div>
+      ))}
+      <span className="sr-only">Loading settings…</span>
+    </div>
+  );
+}
+
+async function SettingsContent() {
   const { supabase, household, member, members } = await requireHousehold();
   const vacationsLookup = vacationsSchemaReady(supabase, household.id).then(
     async (ready) => ({
@@ -41,23 +79,16 @@ export default async function SettingsPage() {
   const origin = host ? `${protocol}://${host}` : "";
 
   return (
-    <div>
-      <PageHeader
-        eyebrow="Settings"
-        title="Make the house work your way."
-        description="Your profile, the people who share the load, and the rules that keep things fair. Admins control who can add, edit and complete tasks."
-      />
-      <SettingsView
-        household={household}
-        member={member}
-        members={members}
-        origin={origin}
-        feedReady={feedReady}
-        displayReady={displayReady}
-        vacations={vacations}
-        vacationsReady={vacationsReady}
-        fairnessReady={fairnessReady}
-      />
-    </div>
+    <SettingsView
+      household={household}
+      member={member}
+      members={members}
+      origin={origin}
+      feedReady={feedReady}
+      displayReady={displayReady}
+      vacations={vacations}
+      vacationsReady={vacationsReady}
+      fairnessReady={fairnessReady}
+    />
   );
 }

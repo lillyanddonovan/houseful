@@ -1,3 +1,4 @@
+import { cache } from "react";
 import type {
   FairnessCheckin,
   FeedPost,
@@ -36,6 +37,7 @@ const taskSelect = "*, room:rooms(*), assignees:task_assignees(member:household_
 
 const readySchemas = new Set<string>();
 let memberPointsRpcMissing = false;
+let memberTotalsRpcMissing = false;
 
 /**
  * The Feed tab needs the feed migration. When it has not been applied yet we
@@ -87,19 +89,29 @@ export async function displayPreferencesReady(
 
 const RECENT_DONE_WINDOW_DAYS = 60;
 
-export async function getHouseholdTasks(
+async function loadHouseholdTasks(
   supabase: HouseholdContext["supabase"],
   householdId: string,
-  options: { includeAllDone?: boolean; doneSince?: string | Date } = {},
+  options: {
+    includeAllDone?: boolean;
+    doneSince?: string | Date;
+    openOnly?: boolean;
+  } = {},
 ): Promise<Task[]> {
-  if (!isSupabaseConfigured()) return DEMO_TASKS;
+  if (!isSupabaseConfigured()) {
+    return options.openOnly
+      ? DEMO_TASKS.filter((task) => task.status !== "done")
+      : DEMO_TASKS;
+  }
 
   let query = supabase
     .from("tasks")
     .select(taskSelect)
     .eq("household_id", householdId);
 
-  if (!options.includeAllDone) {
+  if (options.openOnly) {
+    query = query.neq("status", "done");
+  } else if (!options.includeAllDone) {
     const cutoff = options.doneSince
       ? new Date(options.doneSince)
       : new Date();
@@ -117,6 +129,8 @@ export async function getHouseholdTasks(
 
   return ((data ?? []) as RawTask[]).map(normalizeTask);
 }
+
+export const getHouseholdTasks = cache(loadHouseholdTasks);
 
 /**
  * All-time points a member has earned. Uses the aggregate RPC when the speed
@@ -154,6 +168,75 @@ export async function getMemberCompletedPoints(
     0,
   );
 }
+
+export type MemberPointTotals = Map<
+  string,
+  { points: number; count: number }
+>;
+
+/**
+ * All-time completed points and job counts per member in one household.
+ * Uses a grouped RPC so Insights, Feed and Kids never download the whole
+ * completion history just to add up totals.
+ */
+async function loadHouseholdMemberPoints(
+  supabase: HouseholdContext["supabase"],
+  householdId: string,
+): Promise<MemberPointTotals> {
+  const totals: MemberPointTotals = new Map();
+
+  const add = (memberId: string | null, points: number, count: number) => {
+    if (!memberId) return;
+    const current = totals.get(memberId) ?? { points: 0, count: 0 };
+    totals.set(memberId, {
+      points: current.points + points,
+      count: current.count + count,
+    });
+  };
+
+  if (!isSupabaseConfigured()) {
+    for (const task of DEMO_TASKS) {
+      if (task.status === "done") add(task.completed_by, task.points, 1);
+    }
+    return totals;
+  }
+
+  if (!memberTotalsRpcMissing) {
+    const { data, error } = await supabase.rpc("household_member_points", {
+      p_household_id: householdId,
+    });
+    if (!error) {
+      for (const row of (data ?? []) as {
+        member_id: string | null;
+        total_points: number | string;
+        completed_count: number | string;
+      }[]) {
+        add(
+          row.member_id,
+          Number(row.total_points ?? 0),
+          Number(row.completed_count ?? 0),
+        );
+      }
+      return totals;
+    }
+    if (isMissingSchemaError(error)) memberTotalsRpcMissing = true;
+  }
+
+  const { data: rows } = await supabase
+    .from("tasks")
+    .select("completed_by, points")
+    .eq("household_id", householdId)
+    .eq("status", "done");
+  for (const row of (rows ?? []) as {
+    completed_by: string | null;
+    points: number;
+  }[]) {
+    add(row.completed_by, row.points, 1);
+  }
+  return totals;
+}
+
+export const getHouseholdMemberPoints = cache(loadHouseholdMemberPoints);
 
 export async function rewardsSchemaReady(
   supabase: HouseholdContext["supabase"],
@@ -274,7 +357,7 @@ export async function getHouseholdTask(
   return data ? normalizeTask(data as RawTask) : null;
 }
 
-export async function getHouseholdRooms(
+async function loadHouseholdRooms(
   supabase: HouseholdContext["supabase"],
   householdId: string,
 ): Promise<Room[]> {
@@ -293,6 +376,8 @@ export async function getHouseholdRooms(
 
   return (data ?? []) as Room[];
 }
+
+export const getHouseholdRooms = cache(loadHouseholdRooms);
 
 type RawFeedPost = Omit<FeedPost, "member" | "hearts"> & {
   member?: FeedPost["member"];

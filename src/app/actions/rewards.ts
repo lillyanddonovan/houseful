@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getActionContext, friendlySupabaseError } from "@/lib/action-context";
-import { getHouseholdRewards, getHouseholdTasks } from "@/lib/data";
+import { getHouseholdMemberPoints, getHouseholdRewards } from "@/lib/data";
 import { isAdult } from "@/lib/permissions";
 import { isMissingSchemaError, SCHEMA_UPGRADE_HINT } from "@/lib/schema";
 import type { ActionState, KidReward } from "@/lib/types";
@@ -111,18 +111,12 @@ export async function claimRewardAction(rewardId: string): Promise<ActionState> 
     return { error: "That prize belongs to a child who is no longer here." };
   }
 
-  const [tasks, rewards] = await Promise.all([
-    getHouseholdTasks(context.supabase, context.household.id, {
-      includeAllDone: true,
-    }),
+  const [pointTotals, rewards] = await Promise.all([
+    getHouseholdMemberPoints(context.supabase, context.household.id),
     getHouseholdRewards(context.supabase, context.household.id),
   ]);
 
-  const earned = tasks
-    .filter(
-      (task) => task.status === "done" && task.completed_by === typed.member_id,
-    )
-    .reduce((sum, task) => sum + task.points, 0);
+  const earned = pointTotals.get(typed.member_id)?.points ?? 0;
   const spent = rewards
     .filter(
       (entry) =>

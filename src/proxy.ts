@@ -40,9 +40,11 @@ export async function proxy(request: NextRequest) {
     },
   });
 
-  // Refresh the session if it has expired. Authorization is still checked in
-  // the app layout and in every server action.
-  await supabase.auth.getUser();
+  // Refresh the session cookie if needed. This does not trust the cookie for
+  // authorization: the app layout and every server action verify the user
+  // themselves. Reading the existing session avoids a second Auth network
+  // round trip on every page load when the token is still valid.
+  await supabase.auth.getSession();
 
   return response;
 }

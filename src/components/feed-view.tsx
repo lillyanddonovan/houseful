@@ -165,6 +165,7 @@ export function FeedView({
   rooms,
   shareable,
   feedFrequency,
+  allTimeTotals,
 }: {
   posts: FeedPost[];
   member: HouseholdMember;
@@ -173,6 +174,7 @@ export function FeedView({
   rooms: Room[];
   shareable: Task[];
   feedFrequency: FeedFrequency;
+  allTimeTotals?: Record<string, { points: number; count: number }>;
 }) {
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,0.65fr)]">
@@ -196,6 +198,7 @@ export function FeedView({
           members={members}
           tasks={tasks}
           currentMemberId={member.id}
+          allTimeTotals={allTimeTotals}
         />
 
         <FairShareSummary

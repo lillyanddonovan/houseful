@@ -4,10 +4,12 @@ import { KidsView } from "@/components/kids-view";
 import { PageHeader } from "@/components/ui";
 import { requireHousehold } from "@/lib/auth";
 import {
+  getHouseholdMemberPoints,
   getHouseholdRewards,
   getHouseholdTasks,
   rewardsSchemaReady,
 } from "@/lib/data";
+import { startOfWeek } from "@/lib/utils";
 import { showKidsCorner } from "@/lib/permissions";
 
 export const metadata = { title: "Kids’ corner" };
@@ -15,10 +17,13 @@ export const metadata = { title: "Kids’ corner" };
 export default async function KidsPage() {
   const { supabase, household, member, members } = await requireHousehold();
   if (!showKidsCorner(household, members)) redirect("/app");
-  const [tasks, rewardsReady, rewards] = await Promise.all([
-    getHouseholdTasks(supabase, household.id, { includeAllDone: true }),
+  const [tasks, rewardsReady, rewards, pointTotals] = await Promise.all([
+    getHouseholdTasks(supabase, household.id, {
+      doneSince: startOfWeek().toISOString(),
+    }),
     rewardsSchemaReady(supabase, household.id),
     getHouseholdRewards(supabase, household.id),
+    getHouseholdMemberPoints(supabase, household.id),
   ]);
   const kids = members.filter((person) => person.role === "child");
 
@@ -41,6 +46,7 @@ export default async function KidsPage() {
         actor={member}
         rewards={rewards}
         rewardsReady={rewardsReady}
+        allTimeTotals={Object.fromEntries(pointTotals)}
       />
     </div>
   );

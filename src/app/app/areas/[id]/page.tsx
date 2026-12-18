@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { RoomDetailView } from "@/components/room-detail-view";
 import { requireHousehold } from "@/lib/auth";
 import { getHouseholdRooms, getHouseholdTasks } from "@/lib/data";
+import { startOfWeek } from "@/lib/utils";
 
 export const metadata = { title: "Area tasks" };
 
@@ -14,7 +15,11 @@ export default async function RoomDetailPage({
   const { supabase, household, member, members } = await requireHousehold();
   const [rooms, tasks] = await Promise.all([
     getHouseholdRooms(supabase, household.id),
-    getHouseholdTasks(supabase, household.id),
+    getHouseholdTasks(supabase, household.id, {
+      doneSince: new Date(
+        startOfWeek().getTime() - 24 * 60 * 60 * 1000,
+      ).toISOString(),
+    }),
   ]);
 
   if (id === "whole-house") {

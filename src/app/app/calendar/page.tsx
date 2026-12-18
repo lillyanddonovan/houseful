@@ -2,6 +2,7 @@ import { CalendarView } from "@/components/calendar-view";
 import { PageHeader } from "@/components/ui";
 import { requireHousehold } from "@/lib/auth";
 import { getHouseholdTasks } from "@/lib/data";
+import { startOfWeek } from "@/lib/utils";
 
 export const metadata = { title: "Calendar" };
 
@@ -12,7 +13,11 @@ export default async function CalendarPage({
 }) {
   const { view, mode } = await searchParams;
   const { supabase, household, member } = await requireHousehold();
-  const tasks = await getHouseholdTasks(supabase, household.id);
+  const tasks = await getHouseholdTasks(supabase, household.id, {
+    doneSince: new Date(
+      startOfWeek().getTime() - 24 * 60 * 60 * 1000,
+    ).toISOString(),
+  });
 
   return (
     <div>

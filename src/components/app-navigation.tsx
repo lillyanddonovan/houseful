@@ -60,12 +60,10 @@ function isActive(pathname: string, href: string, exact?: boolean) {
 export function AppNavigation({
   householdName,
   member,
-  memberCount,
   showKids,
 }: {
   householdName: string;
   member: HouseholdMember;
-  memberCount: number;
   showKids: boolean;
 }) {
   const pathname = usePathname();
@@ -87,24 +85,12 @@ export function AppNavigation({
         <div className="px-2">
           <Logo href="/app" />
           <div className="mt-4 border-t border-line/60 pt-3.5">
-            <div className="flex items-start gap-2.5">
-              <span
-                className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-teal"
-                aria-hidden="true"
-              />
-              <div className="min-w-0 flex-1">
-                <p
-                  className="line-clamp-2 font-display text-[18px] font-medium leading-snug tracking-[-0.025em] text-deep [overflow-wrap:anywhere]"
-                  title={householdName}
-                >
-                  {householdName}
-                </p>
-                <p className="mt-0.5 text-[10.5px] leading-4 text-muted">
-                  {memberCount} {memberCount === 1 ? "person" : "people"}{" "}
-                  keeping things moving
-                </p>
-              </div>
-            </div>
+            <p
+              className="line-clamp-2 min-w-0 font-display text-[18px] font-medium leading-snug tracking-[-0.025em] text-deep [overflow-wrap:anywhere]"
+              title={householdName}
+            >
+              {householdName}
+            </p>
           </div>
         </div>
 

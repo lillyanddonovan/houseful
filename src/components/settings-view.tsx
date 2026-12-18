@@ -15,7 +15,6 @@ import {
   Loader2,
   Lock,
   Palette,
-  Plus,
   Rss,
   Scale,
   Settings2,
@@ -140,48 +139,37 @@ function ProfileForm({ member }: { member: HouseholdMember }) {
   );
 }
 
-function PolicyChoices<T extends string>({
+function InlinePolicySelect<T extends string>({
   name,
+  label,
   value,
   onChange,
   labels,
   options,
 }: {
   name: string;
+  label: string;
   value: T;
   onChange: (value: T) => void;
   labels: Record<T, string>;
   options: T[];
 }) {
   return (
-    <div className="space-y-1.5">
-      {options.map((option) => (
-        <button
-          key={option}
-          type="button"
-          onClick={() => onChange(option)}
-          className={cn(
-            "flex w-full items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left text-[12px] transition-all",
-            value === option
-              ? "border-deep bg-deep text-white"
-              : "border-line bg-paper text-deep hover:border-seaglass hover:bg-wash",
-          )}
-        >
-          <span
-            className={cn(
-              "flex h-4 w-4 shrink-0 items-center justify-center rounded-full border",
-              value === option
-                ? "border-white/60 bg-white text-deep"
-                : "border-seaglass text-transparent",
-            )}
-          >
-            <Check className="h-2.5 w-2.5" strokeWidth={3} />
-          </span>
-          <span className="font-medium">{labels[option]}</span>
-        </button>
-      ))}
-      <input type="hidden" name={name} value={value} />
-    </div>
+    <label className="flex items-center justify-between gap-3 rounded-xl border border-line bg-wash/60 px-3 py-2">
+      <span className="text-[11.5px] font-medium text-deep">{label}</span>
+      <select
+        name={name}
+        value={value}
+        onChange={(event) => onChange(event.target.value as T)}
+        className="h-9 max-w-[60%] rounded-lg border border-line bg-paper px-2 text-[11.5px] font-medium text-deep focus:border-teal focus:outline-none"
+      >
+        {options.map((option) => (
+          <option key={option} value={option}>
+            {labels[option]}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
 
@@ -241,7 +229,7 @@ function HouseholdRules({
   }
 
   return (
-    <form action={formAction} className="space-y-5">
+    <form action={formAction} className="space-y-4">
       <Field label="Household name" htmlFor="household-name">
         <input
           id="household-name"
@@ -254,54 +242,31 @@ function HouseholdRules({
         />
       </Field>
 
-      <div className="grid gap-5 md:grid-cols-3">
-        <div>
-          <div className="mb-2 flex items-center gap-1.5">
-            <Plus className="h-3.5 w-3.5 text-teal" />
-            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
-              Who can add tasks
-            </p>
-          </div>
-          <PolicyChoices
-            name="task_create_policy"
-            value={createPolicy}
-            onChange={setCreatePolicy}
-            labels={CREATE_POLICY_LABELS}
-            options={["everyone", "adults", "admins"]}
-          />
-        </div>
-
-        <div>
-          <div className="mb-2 flex items-center gap-1.5">
-            <Settings2 className="h-3.5 w-3.5 text-teal" />
-            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
-              Who can edit tasks
-            </p>
-          </div>
-          <PolicyChoices
-            name="task_edit_policy"
-            value={editPolicy}
-            onChange={setEditPolicy}
-            labels={EDIT_POLICY_LABELS}
-            options={["everyone", "creator", "admins"]}
-          />
-        </div>
-
-        <div>
-          <div className="mb-2 flex items-center gap-1.5">
-            <Check className="h-3.5 w-3.5 text-teal" />
-            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
-              Who can complete
-            </p>
-          </div>
-          <PolicyChoices
-            name="task_complete_policy"
-            value={completePolicy}
-            onChange={setCompletePolicy}
-            labels={COMPLETE_POLICY_LABELS}
-            options={["assignees", "everyone", "admins"]}
-          />
-        </div>
+      <div className="space-y-2">
+        <InlinePolicySelect
+          name="task_create_policy"
+          label="Who can add tasks"
+          value={createPolicy}
+          onChange={setCreatePolicy}
+          labels={CREATE_POLICY_LABELS}
+          options={["everyone", "adults", "admins"]}
+        />
+        <InlinePolicySelect
+          name="task_edit_policy"
+          label="Who can edit tasks"
+          value={editPolicy}
+          onChange={setEditPolicy}
+          labels={EDIT_POLICY_LABELS}
+          options={["everyone", "creator", "admins"]}
+        />
+        <InlinePolicySelect
+          name="task_complete_policy"
+          label="Who can complete tasks"
+          value={completePolicy}
+          onChange={setCompletePolicy}
+          labels={COMPLETE_POLICY_LABELS}
+          options={["assignees", "everyone", "admins"]}
+        />
       </div>
 
       <InlineMessage state={state} />
@@ -409,94 +374,57 @@ function DisplayPreferences({
   }
 
   return (
-    <form action={formAction} className="space-y-5">
-      <div>
-        <div className="mb-2 flex items-center gap-1.5">
-          <Rss className="h-3.5 w-3.5 text-teal" />
-          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
-            House feed recaps
-          </p>
-        </div>
-        <p className="mb-2 text-[10.5px] leading-4 text-muted">
-          Houseful posts a recap of what everyone finished and what needs
-          attention. Pick how often it appears.
-        </p>
-        <PolicyChoices
+    <form action={formAction} className="space-y-3">
+      <div className="space-y-2">
+        <InlinePolicySelect
           name="feed_frequency"
+          label="House feed recaps"
           value={feedFrequency}
           onChange={setFeedFrequency}
           labels={FEED_FREQUENCY_LABELS}
           options={["daily", "weekly", "off"]}
         />
-      </div>
 
-      {displayReady ? (
-        <div>
-          <div className="mb-2 flex items-center gap-1.5">
-            <Sparkles className="h-3.5 w-3.5 text-teal" />
-            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
-              When finished jobs reach the feed
-            </p>
-          </div>
-          <p className="mb-2 text-[10.5px] leading-4 text-muted">
-            Let each finished job post on its own, gather them into one update a
-            day, or keep the feed quiet until someone taps Share.
-          </p>
-          <PolicyChoices
+        {displayReady ? (
+          <InlinePolicySelect
             name="feed_autopost"
+            label="Finished jobs on the feed"
             value={feedAutopost}
             onChange={setFeedAutopost}
             labels={FEED_AUTOPOST_LABELS}
             options={["instant", "daily", "off"]}
           />
-          {feedAutopost === "daily" && (
-            <div className="mt-3 rounded-xl border border-line bg-wash px-3.5 py-3">
-              <label
-                htmlFor="feed-autopost-hour"
-                className="text-[11px] font-semibold text-deep"
-              >
-                Daily update time
-              </label>
-              <p className="mt-0.5 text-[10px] leading-4 text-muted">
-                The update appears the first time someone opens the feed after
-                this hour, using their local time.
-              </p>
-              <select
-                id="feed-autopost-hour"
-                value={feedHour}
-                onChange={(event) => setFeedHour(Number(event.target.value))}
-                className={cn(selectClass, "mt-2 h-9 text-[12px]")}
-              >
-                {FEED_AUTOPOST_HOURS.map((hour) => (
-                  <option key={hour} value={hour}>
-                    {String(hour).padStart(2, "0")}:00
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-          <input type="hidden" name="feed_autopost_hour" value={feedHour} />
-        </div>
-      ) : (
-        <div className="rounded-2xl border border-dashed border-line bg-wash px-4 py-3.5">
-          <p className="text-[11.5px] font-semibold text-deep">
-            Finished-job posts need one more database step.
+        ) : (
+          <p className="rounded-xl border border-dashed border-line bg-wash px-3 py-2 text-[10.5px] leading-4 text-muted">
+            Finished-job posts need the newest database migration.
           </p>
-          <p className="mt-1 text-[10.5px] leading-4 text-muted">
-            Your recap frequency saves now. Run the newest Houseful migration to
-            turn on per-job posts, daily digests and Share-only mode.
-          </p>
-          <ButtonLink href="/setup" variant="secondary" size="sm" className="mt-3">
-            Open the setup guide
-          </ButtonLink>
-        </div>
+        )}
+        <input type="hidden" name="feed_autopost_hour" value={feedHour} />
+      </div>
+
+      {displayReady && feedAutopost === "daily" && (
+        <label
+          htmlFor="feed-autopost-hour"
+          className="flex items-center justify-between gap-3 rounded-xl border border-line bg-wash/60 px-3 py-2 text-[11.5px] font-medium text-deep"
+        >
+          Daily update time
+          <select
+            id="feed-autopost-hour"
+            value={feedHour}
+            onChange={(event) => setFeedHour(Number(event.target.value))}
+            className="h-9 rounded-lg border border-line bg-paper px-2 text-[11.5px] font-medium text-deep focus:border-teal focus:outline-none"
+          >
+            {FEED_AUTOPOST_HOURS.map((hour) => (
+              <option key={hour} value={hour}>
+                {String(hour).padStart(2, "0")}:00
+              </option>
+            ))}
+          </select>
+        </label>
       )}
 
-      <div className="flex items-center justify-between gap-3 rounded-xl border border-line bg-wash px-3.5 py-3">
-        <div>
-          <p className="text-[12px] font-semibold text-deep">Fairness &amp; points</p>
-          <p className="mt-0.5 text-[10px] leading-4 text-muted">Show contribution and points. Hide for a simpler, points-free home.</p>
-        </div>
+      <div className="flex items-center justify-between gap-3 rounded-xl border border-line bg-wash/60 px-3 py-2">
+        <p className="text-[11.5px] font-semibold text-deep">Fairness &amp; points</p>
         <button
           type="button"
           role="switch"
@@ -518,8 +446,8 @@ function DisplayPreferences({
       </div>
 
       {hasKids && (
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-line bg-wash px-3.5 py-3">
-          <p className="text-[12px] font-semibold text-deep">Kids’ corner</p>
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-line bg-wash/60 px-3 py-2">
+          <p className="text-[11.5px] font-semibold text-deep">Kids’ corner</p>
           <button
             type="button"
             role="switch"

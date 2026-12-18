@@ -55,10 +55,12 @@ export function Leaderboard({
   members,
   tasks,
   currentMemberId,
+  allTimeTotals,
 }: {
   members: HouseholdMember[];
   tasks: Task[];
   currentMemberId: string;
+  allTimeTotals?: Record<string, { points: number; count: number }>;
 }) {
   const [period, setPeriod] = useState<Period>("week");
   const weekStart = useMemo(() => startOfWeek(), []);
@@ -66,6 +68,14 @@ export function Leaderboard({
   const rows = useMemo(() => {
     return members
       .map((member) => {
+        if (period === "all" && allTimeTotals) {
+          const total = allTimeTotals[member.id];
+          return {
+            member,
+            points: total?.points ?? 0,
+            count: total?.count ?? 0,
+          };
+        }
         let points = 0;
         let count = 0;
         for (const task of tasks) {
@@ -86,7 +96,7 @@ export function Leaderboard({
           b.count - a.count ||
           a.member.display_name.localeCompare(b.member.display_name),
       );
-  }, [members, tasks, period, weekStart]);
+  }, [members, tasks, period, weekStart, allTimeTotals]);
 
   const best = Math.max(1, rows[0]?.points ?? 1);
   const total = rows.reduce((sum, row) => sum + row.points, 0);

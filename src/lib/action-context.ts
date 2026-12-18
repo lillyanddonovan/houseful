@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { verifyUser } from "@/lib/auth";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import type { Household, HouseholdMember } from "@/lib/types";
 import type { User } from "@supabase/supabase-js";
@@ -21,9 +22,7 @@ export async function getActionContext(): Promise<
   }
 
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await verifyUser(supabase);
 
   if (!user) {
     return { error: "Your session has expired. Please sign in again." };

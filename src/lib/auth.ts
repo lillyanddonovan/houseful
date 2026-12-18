@@ -8,13 +8,44 @@ import type { Household, HouseholdMember } from "@/lib/types";
 
 export const getSupabase = cache(createClient);
 
-export const getOptionalUser = cache(async (): Promise<User | null> => {
-  if (!isSupabaseConfigured()) return null;
-  const supabase = await getSupabase();
+/**
+ * Verifies the signed-in user. getClaims() can check asymmetric JWTs locally
+ * and falls back to Supabase Auth validation when a project still uses a
+ * shared JWT secret, avoiding an Auth round trip on projects with signing
+ * keys enabled.
+ */
+export async function verifyUser(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+): Promise<User | null> {
+  try {
+    const { data, error } = await supabase.auth.getClaims();
+    const claims = data?.claims as Record<string, unknown> | undefined;
+    if (!error && claims && typeof claims.sub === "string") {
+      return {
+        id: claims.sub,
+        email: typeof claims.email === "string" ? claims.email : undefined,
+        aud: typeof claims.aud === "string" ? claims.aud : undefined,
+        user_metadata: (claims.user_metadata as User["user_metadata"]) ?? {},
+        app_metadata: (claims.app_metadata as User["app_metadata"]) ?? {},
+        created_at:
+          typeof claims.iat === "number"
+            ? new Date(claims.iat * 1000).toISOString()
+            : "",
+      } as User;
+    }
+  } catch {
+    // Fall back to the Auth server below.
+  }
   const {
     data: { user },
   } = await supabase.auth.getUser();
   return user ?? null;
+}
+
+export const getOptionalUser = cache(async (): Promise<User | null> => {
+  if (!isSupabaseConfigured()) return null;
+  const supabase = await getSupabase();
+  return verifyUser(supabase);
 });
 
 export const getMembership = cache(async (): Promise<HouseholdMember | null> => {

@@ -92,12 +92,6 @@ export function TimeAwayCard({
 
   return (
     <div className="space-y-4">
-      <p className="text-[11.5px] leading-5 text-muted">
-        Set a date range for the whole house or one person. Jobs due inside it
-        move to the first day back, and urgent jobs only the away person owns go
-        to the adult with the lightest load.
-      </p>
-
       {upcoming.length > 0 && (
         <ul className="space-y-2">
           {upcoming.map((vacation) => (
