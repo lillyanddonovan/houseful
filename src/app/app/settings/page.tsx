@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { SettingsView } from "@/components/settings-view";
 import { PageHeader } from "@/components/ui";
 import { requireHousehold } from "@/lib/auth";
@@ -14,7 +14,11 @@ import {
 
 export const metadata = { title: "Settings" };
 
-export default function SettingsPage() {
+export default async function SettingsPage() {
+  const cookieStore = await cookies();
+  const initialSharedDevice =
+    cookieStore.get("houseful_shared_device_mode")?.value === "on";
+
   return (
     <div>
       <PageHeader
@@ -22,7 +26,7 @@ export default function SettingsPage() {
         title="Make the house work your way."
       />
       <Suspense fallback={<SettingsLoading />}>
-        <SettingsContent />
+        <SettingsContent initialSharedDevice={initialSharedDevice} />
       </Suspense>
     </div>
   );
@@ -51,7 +55,11 @@ function SettingsLoading() {
   );
 }
 
-async function SettingsContent() {
+async function SettingsContent({
+  initialSharedDevice,
+}: {
+  initialSharedDevice: boolean;
+}) {
   const { supabase, household, member, members } = await requireHousehold();
   const vacationsLookup = vacationsSchemaReady(supabase, household.id).then(
     async (ready) => ({
@@ -87,6 +95,7 @@ async function SettingsContent() {
       vacations={vacations}
       vacationsReady={vacationsReady}
       fairnessReady={fairnessReady}
+      initialSharedDevice={initialSharedDevice}
     />
   );
 }

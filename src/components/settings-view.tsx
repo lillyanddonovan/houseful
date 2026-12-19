@@ -70,7 +70,6 @@ import { MemberStylePicker } from "@/components/member-style-picker";
 import { ThemeControl } from "@/components/theme-control";
 import { TimeAwayCard } from "@/components/time-away-card";
 import { SaveFeedback, useRefreshOnSave } from "@/components/settings-feedback";
-import { useSharedDeviceMode } from "@/lib/use-shared-device";
 
 function ProfileForm({ member }: { member: HouseholdMember }) {
   const [state, formAction, pending] = useActionState(updateProfileAction, null);
@@ -926,8 +925,8 @@ function AgreedSplitCard({
   );
 }
 
-function SharedDeviceCard() {
-  const { enabled, setEnabled } = useSharedDeviceMode();
+function SharedDeviceCard({ enabled }: { enabled: boolean }) {
+  const nextValue = enabled ? "off" : "on";
   return (
     <Card className="p-5">
       <div className="flex items-center justify-between gap-3">
@@ -944,24 +943,47 @@ function SharedDeviceCard() {
             </p>
           </div>
         </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={enabled}
-          onClick={() => setEnabled(!enabled)}
-          className={cn(
-            "tap-target relative h-6 w-11 shrink-0 rounded-full transition-colors",
-            enabled ? "bg-teal" : "bg-seaglass/70",
-          )}
-          aria-label="Shared device mode"
+        <form
+          action="/app/settings/shared-device"
+          method="post"
+          className="flex shrink-0 items-center gap-2"
         >
+          <input type="hidden" name="enabled" value={nextValue} />
           <span
             className={cn(
-              "absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-all",
-              enabled ? "left-[22px]" : "left-0.5",
+              "text-[10.5px] font-semibold uppercase tracking-[0.08em]",
+              enabled ? "text-teal" : "text-muted",
             )}
-          />
-        </button>
+            aria-hidden="true"
+          >
+            {enabled ? "On" : "Off"}
+          </span>
+          <button
+            type="submit"
+            role="switch"
+            aria-checked={enabled}
+            className="inline-flex min-h-11 min-w-16 shrink-0 items-center justify-center rounded-full px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal/40 focus-visible:ring-offset-1"
+            aria-label={
+              enabled
+                ? "Turn off shared device mode"
+                : "Turn on shared device mode"
+            }
+          >
+            <span
+              className={cn(
+                "relative block h-7 w-12 rounded-full transition-colors",
+                enabled ? "bg-teal" : "bg-seaglass/70",
+              )}
+            >
+              <span
+                className={cn(
+                  "absolute top-0.5 h-6 w-6 rounded-full bg-white shadow-sm transition-all",
+                  enabled ? "left-[22px]" : "left-0.5",
+                )}
+              />
+            </span>
+          </button>
+        </form>
       </div>
       <p className="mt-3 text-[11.5px] leading-5 text-muted">
         When on, checking off a task on this device asks who actually completed
@@ -1016,6 +1038,7 @@ export function SettingsView({
   vacations = [],
   vacationsReady = false,
   fairnessReady = false,
+  initialSharedDevice = false,
 }: {
   household: Household;
   member: HouseholdMember;
@@ -1026,6 +1049,7 @@ export function SettingsView({
   vacations?: HouseholdVacation[];
   vacationsReady?: boolean;
   fairnessReady?: boolean;
+  initialSharedDevice?: boolean;
 }) {
   const admin = isAdmin(member);
   const kids = members.filter((person) => person.role === "child");
@@ -1156,7 +1180,7 @@ export function SettingsView({
         </div>
 
         <div className={section === "you" ? "contents" : "hidden"}>
-          <SharedDeviceCard />
+          <SharedDeviceCard enabled={initialSharedDevice} />
         </div>
 
         <div className={section === "you" ? "contents" : "hidden"}>
