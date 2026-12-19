@@ -13,7 +13,12 @@ import Link from "next/link";
 import { Logo } from "@/components/logo";
 import { Button, Field, inputClass } from "@/components/ui";
 import { signOutAction } from "@/app/actions/household";
-import { createClient } from "@/lib/supabase/client";
+import {
+  requestPasswordResetAction,
+  sendMagicLinkAction,
+  signInAction,
+  signUpAction,
+} from "@/app/actions/auth";
 import { cn } from "@/lib/utils";
 
 type Intent = "signin" | "signup";
@@ -47,12 +52,6 @@ export function LoginForm({
 
   const nextPath = invite ? `/onboarding?invite=${invite}` : next || "/app";
 
-  const callbackUrl = (target = nextPath) => {
-    const url = new URL("/auth/callback", window.location.origin);
-    url.searchParams.set("next", target);
-    return url.toString();
-  };
-
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError(null);
@@ -64,51 +63,25 @@ export function LoginForm({
     }
 
     setPending(true);
-    const supabase = createClient();
-
-    const replaceDeviceSession = async () => {
-      if (!signedIn) return;
-      try {
-        await supabase.auth.signOut({ scope: "local" });
-      } catch {
-        // A partial clear is enough; the new sign-in overwrites the cookies.
-      }
-    };
 
     try {
       if (method === "reset") {
-        const { error: resetError } = await supabase.auth.resetPasswordForEmail(
-          email.trim(),
-          {
-            redirectTo: callbackUrl("/reset-password"),
-          },
-        );
-        if (resetError) {
-          setError(resetError.message);
-        } else {
-          setSent(
-            "Check your inbox — if an account exists for that email, a password reset link is on its way.",
-          );
-        }
+        const result = await requestPasswordResetAction({
+          email: email.trim(),
+        });
+        if (result.status === "error") setError(result.message);
+        else if (result.status === "sent") setSent(result.message);
         return;
       }
 
       if (method === "magic") {
-        await replaceDeviceSession();
-        const { error: otpError } = await supabase.auth.signInWithOtp({
+        const result = await sendMagicLinkAction({
           email: email.trim(),
-          options: {
-            emailRedirectTo: callbackUrl(),
-            data: name.trim() ? { full_name: name.trim() } : undefined,
-          },
+          name: name.trim(),
+          next: nextPath,
         });
-        if (otpError) {
-          setError(otpError.message);
-        } else {
-          setSent(
-            "Check your inbox — your sign-in link is on its way. It may take a minute to arrive.",
-          );
-        }
+        if (result.status === "error") setError(result.message);
+        else if (result.status === "sent") setSent(result.message);
         return;
       }
 
@@ -117,38 +90,28 @@ export function LoginForm({
           setError("Use at least 8 characters for your password.");
           return;
         }
-        await replaceDeviceSession();
-        const { data, error: signUpError } = await supabase.auth.signUp({
+        const result = await signUpAction({
           email: email.trim(),
           password,
-          options: {
-            emailRedirectTo: callbackUrl(),
-            data: name.trim() ? { full_name: name.trim() } : undefined,
-          },
+          name: name.trim(),
+          next: nextPath,
         });
-        if (signUpError) {
-          setError(signUpError.message);
-        } else if (data.session) {
+        if (result.status === "error") {
+          setError(result.message);
+        } else if (result.status === "signed-in") {
           window.location.assign(nextPath);
-        } else {
-          setSent(
-            "Almost there — confirm your email address to finish creating your account.",
-          );
+        } else if (result.status === "sent") {
+          setSent(result.message);
         }
         return;
       }
 
-      await replaceDeviceSession();
-      const { error: signInError } = await supabase.auth.signInWithPassword({
+      const result = await signInAction({
         email: email.trim(),
         password,
       });
-      if (signInError) {
-        setError(
-          signInError.message.toLowerCase().includes("invalid")
-            ? "That email and password did not match. Try again or use a magic link."
-            : signInError.message,
-        );
+      if (result.status === "error") {
+        setError(result.message);
       } else {
         window.location.assign(nextPath);
       }
