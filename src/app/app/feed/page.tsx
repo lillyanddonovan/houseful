@@ -27,7 +27,13 @@ import {
 
 export const metadata = { title: "Feed" };
 
-export default function FeedPage() {
+export default async function FeedPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ period?: string }>;
+}) {
+  const params = await searchParams;
+  const period: "week" | "all" = params.period === "all" ? "all" : "week";
   return (
     <div>
       <PageHeader
@@ -35,7 +41,7 @@ export default function FeedPage() {
         title="The small wins, made visible."
       />
       <Suspense fallback={<FeedLoading />}>
-        <FeedContent />
+        <FeedContent period={period} />
       </Suspense>
     </div>
   );
@@ -58,7 +64,7 @@ function FeedLoading() {
   );
 }
 
-async function FeedContent() {
+async function FeedContent({ period }: { period: "week" | "all" }) {
   const { supabase, household, member, members } = await requireHousehold();
   const weekStart = startOfWeek();
   const feedSince = new Date(
@@ -121,6 +127,7 @@ async function FeedContent() {
               tasks={tasks}
               currentMemberId={member.id}
               allTimeTotals={allTimeTotals}
+              period={period}
             />
             <FairShareSummary
               members={members}
@@ -175,6 +182,7 @@ async function FeedContent() {
         shareable={shareable}
         feedShareLabel={memberFeedShareLabel(member, household)}
         allTimeTotals={allTimeTotals}
+        contributionPeriod={period}
       />
     </div>
   );
