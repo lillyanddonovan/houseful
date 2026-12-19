@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ArrowRight,
   Check,
@@ -12,13 +12,6 @@ import {
 import Link from "next/link";
 import { Logo } from "@/components/logo";
 import { Button, Field, inputClass } from "@/components/ui";
-import { signOutAction } from "@/app/actions/household";
-import {
-  requestPasswordResetAction,
-  sendMagicLinkAction,
-  signInAction,
-  signUpAction,
-} from "@/app/actions/auth";
 import { cn } from "@/lib/utils";
 
 type Intent = "signin" | "signup";
@@ -27,14 +20,18 @@ type Method = "password" | "magic" | "reset";
 export function LoginForm({
   invite,
   defaultIntent,
+  defaultMethod,
   next,
   initialError,
+  initialSent,
   signedIn,
 }: {
   invite: string;
   defaultIntent: Intent;
+  defaultMethod?: Method;
   next: string;
   initialError?: string;
+  initialSent?: string;
   signedIn?: {
     label: string;
     email?: string;
@@ -42,84 +39,30 @@ export function LoginForm({
   } | null;
 }) {
   const [intent, setIntent] = useState<Intent>(defaultIntent);
-  const [method, setMethod] = useState<Method>("password");
+  const [method, setMethod] = useState<Method>(defaultMethod ?? "password");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(initialError ?? null);
-  const [sent, setSent] = useState<string | null>(null);
+  const [sent, setSent] = useState<string | null>(initialSent ?? null);
 
   const nextPath = invite ? `/onboarding?invite=${invite}` : next || "/app";
 
-  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  // If Safari restores this page from its back/forward cache, unlock the form.
+  useEffect(() => {
+    const onPageShow = () => setPending(false);
+    window.addEventListener("pageshow", onPageShow);
+    return () => window.removeEventListener("pageshow", onPageShow);
+  }, []);
+
+  // The form posts natively to /auth/login as a progressive enhancement. This
+  // keeps sign-in working on mobile Safari even before hydration (or if a
+  // script fails), and lets the route handler write auth cookies via headers.
+  const handleSubmit = () => {
     setError(null);
     setSent(null);
-
-    if (!email.trim()) {
-      setError("Enter your email address.");
-      return;
-    }
-
     setPending(true);
-
-    try {
-      if (method === "reset") {
-        const result = await requestPasswordResetAction({
-          email: email.trim(),
-        });
-        if (result.status === "error") setError(result.message);
-        else if (result.status === "sent") setSent(result.message);
-        return;
-      }
-
-      if (method === "magic") {
-        const result = await sendMagicLinkAction({
-          email: email.trim(),
-          name: name.trim(),
-          next: nextPath,
-        });
-        if (result.status === "error") setError(result.message);
-        else if (result.status === "sent") setSent(result.message);
-        return;
-      }
-
-      if (intent === "signup") {
-        if (password.length < 8) {
-          setError("Use at least 8 characters for your password.");
-          return;
-        }
-        const result = await signUpAction({
-          email: email.trim(),
-          password,
-          name: name.trim(),
-          next: nextPath,
-        });
-        if (result.status === "error") {
-          setError(result.message);
-        } else if (result.status === "signed-in") {
-          window.location.assign(nextPath);
-        } else if (result.status === "sent") {
-          setSent(result.message);
-        }
-        return;
-      }
-
-      const result = await signInAction({
-        email: email.trim(),
-        password,
-      });
-      if (result.status === "error") {
-        setError(result.message);
-      } else {
-        window.location.assign(nextPath);
-      }
-    } catch {
-      setError("Something went wrong. Please try again.");
-    } finally {
-      setPending(false);
-    }
   };
 
   return (
@@ -169,7 +112,7 @@ export function LoginForm({
                 >
                   Continue to Houseful
                 </Link>
-                <form action={signOutAction}>
+                <form action="/auth/logout" method="post">
                   <button
                     type="submit"
                     className="inline-flex min-h-11 items-center justify-center rounded-xl border border-line bg-paper px-3.5 text-[12px] font-semibold text-deep transition-colors hover:border-seaglass hover:bg-wash sm:min-h-9"
@@ -229,11 +172,20 @@ export function LoginForm({
             </button>
           </div>
 
-          <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+          <form
+            method="post"
+            action="/auth/login"
+            onSubmit={handleSubmit}
+            className="mt-5 space-y-4"
+          >
+            <input type="hidden" name="intent" value={intent} />
+            <input type="hidden" name="method" value={method} />
+            <input type="hidden" name="next" value={nextPath} />
             {intent === "signup" && method === "password" && (
               <Field label="Your name" htmlFor="login-name" hint="Optional">
                 <input
                   id="login-name"
+                  name="name"
                   value={name}
                   onChange={(event) => setName(event.target.value)}
                   maxLength={60}
@@ -247,6 +199,7 @@ export function LoginForm({
             <Field label="Email" htmlFor="login-email">
               <input
                 id="login-email"
+                name="email"
                 type="email"
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
@@ -268,6 +221,7 @@ export function LoginForm({
                 >
                   <input
                     id="login-password"
+                    name="password"
                     type="password"
                     value={password}
                     onChange={(event) => setPassword(event.target.value)}

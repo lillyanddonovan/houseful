@@ -19,6 +19,8 @@ export default async function LoginPage({
     mode?: string;
     next?: string;
     error?: string;
+    sent?: string;
+    method?: string;
   }>;
 }) {
   if (!isSupabaseConfigured()) redirect("/setup");
@@ -27,7 +29,14 @@ export default async function LoginPage({
   const invite = (params.invite ?? "").trim().toUpperCase();
   const mode = params.mode === "signup" ? "signup" : "signin";
   const next = safeNextPath(params.next);
-  const initialError = params.error?.slice(0, 200);
+  const initialError = params.error?.slice(0, 260);
+  const initialSent = params.sent?.slice(0, 300);
+  const defaultMethod =
+    params.method === "magic"
+      ? "magic"
+      : params.method === "reset"
+        ? "reset"
+        : "password";
 
   const user = await getOptionalUser();
   let signedIn: {
@@ -52,8 +61,10 @@ export default async function LoginPage({
     <LoginForm
       invite={invite}
       defaultIntent={mode}
+      defaultMethod={defaultMethod}
       next={next}
       initialError={initialError}
+      initialSent={initialSent}
       signedIn={signedIn}
     />
   );

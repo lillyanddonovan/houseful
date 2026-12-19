@@ -12,7 +12,6 @@ import {
 } from "lucide-react";
 import { Logo } from "@/components/logo";
 import { Avatar } from "@/components/ui";
-import { signOutAction } from "@/app/actions/household";
 import { cn, firstName } from "@/lib/utils";
 import type { HouseholdMember } from "@/lib/types";
 
@@ -147,7 +146,7 @@ export function AppNavigation({
               </p>
               <p className="text-[11px] capitalize text-muted">{member.role}</p>
             </div>
-            <form action={signOutAction}>
+            <form action="/auth/logout" method="post">
               <button
                 type="submit"
                 className="tap-target flex h-8 w-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-mist hover:text-deep"

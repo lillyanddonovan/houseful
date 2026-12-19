@@ -580,7 +580,7 @@ export async function updateProfileAction(
 export async function signOutAction() {
   if (isSupabaseConfigured()) {
     const supabase = await createClient();
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: "local" });
   }
   redirect("/login");
 }

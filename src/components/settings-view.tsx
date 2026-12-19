@@ -27,7 +27,6 @@ import {
   addChildAction,
   removeMemberAction,
   resetHouseholdAction,
-  signOutAction,
   saveDisplayPreferencesAction,
   saveHouseholdSettingsAction,
   updateMemberRoleAction,
@@ -989,7 +988,7 @@ function DeviceAccountCard({ member }: { member: HouseholdMember }) {
             </p>
           </div>
         </div>
-        <form action={signOutAction}>
+        <form action="/auth/logout" method="post">
           <Button type="submit" variant="secondary" size="sm">
             <LogOut className="h-3.5 w-3.5" />
             Sign out
