@@ -96,7 +96,7 @@ export function Card({
   return (
     <div
       className={cn(
-        "rounded-[24px] border border-line bg-paper shadow-soft",
+        "rounded-card border border-line bg-paper shadow-soft",
         className,
       )}
     >
@@ -115,7 +115,7 @@ export function Badge({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium leading-none tracking-wide",
+        "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-caption font-medium leading-none tracking-wide",
         className,
       )}
     >
@@ -318,7 +318,7 @@ export function PageHeader({
     >
       <div className="max-w-2xl">
         {eyebrow && (
-          <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-teal">
+          <p className="mb-2 text-caption font-semibold uppercase tracking-[0.2em] text-teal">
             {eyebrow}
           </p>
         )}
@@ -352,7 +352,7 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        "flex flex-col items-center justify-center rounded-[24px] border border-dashed border-seaglass bg-wash/60 px-6 py-14 text-center",
+        "flex flex-col items-center justify-center rounded-card border border-dashed border-seaglass bg-wash/60 px-6 py-14 text-center",
         className,
       )}
     >
@@ -433,10 +433,10 @@ export function Field({
 }
 
 export const inputClass =
-  "h-11 w-full rounded-xl border border-line bg-paper px-3.5 text-sm text-deep placeholder:text-muted transition-colors hover:border-seaglass focus:border-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal/40 focus-visible:ring-offset-1";
+  "h-11 w-full rounded-control border border-line bg-paper px-3.5 text-sm text-deep placeholder:text-muted transition-colors hover:border-seaglass focus:border-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal/40 focus-visible:ring-offset-1";
 
 export const textareaClass =
-  "min-h-24 w-full resize-y rounded-xl border border-line bg-paper px-3.5 py-3 text-sm leading-6 text-deep placeholder:text-muted transition-colors hover:border-seaglass focus:border-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal/40 focus-visible:ring-offset-1";
+  "min-h-24 w-full resize-y rounded-control border border-line bg-paper px-3.5 py-3 text-sm leading-6 text-deep placeholder:text-muted transition-colors hover:border-seaglass focus:border-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal/40 focus-visible:ring-offset-1";
 
 export const selectClass =
-  "h-11 w-full appearance-none rounded-xl border border-line bg-paper px-3.5 text-sm text-deep transition-colors hover:border-seaglass focus:border-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal/40 focus-visible:ring-offset-1";
+  "h-11 w-full appearance-none rounded-control border border-line bg-paper px-3.5 text-sm text-deep transition-colors hover:border-seaglass focus:border-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal/40 focus-visible:ring-offset-1";

@@ -30,7 +30,6 @@ export default function FeedPage() {
       <PageHeader
         eyebrow="Feed"
         title="The small wins, made visible."
-        description="Houseful posts a recap on your chosen rhythm, highlights what everyone finished, and shows how the week is spread. Share a job you are proud of and heart the ones that made you smile."
       />
       <Suspense fallback={<FeedLoading />}>
         <FeedContent />

@@ -55,14 +55,14 @@ export async function saveAgreedSplitAction(
   const values = entries.map((entry) => entry.data as { memberId: string; share: number | null });
   const setValues = values.filter((v) => v.share !== null);
 
-  // Validate only adult/admin/owner members of this household.
+  // Validate only adult/admin members of this household.
   const { data: members } = await context.supabase
     .from("household_members")
     .select("id, role")
     .eq("household_id", context.household.id);
   const adultIds = new Set(
     (members ?? [])
-      .filter((m) => ["owner", "admin", "adult"].includes(m.role))
+      .filter((m) => ["admin", "adult"].includes(m.role))
       .map((m) => m.id),
   );
 
@@ -129,7 +129,7 @@ export async function submitPerceivedSplitAction(
     .eq("household_id", context.household.id);
   const adultIds = new Set(
     (members ?? [])
-      .filter((m) => ["owner", "admin", "adult"].includes(m.role))
+      .filter((m) => ["admin", "adult"].includes(m.role))
       .map((m) => m.id),
   );
   if (memberIds.length !== adultIds.size || memberIds.some((id) => !adultIds.has(id))) {

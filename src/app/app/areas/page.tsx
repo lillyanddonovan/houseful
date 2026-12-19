@@ -26,7 +26,7 @@ export default async function RoomsPage() {
       <PageHeader
         eyebrow="Areas"
         title="See the whole house, area by area."
-        description="See how each area is doing and where to start. Jobs rise as they wait, so you can act on what matters first and keep the rhythm going."
+        description="See how each area is doing and where to start. Tasks rise as they wait, so you can act on what matters first and keep the rhythm going."
         action={
           <div className="flex flex-wrap items-center gap-2">
             {hottest && hottest.heat.score > 0 && (
@@ -58,7 +58,7 @@ export default async function RoomsPage() {
       <div className="mt-8 flex items-center gap-2 rounded-2xl bg-mist/60 px-4 py-3.5 text-[11px] text-muted">
         <LayoutGrid className="h-3.5 w-3.5 shrink-0 text-teal" />
         <p>
-          Members: {members.length} · every job belongs to the house before it
+          Members: {members.length} · every task belongs to the house before it
           belongs to a person.
         </p>
       </div>

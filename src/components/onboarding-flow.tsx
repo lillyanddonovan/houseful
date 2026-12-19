@@ -89,7 +89,7 @@ export function OnboardingFlow({
           <div className="mt-8 space-y-3">
             {[
               "See what is actually on your plate",
-              "Share tasks without losing ownership",
+              "Share tasks without losing track",
               "Points and fair-share insights, not guesswork",
             ].map((line) => (
               <div key={line} className="flex items-center gap-2.5 text-[12px]">
@@ -135,7 +135,7 @@ export function OnboardingFlow({
           </h2>
           <p className="mt-2 text-[12.5px] leading-6 text-muted">
             {mode === "create"
-              ? "You will be the owner, with full control over rules and people."
+              ? "You will be an admin, with control over rules and people."
               : "Enter the invite code someone from your home shared with you."}
           </p>
 

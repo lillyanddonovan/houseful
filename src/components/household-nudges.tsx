@@ -37,12 +37,12 @@ export function HouseholdNudges({
             <span className="block font-semibold">
               {hasAreas
                 ? "Set up the areas in your house."
-                : "Start with three jobs."}
+                : "Start with three tasks."}
             </span>
             <span className="block text-[11px] text-muted">
               {hasAreas
-                ? "Pick the spaces, choose the jobs that fit, and share them out across the household."
-                : "Add three small jobs due today, then tick them off. It takes a minute."}
+                ? "Pick the areas, choose the tasks that fit, and share them out across the household."
+                : "Add three small tasks due today, then tick them off. It takes a minute."}
             </span>
           </span>
           <ArrowRight className="h-3.5 w-3.5 shrink-0 text-teal" />

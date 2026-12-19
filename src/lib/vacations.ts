@@ -139,13 +139,13 @@ export function planVacation(
 
   return affected.map((task, index) => {
     const heat = taskHeat(task);
-    const soleOwner =
+    const soleAssignee =
       Boolean(awayMemberId) &&
       task.assignees.length > 0 &&
       task.assignees.every((assignee) => assignee.id === awayMemberId);
     let assigneeIds: string[] | undefined;
 
-    if (soleOwner && heat.score >= 85 && availableAdults.length > 0) {
+    if (soleAssignee && heat.score >= 85 && availableAdults.length > 0) {
       const leastLoaded = [...availableAdults].sort(
         (a, b) => (openLoads.get(a.id) ?? 0) - (openLoads.get(b.id) ?? 0),
       )[0];

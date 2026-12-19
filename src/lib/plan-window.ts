@@ -1,6 +1,6 @@
 /**
  * How much time the household has for housework on a given day. The value is
- * stored on the household record, so the Rooms tab and the Calendar agree on
+ * stored on the household record, so the Home screen and the weekly rhythm agree on
  * every device instead of each browser remembering its own number.
  *
  * `null` means "plan the whole day"; a number caps each day at that many

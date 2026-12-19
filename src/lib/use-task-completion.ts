@@ -17,7 +17,8 @@ const EMPTY_FINISHING: string[] = [];
  * the route, so a second client-side refresh would only duplicate the work.
  */
 export function useTaskCompletion(onError: (message: string) => void) {
-  const [pending, startTransition] = useTransition();
+  const [, startCompleteTransition] = useTransition();
+  const [undoPending, startUndoTransition] = useTransition();
   const [optimisticDone, setOptimisticDone] = useState<string[]>([]);
   const [undo, setUndo] = useState<UndoEntry | null>(null);
   const inFlight = useRef(new Map<string, Promise<unknown>>());
@@ -28,15 +29,24 @@ export function useTaskCompletion(onError: (message: string) => void) {
     return () => window.clearTimeout(timer);
   }, [undo]);
 
-  const complete = (taskId: string, title: string, targetMemberId?: string) => {
+  const complete = (
+    taskId: string,
+    title: string,
+    targetMemberId?: string,
+    sharedDevice = false,
+  ) => {
     if (optimisticDone.includes(taskId)) return;
     setOptimisticDone((current) =>
       current.includes(taskId) ? current : [...current, taskId],
     );
     setUndo({ taskId, title });
 
-    startTransition(async () => {
-      const request = completeTaskAction(taskId, targetMemberId);
+    startCompleteTransition(async () => {
+      const request = completeTaskAction(
+        taskId,
+        targetMemberId,
+        sharedDevice,
+      );
       inFlight.current.set(taskId, request);
       const result = await request;
       if (inFlight.current.get(taskId) === request) {
@@ -59,7 +69,7 @@ export function useTaskCompletion(onError: (message: string) => void) {
     // Bring the row back right away while the reopen call catches up.
     setOptimisticDone((current) => current.filter((id) => id !== taskId));
 
-    startTransition(async () => {
+    startUndoTransition(async () => {
       // If Undo was tapped while the completion was still being written, let
       // that finish first so the reopen cannot be overwritten by it.
       if (pendingCompletion) await pendingCompletion.catch(() => undefined);
@@ -74,7 +84,9 @@ export function useTaskCompletion(onError: (message: string) => void) {
   };
 
   return {
-    pending,
+    // Only the Undo request is surfaced as busy; the completed row has already
+    // left the list optimistically while the write finishes in the background.
+    pending: undoPending,
     optimisticDone,
     finishing: EMPTY_FINISHING,
     undo,

@@ -62,7 +62,7 @@ const PREFERRED_ROOMS = [
   "meals-and-food",
 ];
 const FEATURED_AREA_KEYS = PREFERRED_ROOMS;
-const STEPS = ["Areas & jobs", "Deal the cards"];
+const STEPS = ["Areas & tasks", "Deal the cards"];
 
 function shuffleIds(ids: string[]) {
   const copy = [...ids];
@@ -462,12 +462,12 @@ function SetupTaskRow({
         <input
           value={task.title}
           onChange={(event) => onUpdate({ title: event.target.value })}
-          placeholder="Job name"
+          placeholder="Task name"
           className={cn(
             "min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-1.5 py-0.5 text-[13.5px] font-medium text-deep transition-colors hover:border-line hover:bg-wash/50 focus:border-seaglass focus:bg-wash focus:outline-none",
             !task.selected && "text-muted",
           )}
-          aria-label="Job name"
+          aria-label="Task name"
         />
 
         {task.custom ? (
@@ -690,7 +690,7 @@ export function RoomSetupWizard({
   }, [duplicateRoomId]);
 
   const adults = members.filter(
-    (member) => member.role === "owner" || member.role === "admin" || member.role === "adult",
+    (member) => member.role === "admin" || member.role === "adult",
   );
   const kids = members.filter((member) => member.role === "child");
   const players = includeKids ? [...adults, ...kids] : adults;
@@ -904,7 +904,7 @@ export function RoomSetupWizard({
   const goToDeal = () => {
     setWizardError(null);
     if (selectedDraftTasks.length === 0) {
-      setWizardError("Keep at least one job on the table.");
+      setWizardError("Keep at least one task on the table.");
       return;
     }
     // Keep who already has each job so existing assignments survive the
@@ -947,7 +947,7 @@ export function RoomSetupWizard({
   const addCustomTask = () => {
     const title = taskTitle.trim();
     if (!title || !currentRoom) {
-      setWizardError("Name the job first.");
+      setWizardError("Name the task first.");
       return;
     }
     setDraftTasks((current) => [
@@ -1213,7 +1213,7 @@ export function RoomSetupWizard({
                         ))}
                     </div>
                     <p className="mt-1.5 text-[10px] text-muted">
-                      Reopen a configured area to edit its jobs and details.
+                      Reopen a configured area to edit its tasks and details.
                     </p>
                   </div>
                 )}
@@ -1453,7 +1453,7 @@ export function RoomSetupWizard({
                 )}
 
                 <p className="text-[12px] leading-5 text-muted">
-                  Tick the jobs you want to start with in this area.
+                  Tick the tasks you want to start with in this area.
                 </p>
 
                 {(() => {
@@ -1464,19 +1464,19 @@ export function RoomSetupWizard({
                     <section className="rounded-3xl border border-line bg-wash/50 p-2 sm:p-2.5">
                       <div className="flex flex-wrap items-center justify-between gap-2 px-2 pb-2 pt-1">
                         <p className="text-[10px] leading-4 text-muted">
-                          Untick any suggested job you don’t want to start with.
+                          Untick any suggested task you don’t want to start with.
                         </p>
                         <button
                           type="button"
                           onClick={skipAllSuggestedTasks}
                           className="inline-flex min-h-11 shrink-0 items-center rounded-lg border border-line bg-paper px-3 text-[11px] font-semibold text-muted transition-colors hover:border-seaglass hover:text-deep sm:min-h-9"
                         >
-                          Skip all suggested jobs in this area
+                          Skip all suggested tasks in this area
                         </button>
                       </div>
                       {tasks.length === 0 ? (
                         <p className="rounded-xl bg-paper px-3 py-2 text-[11px] text-muted">
-                          No suggested jobs yet. Add one below.
+                          No suggested tasks yet. Add one below.
                         </p>
                       ) : (
                         <div className="space-y-0.5">
@@ -1500,7 +1500,7 @@ export function RoomSetupWizard({
 
                 <div className="rounded-2xl border border-dashed border-seaglass bg-wash/50 p-4">
                   <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
-                    Add a job in {currentRoom.name}
+                    Add a task in {currentRoom.name}
                   </p>
                   <div className="mt-2 flex gap-2">
                     <input
@@ -1508,11 +1508,11 @@ export function RoomSetupWizard({
                       onChange={(event) => setTaskTitle(event.target.value)}
                       placeholder="What needs doing?"
                       className={cn(inputClass, "h-9 flex-1")}
-                      aria-label="New job title"
+                      aria-label="New task title"
                     />
                     <Button type="button" size="sm" variant="secondary" onClick={addCustomTask} disabled={!taskTitle.trim()}>
                       <Plus className="h-3.5 w-3.5" />
-                      Add job
+                      Add task
                     </Button>
                   </div>
                   <div className="mt-2 grid gap-2 sm:grid-cols-[1fr_1fr_1fr_1.2fr]">
@@ -1595,7 +1595,7 @@ export function RoomSetupWizard({
                       type="button"
                       onClick={hasNextArea ? goToNextArea : goToDeal}
                       disabled={!hasNextArea && selectedDraftTasks.length === 0}
-                      title={!hasNextArea && selectedDraftTasks.length === 0 ? "Select at least one job first" : undefined}
+                      title={!hasNextArea && selectedDraftTasks.length === 0 ? "Select at least one task first" : undefined}
                     >
                       {hasNextArea ? "Next area" : "Deal the cards"}
                       <ArrowRight className="h-4 w-4" />
@@ -1641,7 +1641,7 @@ export function RoomSetupWizard({
             {players.length === 0 ? (
               <div className="rounded-2xl bg-wash p-4">
                 <p className="text-[12px] font-semibold text-deep">
-                  There are no players yet. All {selectedDraftTasks.length} jobs
+                  There are no players yet. All {selectedDraftTasks.length} tasks
                   will be saved unassigned.
                 </p>
               </div>
@@ -1729,8 +1729,8 @@ export function RoomSetupWizard({
                                   updateTask(topCard.id, { title: event.target.value })
                                 }
                                 className="w-full rounded-md bg-transparent text-center font-display text-2xl font-medium tracking-[-0.02em] text-deep outline-none ring-0 placeholder:text-muted/50 focus:bg-wash/60"
-                                aria-label="Job name"
-                                placeholder="Job name"
+                                aria-label="Task name"
+                                placeholder="Task name"
                               />
                               <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2 text-[10.5px] text-muted">
                                 <span className="inline-flex items-center gap-1 rounded-full bg-wash px-2.5 py-0.5">
@@ -1864,7 +1864,7 @@ export function RoomSetupWizard({
                 )}
               >
                 {!setupJobGate
-                  ? "Jobs can stay unassigned. Assign or move them any time."
+                  ? "Tasks can stay unassigned. Assign or move them any time."
                   : minimumMet
                     ? "Everyone in the game has at least one card."
                     : "Each player needs at least one card."}
@@ -1980,7 +1980,7 @@ export function RoomSetupWizard({
                 This is a starting point, not a life sentence.
               </p>
               <p className="mt-1 leading-5">
-                The house will show which rooms need the most attention. Jobs can move,
+                The house will show which areas need the most attention. Tasks can move,
                 be split, or be swapped later.
               </p>
             </div>
@@ -2022,7 +2022,7 @@ export function RoomSetupWizard({
                     ? "Two areas can’t share a name. Rename one of them."
                     : players.length > 1
                       ? "Deal at least one card to each player, or deal the rest evenly."
-                      : "Keep at least one job to save."}
+                      : "Keep at least one task to save."}
                 </p>
               )}
             </form>
@@ -2036,7 +2036,7 @@ export function RoomSetupWizard({
           </Badge>
           <Badge className="bg-mist text-muted">
             <CheckCircle2 className="h-3 w-3" />
-            {selectedDraftTasks.length} job
+            {selectedDraftTasks.length} task
             {selectedDraftTasks.length === 1 ? "" : "s"}
           </Badge>
           <Badge className="bg-mist text-muted">

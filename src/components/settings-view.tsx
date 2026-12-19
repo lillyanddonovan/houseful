@@ -1,19 +1,18 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useActionState, useState } from "react";
 import {
   AlertTriangle,
   ArrowUpRight,
   CalendarDays,
   Check,
   Copy,
-  Crown,
   KeyRound,
   LayoutGrid,
   Link2,
   Loader2,
   Lock,
+  LogOut,
   Palette,
   Rss,
   Scale,
@@ -28,6 +27,7 @@ import {
   addChildAction,
   removeMemberAction,
   resetHouseholdAction,
+  signOutAction,
   saveDisplayPreferencesAction,
   saveHouseholdSettingsAction,
   updateMemberRoleAction,
@@ -46,7 +46,6 @@ import {
 } from "@/lib/constants";
 import { feedAutopostLabel } from "@/lib/feed";
 import type {
-  ActionState,
   CompletePolicy,
   CreatePolicy,
   EditPolicy,
@@ -71,42 +70,14 @@ import {
 import { MemberStylePicker } from "@/components/member-style-picker";
 import { ThemeControl } from "@/components/theme-control";
 import { TimeAwayCard } from "@/components/time-away-card";
-
-/**
- * Server actions already revalidate the app layout, but the browser router
- * keeps its cached payload until told otherwise. Refreshing on success makes a
- * saved setting visibly stick without a manual reload.
- */
-function useRefreshOnSuccess(state: ActionState) {
-  const router = useRouter();
-  const success = state?.success;
-  useEffect(() => {
-    if (success) router.refresh();
-  }, [success, router]);
-}
-
-function InlineMessage({ state }: { state: ActionState }) {
-  if (!state?.error && !state?.success) return null;
-  return (
-    <p
-      role="status"
-      className={cn(
-        "rounded-xl px-3.5 py-2.5 text-[11.5px] leading-5",
-        state.error
-          ? "bg-[#f7eae5] text-[#98543f]"
-          : "bg-[#e7f0ef] text-[#3f6668]",
-      )}
-    >
-      {state.error ?? state.success}
-    </p>
-  );
-}
+import { SaveFeedback, useRefreshOnSave } from "@/components/settings-feedback";
+import { useSharedDeviceMode } from "@/lib/use-shared-device";
 
 function ProfileForm({ member }: { member: HouseholdMember }) {
   const [state, formAction, pending] = useActionState(updateProfileAction, null);
   const [emoji, setEmoji] = useState(member.emoji);
   const [color, setColor] = useState(member.color);
-  useRefreshOnSuccess(state);
+  useRefreshOnSave(state);
 
   return (
     <form action={formAction} className="space-y-4">
@@ -126,7 +97,7 @@ function ProfileForm({ member }: { member: HouseholdMember }) {
         color={color}
         onColorChange={setColor}
       />
-      <InlineMessage state={state} />
+      <SaveFeedback state={state} />
       <Button type="submit" size="sm" disabled={pending}>
         {pending ? (
           <Loader2 className="h-4 w-4 animate-spin" />
@@ -194,7 +165,7 @@ function HouseholdRules({
   const [completePolicy, setCompletePolicy] = useState<CompletePolicy>(
     household.task_complete_policy,
   );
-  useRefreshOnSuccess(state);
+  useRefreshOnSave(state);
 
   if (!canManage) {
     return (
@@ -269,7 +240,7 @@ function HouseholdRules({
         />
       </div>
 
-      <InlineMessage state={state} />
+      <SaveFeedback state={state} />
       <Button type="submit" size="sm" disabled={pending}>
         {pending ? (
           <Loader2 className="h-4 w-4 animate-spin" />
@@ -315,7 +286,7 @@ function DisplayPreferences({
   const [fairnessEnabled, setFairnessEnabled] = useState(
     household.fairness_enabled ?? true,
   );
-  useRefreshOnSuccess(state);
+  useRefreshOnSave(state);
 
   if (!feedReady) {
     return (
@@ -345,7 +316,7 @@ function DisplayPreferences({
           </dd>
         </div>
         <div className="flex items-center justify-between gap-3 rounded-xl bg-wash px-3.5 py-2.5">
-          <dt className="text-muted">Finished jobs</dt>
+          <dt className="text-muted">Finished tasks</dt>
           <dd className="text-right font-medium text-deep">
             {displayReady
               ? feedAutopostLabel(
@@ -388,7 +359,7 @@ function DisplayPreferences({
         {displayReady ? (
           <InlinePolicySelect
             name="feed_autopost"
-            label="Finished jobs on the feed"
+            label="Finished tasks on the feed"
             value={feedAutopost}
             onChange={setFeedAutopost}
             labels={FEED_AUTOPOST_LABELS}
@@ -396,7 +367,7 @@ function DisplayPreferences({
           />
         ) : (
           <p className="rounded-xl border border-dashed border-line bg-wash px-3 py-2 text-[10.5px] leading-4 text-muted">
-            Finished-job posts need the newest database migration.
+            Finished-task posts need the newest database migration.
           </p>
         )}
         <input type="hidden" name="feed_autopost_hour" value={feedHour} />
@@ -480,7 +451,7 @@ function DisplayPreferences({
         value={fairnessEnabled ? "true" : "false"}
       />
 
-      <InlineMessage state={state} />
+      <SaveFeedback state={state} />
       <Button type="submit" size="sm" disabled={pending}>
         {pending ? (
           <Loader2 className="h-4 w-4 animate-spin" />
@@ -594,15 +565,11 @@ function MemberRow({
     removeMemberAction,
     null,
   );
-  useRefreshOnSuccess(state);
-  useRefreshOnSuccess(removeState);
+  useRefreshOnSave(state);
+  useRefreshOnSave(removeState);
 
-  const canEditRole =
-    member.role !== "owner" &&
-    !isYou &&
-    (viewer.role === "owner" || member.role !== "admin");
-
-  const canRemove = member.role !== "owner" && !isYou;
+  const canEditRole = isAdmin(viewer) && !isYou;
+  const canRemove = isAdmin(viewer) && !isYou;
 
   return (
     <div className="rounded-2xl border border-line bg-paper p-3.5">
@@ -617,7 +584,6 @@ function MemberRow({
               <span className="text-[10px] font-medium text-muted">(you)</span>
             )}
             <Badge className={ROLE_META[member.role].badge}>
-              {member.role === "owner" && <Crown className="h-3 w-3" />}
               {member.role === "admin" && <Shield className="h-3 w-3" />}
               {ROLE_META[member.role].label}
             </Badge>
@@ -638,6 +604,22 @@ function MemberRow({
           {canEditRole && (
             <form
               action={formAction}
+              onSubmit={(event) => {
+                const nextRole = String(
+                  new FormData(event.currentTarget).get("role") ?? member.role,
+                );
+                if (nextRole === member.role) return;
+                const nextLabel =
+                  ROLE_META[nextRole as keyof typeof ROLE_META]?.label ??
+                  nextRole;
+                if (
+                  !window.confirm(
+                    `Change ${member.display_name}’s role from ${ROLE_META[member.role].label} to ${nextLabel}?`,
+                  )
+                ) {
+                  event.preventDefault();
+                }
+              }}
               className="flex flex-1 items-center gap-2"
             >
               <input type="hidden" name="memberId" value={member.id} />
@@ -649,9 +631,9 @@ function MemberRow({
                 className={cn(selectClass, "h-9 flex-1 text-[12px]")}
                 aria-label={`Role for ${member.display_name}`}
               >
+                <option value="admin">Admin</option>
                 <option value="adult">Adult</option>
                 <option value="child">Child</option>
-                {viewer.role === "owner" && <option value="admin">Admin</option>}
               </select>
               <Button type="submit" size="sm" variant="soft" disabled={pending}>
                 {pending ? (
@@ -697,8 +679,8 @@ function MemberRow({
 
       {(state?.error || state?.success || removeState?.error || removeState?.success) && (
         <div className="mt-2 space-y-2">
-          <InlineMessage state={state} />
-          <InlineMessage state={removeState} />
+          <SaveFeedback state={state} />
+          <SaveFeedback state={removeState} />
         </div>
       )}
     </div>
@@ -709,7 +691,7 @@ function AddChildForm() {
   const [state, formAction, pending] = useActionState(addChildAction, null);
   const [emoji, setEmoji] = useState(KID_EMOJIS[0]);
   const [color, setColor] = useState("#C49552");
-  useRefreshOnSuccess(state);
+  useRefreshOnSave(state);
 
   return (
     <form action={formAction} className="space-y-4">
@@ -732,7 +714,7 @@ function AddChildForm() {
         emojis={KID_EMOJIS}
         emojiLabel="Pick their animal"
       />
-      <InlineMessage state={state} />
+      <SaveFeedback state={state} />
       <Button type="submit" size="sm" disabled={pending}>
         {pending ? (
           <Loader2 className="h-4 w-4 animate-spin" />
@@ -770,13 +752,25 @@ function DangerZone({ household }: { household: Household }) {
       </div>
 
       <p className="text-[11.5px] leading-5 text-muted">
-        This removes every area, job, feed post and other member from{" "}
+        This removes every area, task, feed post and other member from{" "}
         <strong className="font-semibold text-deep">{household.name}</strong>. It
         also resets the rules, time budget and feed preferences. Your login and
-        owner profile stay, and you will go straight to area setup.
+        profile stays, and you will go straight to area setup.
       </p>
 
-      <form action={formAction} className="mt-4 space-y-3">
+      <form
+        action={formAction}
+        onSubmit={(event) => {
+          if (
+            !window.confirm(
+              `Reset ${household.name}? This removes its areas, tasks, feed posts and other members. This cannot be undone.`,
+            )
+          ) {
+            event.preventDefault();
+          }
+        }}
+        className="mt-4 space-y-3"
+      >
         <Field
           label={`Type “${household.name}” to confirm`}
           htmlFor="reset-confirm"
@@ -790,7 +784,7 @@ function DangerZone({ household }: { household: Household }) {
             className={inputClass}
           />
         </Field>
-        <InlineMessage state={state} />
+        <SaveFeedback state={state} />
         <Button
           type="submit"
           size="sm"
@@ -805,7 +799,7 @@ function DangerZone({ household }: { household: Household }) {
           Reset household
         </Button>
         <p className="text-[10px] leading-4 text-muted">
-          This cannot be undone. Completed jobs and points history go with it.
+          This cannot be undone. Completed tasks and points history go with it.
         </p>
       </form>
     </Card>
@@ -831,7 +825,7 @@ function AgreedSplitCard({
     }
     return next;
   });
-  useRefreshOnSuccess(state);
+  useRefreshOnSave(state);
 
   const total = adults.reduce((sum, adult) => {
     const value = shares[adult.id];
@@ -914,7 +908,7 @@ function AgreedSplitCard({
           {anySet ? `${total}%` : "Not set"}
         </span>
       </div>
-      <InlineMessage state={state} />
+      <SaveFeedback state={state} />
       <div className="flex items-center gap-2">
         <Button type="submit" size="sm" disabled={pending}>
           {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
@@ -931,6 +925,86 @@ function AgreedSplitCard({
     </form>
   );
 }
+
+function SharedDeviceCard() {
+  const { enabled, setEnabled } = useSharedDeviceMode();
+  return (
+    <Card className="p-5">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-mist text-teal">
+            <Users className="h-4 w-4" />
+          </span>
+          <div>
+            <h2 className="font-display text-xl font-medium tracking-[-0.02em] text-deep">
+              Shared device
+            </h2>
+            <p className="text-[10.5px] text-muted">
+              For a tablet or iPad more than one person uses.
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={enabled}
+          onClick={() => setEnabled(!enabled)}
+          className={cn(
+            "tap-target relative h-6 w-11 shrink-0 rounded-full transition-colors",
+            enabled ? "bg-teal" : "bg-seaglass/70",
+          )}
+          aria-label="Shared device mode"
+        >
+          <span
+            className={cn(
+              "absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-all",
+              enabled ? "left-[22px]" : "left-0.5",
+            )}
+          />
+        </button>
+      </div>
+      <p className="mt-3 text-[11.5px] leading-5 text-muted">
+        When on, checking off a task on this device asks who actually completed
+        it and gives them the credit. This setting is saved on this device only.
+      </p>
+    </Card>
+  );
+}
+
+function DeviceAccountCard({ member }: { member: HouseholdMember }) {
+  return (
+    <Card className="p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-mist text-teal">
+            <LogOut className="h-4 w-4" />
+          </span>
+          <div>
+            <h2 className="font-display text-xl font-medium tracking-[-0.02em] text-deep">
+              Account on this device
+            </h2>
+            <p className="text-[10.5px] text-muted">
+              Signed in as {member.display_name}. Sign out to use another login
+              on this device.
+            </p>
+          </div>
+        </div>
+        <form action={signOutAction}>
+          <Button type="submit" variant="secondary" size="sm">
+            <LogOut className="h-3.5 w-3.5" />
+            Sign out
+          </Button>
+        </form>
+      </div>
+    </Card>
+  );
+}
+
+const SETTINGS_SECTIONS = [
+  { id: "you", label: "You & people" },
+  { id: "household", label: "Household" },
+  { id: "fairness", label: "Fairness & data" },
+] as const;
 
 export function SettingsView({
   household,
@@ -956,10 +1030,37 @@ export function SettingsView({
   const admin = isAdmin(member);
   const kids = members.filter((person) => person.role === "child");
   const adults = members.filter((person) => person.role !== "child");
+  const [section, setSection] = useState<(typeof SETTINGS_SECTIONS)[number]["id"]>("you");
 
   return (
-    <div className="grid items-start gap-5 lg:grid-cols-2">
-      <div className="space-y-5">
+    <div className="space-y-4">
+      <div
+        className="inline-flex flex-wrap rounded-xl border border-line bg-paper p-0.5"
+        role="tablist"
+        aria-label="Settings sections"
+      >
+        {SETTINGS_SECTIONS.map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            role="tab"
+            aria-selected={section === tab.id}
+            onClick={() => setSection(tab.id)}
+            className={cn(
+              "min-h-11 rounded-[10px] px-3.5 text-[12px] font-semibold transition-colors sm:min-h-9",
+              section === tab.id
+                ? "bg-deep text-white shadow-sm"
+                : "text-muted hover:text-deep",
+            )}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="grid items-start gap-5 lg:grid-cols-2">
+      <div className="contents">
+        <div className={section === "you" ? "contents" : "hidden"}>
         <Card className="p-5">
           <div className="mb-4 flex items-center gap-2">
             <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-mist text-teal">
@@ -976,7 +1077,9 @@ export function SettingsView({
           </div>
           <ProfileForm member={member} />
         </Card>
+        </div>
 
+        <div className={section === "you" ? "contents" : "hidden"}>
         <Card className="p-5">
           <div className="mb-4 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
@@ -1030,8 +1133,10 @@ export function SettingsView({
             </div>
           )}
         </Card>
+        </div>
 
 
+        <div className={section === "you" ? "contents" : "hidden"}>
         <Card className="p-5">
           <div className="mb-4 flex items-center gap-2">
             <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-mist text-teal">
@@ -1048,7 +1153,17 @@ export function SettingsView({
           </div>
           <ThemeControl />
         </Card>
+        </div>
 
+        <div className={section === "you" ? "contents" : "hidden"}>
+          <SharedDeviceCard />
+        </div>
+
+        <div className={section === "you" ? "contents" : "hidden"}>
+          <DeviceAccountCard member={member} />
+        </div>
+
+        <div className={section === "household" ? "contents" : "hidden"}>
         <Card className="p-5">
           <div className="mb-4 flex items-center gap-2">
             <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-mist text-teal">
@@ -1065,7 +1180,9 @@ export function SettingsView({
           </div>
           <HouseholdRules household={household} canManage={admin} />
         </Card>
+        </div>
 
+        <div className={section === "household" ? "contents" : "hidden"}>
         <Card className="p-5">
           <div className="mb-4 flex items-center gap-2">
             <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-mist text-teal">
@@ -1088,9 +1205,11 @@ export function SettingsView({
             displayReady={displayReady}
           />
         </Card>
+        </div>
       </div>
 
-      <div className="space-y-5">
+      <div className="contents">
+        <div className={section === "fairness" ? "contents" : "hidden"}>
         <Card className="p-5">
           <div className="mb-4 flex items-center gap-2">
             <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-mist text-teal">
@@ -1107,7 +1226,9 @@ export function SettingsView({
           </div>
           <AgreedSplitCard members={members} canManage={admin} fairnessReady={fairnessReady} />
         </Card>
+        </div>
 
+        <div className={section === "household" ? "contents" : "hidden"}>
         <Card className="p-5">
           <div className="mb-4 flex items-center gap-2">
             <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-mist text-teal">
@@ -1129,7 +1250,9 @@ export function SettingsView({
             ready={vacationsReady}
           />
         </Card>
+        </div>
 
+        <div className={section === "household" ? "contents" : "hidden"}>
         <Card className="p-5">
           <div className="mb-3 flex items-center gap-2">
             <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-mist text-teal">
@@ -1140,13 +1263,13 @@ export function SettingsView({
                 Areas setup
               </h2>
               <p className="text-[10.5px] text-muted">
-                Add areas and layer in more jobs.
+                Add areas and layer in more tasks.
               </p>
             </div>
           </div>
           <p className="text-[11.5px] leading-5 text-muted">
             The setup wizard stays available after onboarding. Use it to map new
-            spaces, rename areas, and pull in the next wave of suggested jobs.
+            areas, rename areas, and pull in the next wave of suggested tasks.
           </p>
           <ButtonLink
             href="/app/setup"
@@ -1158,7 +1281,9 @@ export function SettingsView({
             <ArrowUpRight className="h-3.5 w-3.5" />
           </ButtonLink>
         </Card>
+        </div>
 
+        <div className={section === "fairness" ? "contents" : "hidden"}>
         <Card className="overflow-hidden border-0 bg-deep p-5 text-white">
           <div className="mb-3 flex items-center gap-2">
             <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/10 text-seaglass">
@@ -1177,9 +1302,13 @@ export function SettingsView({
             <InviteCard household={household} origin={origin} />
           </div>
         </Card>
+        </div>
 
 
-        {member.role === "owner" && <DangerZone household={household} />}
+        <div className={section === "fairness" ? "contents" : "hidden"}>
+          {isAdmin(member) && <DangerZone household={household} />}
+        </div>
+      </div>
       </div>
     </div>
   );

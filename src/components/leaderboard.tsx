@@ -22,6 +22,20 @@ import {
 
 type Period = "week" | "all";
 
+function Panel({
+  embedded,
+  children,
+}: {
+  embedded: boolean;
+  children: React.ReactNode;
+}) {
+  return embedded ? (
+    <div>{children}</div>
+  ) : (
+    <Card className="p-4">{children}</Card>
+  );
+}
+
 function RankBadge({ rank }: { rank: number }) {
   if (rank === 1) {
     return (
@@ -56,11 +70,13 @@ export function Leaderboard({
   tasks,
   currentMemberId,
   allTimeTotals,
+  embedded = false,
 }: {
   members: HouseholdMember[];
   tasks: Task[];
   currentMemberId: string;
   allTimeTotals?: Record<string, { points: number; count: number }>;
+  embedded?: boolean;
 }) {
   const [period, setPeriod] = useState<Period>("week");
   const weekStart = useMemo(() => startOfWeek(), []);
@@ -102,14 +118,14 @@ export function Leaderboard({
   const total = rows.reduce((sum, row) => sum + row.points, 0);
 
   return (
-    <Card className="p-4">
+    <Panel embedded={embedded}>
       <div className="flex items-center justify-between gap-2">
         <div>
           <h2 className="font-display text-lg font-medium tracking-[-0.02em] text-deep">
             Contribution
           </h2>
           <p className="text-[11px] text-muted">
-            Points go to whoever finishes the job.
+            Points go to whoever finishes the task.
           </p>
         </div>
         <div className="flex rounded-full bg-wash p-0.5">
@@ -171,7 +187,7 @@ export function Leaderboard({
                     label={`${member.display_name} contribution`}
                   />
                   <span className="shrink-0 text-[10.5px] text-muted">
-                    {count} {count === 1 ? "job" : "jobs"}
+                    {count} {count === 1 ? "task" : "tasks"}
                   </span>
                 </div>
               </div>
@@ -187,7 +203,7 @@ export function Leaderboard({
         </span>
         <span>{period === "week" ? "This week" : "All time"}</span>
       </div>
-    </Card>
+    </Panel>
   );
 }
 
@@ -196,11 +212,13 @@ export function FairShareSummary({
   tasks,
   rooms,
   currentMember,
+  embedded = false,
 }: {
   members: HouseholdMember[];
   tasks: Task[];
   rooms: Room[];
   currentMember: HouseholdMember;
+  embedded?: boolean;
 }) {
   const weekStart = useMemo(() => startOfWeek(), []);
   const stats = useMemo(
@@ -231,7 +249,7 @@ export function FairShareSummary({
     .slice(0, 2);
 
   return (
-    <Card className="p-4">
+    <Panel embedded={embedded}>
       <div className="flex items-center justify-between gap-2">
         <h2 className="font-display text-lg font-medium tracking-[-0.02em] text-deep">
           This week at a glance
@@ -253,7 +271,7 @@ export function FairShareSummary({
           </p>
         </div>
         <div className="rounded-xl bg-wash px-2 py-2">
-          <p className="text-[10px] uppercase tracking-wide text-muted">Jobs done</p>
+          <p className="text-[10px] uppercase tracking-wide text-muted">Tasks done</p>
           <p className="font-display text-lg font-medium text-deep">
             {doneThisWeek.length}
           </p>
@@ -288,7 +306,7 @@ export function FairShareSummary({
                 </span>
                 <span className="shrink-0 text-[10.5px] text-muted">
                   {entry.completedCount}{" "}
-                  {entry.completedCount === 1 ? "job" : "jobs"}
+                  {entry.completedCount === 1 ? "task" : "tasks"}
                 </span>
               </li>
             ))}
@@ -323,6 +341,6 @@ export function FairShareSummary({
           </ul>
         </div>
       )}
-    </Card>
+    </Panel>
   );
 }

@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { savePlanWindowAction } from "@/app/actions/household";
 import { rescheduleTaskAction } from "@/app/actions/tasks";
+import { CompletionPicker } from "@/components/completion-picker";
 import { InvitePrompt } from "@/components/invite-prompt";
 import { QuickStart } from "@/components/quick-start";
 import { UndoToast } from "@/components/undo-toast";
@@ -27,12 +28,12 @@ import {
   attentionTone,
   inputClass,
 } from "@/components/ui";
-import { buildWeekPlan } from "@/lib/calendar";
 import {
   DEFAULT_PLAN_MINUTES,
   PLAN_WINDOW_OPTIONS,
   normalizePlanMinutes,
 } from "@/lib/plan-window";
+import { useSharedDeviceMode } from "@/lib/use-shared-device";
 import { useTaskCompletion } from "@/lib/use-task-completion";
 import { canCompleteTask } from "@/lib/permissions";
 import type { Household, HouseholdMember, Room, Task } from "@/lib/types";
@@ -56,6 +57,7 @@ import {
   startOfWeek,
   taskDependencyTasks,
   taskHeat,
+  toDateKey,
   todayKey,
 } from "@/lib/utils";
 
@@ -166,7 +168,7 @@ function RoomRow({
               })}
             </ul>
           ) : (
-            <p className="text-[11px] text-muted">Nothing open in this room.</p>
+            <p className="text-[11px] text-muted">Nothing open in this area.</p>
           )}
           <Link
             href={href}
@@ -223,6 +225,8 @@ export function RoomsHome({
     normalizePlanMinutes(household.plan_minutes) ??
     DEFAULT_PLAN_MINUTES;
   const completion = useTaskCompletion(setMessage);
+  const { enabled: sharedDeviceMode } = useSharedDeviceMode();
+  const [completingTask, setCompletingTask] = useState<Task | null>(null);
   const [addingAnother, startAddAnother] = useTransition();
   // "Add another today" is an explicit opt-in: it raises the first-week cap by
   // one so the extra job appears, instead of the list quietly refilling.
@@ -257,13 +261,15 @@ export function RoomsHome({
     };
   }, [tasks, weekStart]);
 
-  const today = useMemo(
-    () =>
-      buildWeekPlan(tasks, weekStart, windowMinutes).days.find(
-        (day) => day.isToday,
-      ) ?? null,
-    [tasks, weekStart, windowMinutes],
-  );
+  const todayCompletedCount = useMemo(() => {
+    const key = todayKey();
+    return tasks.filter(
+      (task) =>
+        task.status === "done" &&
+        task.completed_at &&
+        toDateKey(new Date(task.completed_at)) === key,
+    ).length;
+  }, [tasks]);
 
   const adults = useMemo(
     () => members.filter((person) => person.role !== "child"),
@@ -520,6 +526,10 @@ export function RoomsHome({
 
   const complete = (task: Task) => {
     setMessage(null);
+    if (sharedDeviceMode) {
+      setCompletingTask(task);
+      return;
+    }
     // Always attribute completion to the person who actually completed it.
     completion.complete(task.id, task.title, member.id);
   };
@@ -536,10 +546,10 @@ export function RoomsHome({
               <p className="mt-1 font-display text-xl font-medium leading-tight tracking-[-0.02em] text-deep">
                 {focusTasks.length > 0
                   ? `${focusTasks.length} ${
-                      focusTasks.length === 1 ? "job" : "jobs"
+                      focusTasks.length === 1 ? "task" : "tasks"
                     } · ${formatMinutes(focusMinutes)}`
                   : waitingTasks.length > 0
-                    ? `No job fits in ${windowMinutes} min today.`
+                    ? `No task fits in ${windowMinutes} min today.`
                     : "Nothing open right now."}
               </p>
             </div>
@@ -610,11 +620,11 @@ export function RoomsHome({
             <div className="mt-4 rounded-2xl border border-dashed border-secondary/30 bg-paper/60 px-3.5 py-4">
               <p className="text-[11.5px] leading-5 text-secondary-ink">
                 {waitingTasks.length > 0
-                  ? `Nothing fits in ${windowMinutes} minutes today. Add the most pressing job or choose a longer window.`
-                  : today && today.completed.length > 0
+                  ? `Nothing fits in ${windowMinutes} minutes today. Add the most pressing task or choose a longer window.`
+                  : todayCompletedCount > 0
                     ? "Today’s list is done. Want one more?"
                     : addAnotherCandidate
-                      ? "Nothing urgent right now. Add the most pressing job anyway?"
+                      ? "Nothing urgent right now. Add the most pressing task anyway?"
                       : "Nothing open right now."}
               </p>
               {addAnotherCandidate && (
@@ -778,8 +788,8 @@ export function RoomsHome({
                   </span>
                   <span className="mt-0.5 block text-[10.5px] text-secondary">
                     {showMoreWork
-                      ? "Tap to hide extra urgent jobs"
-                      : "Tap to see urgent jobs that don’t fit the time window"}
+                      ? "Tap to hide extra urgent tasks"
+                      : "Tap to see urgent tasks that don’t fit the time window"}
                   </span>
                 </span>
                 <ChevronDown
@@ -918,8 +928,8 @@ export function RoomsHome({
           </div>
 
           <p className="mt-1.5 text-[11px] text-secondary-ink">
-            {today && today.completed.length > 0
-              ? `${today.completed.length} finished today`
+            {todayCompletedCount > 0
+              ? `${todayCompletedCount} finished today`
               : "Nothing finished yet today"}
           </p>
 
@@ -943,7 +953,7 @@ export function RoomsHome({
               </p>
               <p className="text-[12px] font-semibold text-deep">
                 {formatPoints(weekStats.points)} pts · {weekStats.count}{" "}
-                {weekStats.count === 1 ? "job" : "jobs"}
+                {weekStats.count === 1 ? "task" : "tasks"}
               </p>
             </div>
           </div>
@@ -1143,7 +1153,7 @@ export function RoomsHome({
             <Card className="p-6">
               <EmptyState
                 title="No matching areas or tasks"
-                description="Try another area or task name, or clear your search."
+                description="Try another area or task name, or clear your search to see everything again."
               />
             </Card>
           )}
@@ -1217,6 +1227,19 @@ export function RoomsHome({
           <Plus className="h-6 w-6" />
         </Link>
       )}
+
+      <CompletionPicker
+        open={Boolean(completingTask)}
+        taskTitle={completingTask?.title ?? ""}
+        members={members}
+        onClose={() => setCompletingTask(null)}
+        onSelect={(selected) => {
+          const task = completingTask;
+          setCompletingTask(null);
+          if (!task) return;
+          completion.complete(task.id, task.title, selected.id, true);
+        }}
+      />
 
       {completion.undo && (
         <UndoToast

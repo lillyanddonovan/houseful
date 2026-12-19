@@ -345,10 +345,10 @@ export async function saveDisplayPreferencesAction(
 
 /**
  * Starts the household over without touching the signed-in account. Tasks,
- * rooms, feed posts and everyone else are removed; the owner keeps their login
- * and comes back to area setup with clean preferences. The SQL function is
- * owner-only because deleting another member (including a co-admin) is beyond
- * the normal admin policy.
+ * rooms, feed posts and everyone else are removed; the admin keeps their login
+ * and comes back to area setup with clean preferences. The SQL function checks
+ * for an admin because deleting other members is beyond the normal member
+ * policy.
  */
 export async function resetHouseholdAction(
   _previousState: ActionState,
@@ -356,9 +356,9 @@ export async function resetHouseholdAction(
 ): Promise<ActionState> {
   const context = await getActionContext();
   if ("error" in context) return { error: context.error };
-  if (context.member.role !== "owner") {
+  if (!isAdmin(context.member)) {
     return {
-      error: "Only the household owner can reset the whole household.",
+      error: "Only a household admin can reset the whole household.",
     };
   }
 
@@ -499,12 +499,6 @@ export async function updateMemberRoleAction(
   if (target.id === context.member.id) {
     return { error: "You cannot change your own role." };
   }
-  if (target.role === "owner") {
-    return { error: "The household owner's role cannot be changed." };
-  }
-  if (role === "admin" && context.member.role !== "owner") {
-    return { error: "Only the owner can make someone an admin." };
-  }
 
   const { error } = await context.supabase
     .from("household_members")
@@ -541,9 +535,6 @@ export async function removeMemberAction(
     .maybeSingle();
 
   if (!target) return { error: "That person is not in this household." };
-  if (target.role === "owner") {
-    return { error: "The household owner cannot be removed." };
-  }
 
   const { error } = await context.supabase
     .from("household_members")

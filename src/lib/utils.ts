@@ -527,7 +527,7 @@ export function assignedPointsSplit(
   tasks: Task[],
 ) {
   const adults = members.filter(
-    (m) => m.role === "owner" || m.role === "admin" || m.role === "adult",
+    (m) => m.role === "admin" || m.role === "adult",
   );
   const totals = new Map<string, number>();
   for (const adult of adults) totals.set(adult.id, 0);
@@ -584,10 +584,7 @@ export function agreedSplitFor(
   tasks: Task[],
 ): Map<string, number> | null {
   const adults = members.filter(
-    (member) =>
-      member.role === "owner" ||
-      member.role === "admin" ||
-      member.role === "adult",
+    (member) => member.role === "admin" || member.role === "adult",
   );
   if (adults.length === 0) return null;
 
@@ -925,7 +922,7 @@ function rhythmDueDateKey(task: Task): string | null {
  * passed or because its own maintenance rhythm (last completion + frequency)
  * has passed. We use the earlier of those two dates so neither a delayed due
  * date nor a stale completion can make overdue work look on track. Status,
- * the area screen, the calendar and the Today list all read this same value.
+ * the area screen and the Today list all read this same value.
  */
 export function expectedDueDateKey(task: Task): string | null {
   const scheduled = task.due_date || null;

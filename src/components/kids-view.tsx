@@ -553,7 +553,7 @@ export function KidsView({
       <EmptyState
         icon={<Sparkles className="h-6 w-6" />}
         title="No little helpers yet"
-        description="Add a child profile in Settings to give them their own playful chore screen, star points and a sense of helping out."
+        description="When you add a child profile in Settings, their chores, star jar and weekly progress will appear here."
         action={
           <ButtonLink href="/app/settings" variant="primary">
             Add a kid profile
@@ -707,8 +707,8 @@ export function KidsView({
         <div className="mt-6">
           <EmptyState
             icon={<Star className="h-6 w-6" />}
-            title="No jobs here right now"
-            description={`Nothing is assigned to ${firstName(selectedKid.display_name)} at the moment. Add a chore from your areas to get them started.`}
+            title="No chores here right now"
+            description={`When you add a chore for ${firstName(selectedKid.display_name)} from an area, it will appear here with stars to earn.`}
             action={
               <ButtonLink href="/app/areas" variant="secondary">
                 Go to the areas

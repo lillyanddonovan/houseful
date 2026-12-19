@@ -124,7 +124,7 @@ export const FEED_FREQUENCY_LABELS: Record<FeedFrequency, string> = {
 };
 
 export const FEED_AUTOPOST_LABELS: Record<FeedAutopost, string> = {
-  instant: "As each job is finished",
+  instant: "As each task is finished",
   daily: "One daily update",
   off: "Only when someone taps Share",
 };
@@ -149,15 +149,10 @@ export const ROLE_META: Record<
   HouseholdRole,
   { label: string; description: string; badge: string }
 > = {
-  owner: {
-    label: "Owner",
-    description: "Full access, including household settings.",
-    badge: "bg-deep text-white",
-  },
   admin: {
     label: "Admin",
-    description: "Can manage people, chores and household rules.",
-    badge: "bg-[#dce9e8] text-deep",
+    description: "Can manage people, tasks, and household rules.",
+    badge: "bg-deep text-white",
   },
   adult: {
     label: "Adult",

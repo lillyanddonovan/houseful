@@ -29,6 +29,12 @@
   --font-sans: var(--font-dm-sans), ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-fraunces), ui-serif, Georgia, serif;
 
+  --text-caption: 0.6875rem;
+  --text-meta: 0.75rem;
+  --text-body: 0.8125rem;
+  --radius-card: 24px;
+  --radius-control: 12px;
+
   --shadow-soft: 0 18px 50px -30px rgba(48, 75, 80, 0.34);
   --shadow-lift: 0 26px 70px -34px rgba(48, 75, 80, 0.42);
   --shadow-inset: inset 0 1px 0 rgba(255, 255, 255, 0.72);

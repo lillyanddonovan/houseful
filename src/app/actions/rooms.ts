@@ -68,7 +68,7 @@ const setupRoomSchema = z.object({
 });
 
 const setupPayloadSchema = z.object({
-  rooms: z.array(setupRoomSchema).min(1, "Choose at least one room.").max(30),
+  rooms: z.array(setupRoomSchema).min(1, "Choose at least one area.").max(30),
 });
 
 const suggestedTaskSchema = z.object({
@@ -310,7 +310,7 @@ export async function saveRoomSetupAction(
         const currentRoomId = roomIdByTaskId.get(task.taskId);
         if (currentRoomId && currentRoomId !== roomId) {
           return {
-            error: `“${task.title}” belongs to another area. Copy the area instead of moving its jobs.`,
+            error: `“${task.title}” belongs to another area. Copy the area instead of moving its tasks.`,
           };
         }
         taskUpdates.push({ room, roomId, task, assigneeIds, key });
@@ -539,7 +539,7 @@ export async function deleteRoomAction(
   if (error) return { error: friendlySupabaseError(error.message) };
 
   refreshApp();
-  return { success: "Area removed. Its jobs are still in the house." };
+  return { success: "Area removed. Its tasks are still in the house." };
 }
 
 export async function addSuggestedTaskAction(
@@ -590,7 +590,7 @@ export async function addSuggestedTaskAction(
     .ilike("title", parsed.data.title)
     .maybeSingle();
   if (existingTask) {
-    return { error: "That job is already in this area." };
+    return { error: "That task is already in this area." };
   }
 
   const { error } = await context.supabase.from("tasks").insert({

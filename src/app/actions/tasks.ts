@@ -481,12 +481,12 @@ export async function rescheduleTaskAction(
   );
   if (!task) return { error: "That task could not be found." };
   if (task.status === "done") {
-    return { error: "That job is already finished." };
+    return { error: "That task is already finished." };
   }
   if (
     !canEditTask(context.member, context.household, task, context.user.id)
   ) {
-    return { error: "You do not have permission to move this job." };
+    return { error: "You do not have permission to move this task." };
   }
   // Fixed-day commitments stay tied to their required day instead of being
   // dragged around the list. They remain on Today's list when missed until
@@ -494,7 +494,7 @@ export async function rescheduleTaskAction(
   if (isFixedDayTask(task) && parsedDate.data !== task.due_date) {
     const commitment = fixedDayCommitmentLabel(task);
     return {
-      error: `${commitment ?? "This job is fixed to a day"}. Complete it and the next one will land on the same day.`,
+      error: `${commitment ?? "This task is fixed to a day"}. Complete it and the next one will land on the same day.`,
     };
   }
 
@@ -529,7 +529,7 @@ export async function snoozeTaskAction(
   if (
     !canEditTask(context.member, context.household, task, context.user.id)
   ) {
-    return { error: "You do not have permission to snooze this job." };
+    return { error: "You do not have permission to snooze this task." };
   }
 
   const cycle = frequencyDays(task.frequency_interval, task.frequency_unit) ?? 7;
@@ -572,7 +572,7 @@ export async function unsnoozeTaskAction(
   if (
     !canEditTask(context.member, context.household, task, context.user.id)
   ) {
-    return { error: "You do not have permission to change this job." };
+    return { error: "You do not have permission to change this task." };
   }
 
   const notes = composeTaskNotes(task.notes, {
@@ -597,6 +597,7 @@ export async function unsnoozeTaskAction(
 export async function completeTaskAction(
   taskId: string,
   targetMemberId?: string,
+  sharedDevice = false,
 ): Promise<ActionState> {
   const context = await getActionContext();
   if ("error" in context) return { error: context.error };
@@ -630,9 +631,10 @@ export async function completeTaskAction(
   }
 
   // `target` is the member credited for this completion. Normally that is the
-  // signed-in member who actually finished the job, including when finishing
+  // signed-in member who actually finished the task, including when finishing
   // someone else's responsibility from All Household Tasks. `targetMemberId`
-  // is only for the explicit Kids' corner on-behalf-of-child flow.
+  // is for the Kids' corner on-behalf-of-child flow, or any household member
+  // when shared device mode is enabled on this device.
   let target = context.member;
   if (targetMemberId && targetMemberId !== context.member.id) {
     const { data } = await context.supabase
@@ -643,11 +645,20 @@ export async function completeTaskAction(
       .maybeSingle();
 
     if (!data) return { error: "That person is not in this household." };
-    if (!isAdult(context.member) || data.role !== "child") {
-      return { error: "You can only complete chores on behalf of a child." };
+    if (!isAdult(context.member)) {
+      return {
+        error: sharedDevice
+          ? "Only adults can choose who completed a task on this device."
+          : "You can only complete chores on behalf of a child.",
+      };
     }
-    if (!canCompleteForMember(context.member, data, task)) {
-      return { error: "That chore is not assigned to them." };
+    if (!sharedDevice) {
+      if (data.role !== "child") {
+        return { error: "You can only complete chores on behalf of a child." };
+      }
+      if (!canCompleteForMember(context.member, data, task)) {
+        return { error: "That chore is not assigned to them." };
+      }
     }
     target = data;
   }

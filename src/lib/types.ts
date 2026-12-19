@@ -1,4 +1,4 @@
-export type HouseholdRole = "owner" | "admin" | "adult" | "child";
+export type HouseholdRole = "admin" | "adult" | "child";
 export type TaskStatus = "todo" | "in_progress" | "done";
 export type TaskPriority = "low" | "medium" | "high";
 export type TaskCategory =

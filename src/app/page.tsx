@@ -339,7 +339,7 @@ export default function LandingPage() {
               },
               {
                 icon: <Users className="h-5 w-5" />,
-                title: "One or many owners",
+                title: "One or many people",
                 body: "A task can belong to several people. Open load is split evenly so shared work stays visible.",
               },
               {

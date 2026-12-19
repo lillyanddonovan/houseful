@@ -179,7 +179,7 @@ export async function startWithThreeJobsAction(): Promise<ActionState> {
   return {
     success:
       created > 0
-        ? `${created} jobs are planned for the first week.`
-        : "Your first jobs are already in place.",
+        ? `${created} tasks are planned for the first week.`
+        : "Your first tasks are already in place.",
   };
 }

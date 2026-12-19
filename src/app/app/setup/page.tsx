@@ -29,8 +29,8 @@ export default async function SetupPage({
       <PageTracker event="setup_started" />
       <PageHeader
         eyebrow="Area setup"
-        title="Give every job a place to live."
-        description="One area at a time. Pick its jobs, then add the next."
+        title="Give every task a place to live."
+        description="One area at a time. Pick its tasks, then add the next."
         action={
           <div className="flex flex-wrap items-center gap-2">
             <ButtonLink href="/app/areas" variant="secondary" size="sm">
@@ -52,7 +52,7 @@ export default async function SetupPage({
           <p className="flex items-start gap-2 text-[11.5px] leading-5 text-[#7c6744]">
             <KeyRound className="mt-0.5 h-4 w-4 shrink-0" />
             <span>
-              You are looking at sample areas and jobs. Saving needs Supabase
+              You are looking at sample areas and tasks. Saving needs Supabase
               connected. The setup guide walks through the migrations and the
               environment variables.
             </span>
@@ -74,7 +74,7 @@ export default async function SetupPage({
           </p>
           <p className="mt-2 max-w-xl text-[12px] leading-5 text-muted">
             Area setup changes the shape of the whole house, so it is kept to the
-            owner and admins. You can still see every area and its jobs on the
+            household admins. You can still see every area and its tasks on the
             areas page.
           </p>
           <ButtonLink
@@ -99,7 +99,7 @@ export default async function SetupPage({
 
       <div className="mt-5 rounded-2xl bg-mist/60 px-4 py-3.5 text-[11px] leading-5 text-muted">
         <span className="font-semibold text-deep">Start small.</span>{" "}
-        Chosen jobs are spread across the first month. You can add more later.
+        Chosen tasks are spread across the first month. You can add more later.
       </div>
     </div>
   );

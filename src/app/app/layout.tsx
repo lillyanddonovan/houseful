@@ -97,7 +97,7 @@ export default async function AppLayout({
                     ? `${firstName(awayPerson.display_name)} is away`
                     : "The whole house is away"}
                 </strong>{" "}
-                until {formatDate(awayBanner.ends_on)}. Jobs due in that window
+                until {formatDate(awayBanner.ends_on)}. Tasks due in that window
                 have moved to the first day back.
               </p>
             </div>

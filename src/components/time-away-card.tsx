@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useState, useTransition } from "react";
+import { useActionState, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   CalendarDays,
@@ -13,7 +13,7 @@ import {
   createVacationAction,
   deleteVacationAction,
 } from "@/app/actions/vacations";
-import type { ActionState, HouseholdMember, HouseholdVacation } from "@/lib/types";
+import type { HouseholdMember, HouseholdVacation } from "@/lib/types";
 import {
   addDays,
   cn,
@@ -21,23 +21,7 @@ import {
 } from "@/lib/utils";
 import { describeVacation, upcomingVacations } from "@/lib/vacations";
 import { Button, Field, inputClass, selectClass } from "@/components/ui";
-
-function Message({ state }: { state: ActionState }) {
-  if (!state?.error && !state?.success) return null;
-  return (
-    <p
-      role="status"
-      className={cn(
-        "rounded-xl px-3.5 py-2.5 text-[11.5px] leading-5",
-        state.error
-          ? "bg-[#f7eae5] text-[#98543f]"
-          : "bg-[#e7f0ef] text-[#3f6668]",
-      )}
-    >
-      {state.error ?? state.success}
-    </p>
-  );
-}
+import { SaveFeedback, useRefreshOnSave } from "@/components/settings-feedback";
 
 export function TimeAwayCard({
   vacations,
@@ -62,14 +46,12 @@ export function TimeAwayCard({
     toDateKey(addDays(new Date(), 7)),
   );
 
-  useEffect(() => {
-    if (state?.success) router.refresh();
-  }, [state, router]);
+  useRefreshOnSave(state);
 
   const upcoming = upcomingVacations(vacations);
 
   const remove = (vacationId: string) => {
-    if (!window.confirm("Remove this time away? The jobs stay where they are.")) {
+    if (!window.confirm("Remove this time away? The tasks stay where they are.")) {
       return;
     }
     setRemovingId(vacationId);
@@ -173,7 +155,7 @@ export function TimeAwayCard({
             </Field>
           </div>
 
-          <Message state={state} />
+          <SaveFeedback state={state} />
           <Button type="submit" size="sm" disabled={pending}>
             {pending ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -186,7 +168,7 @@ export function TimeAwayCard({
           </Button>
           <p className="flex items-center gap-1.5 text-[11px] leading-4 text-muted">
             <CalendarDays className="h-3 w-3 shrink-0 text-teal" />
-            Jobs already done stay in the history. Nothing is deleted.
+            Tasks already done stay in the history. Nothing is deleted.
           </p>
         </form>
       ) : (

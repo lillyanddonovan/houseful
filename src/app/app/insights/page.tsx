@@ -362,7 +362,7 @@ async function InsightsContent() {
       detail: `${openTasksThisWeek.length} open this week`,
       breakdownTitle: "Finished this week",
       breakdownDescription:
-        "Every job completed this week, grouped by who finished it and then by area.",
+        "Every task completed this week, grouped by who finished it and then by area.",
       rows:
         pulse.doneThisWeek === 0
           ? []
@@ -371,12 +371,12 @@ async function InsightsContent() {
               .map((entry) => ({
                 id: entry.member.id,
                 label: memberName(entry.member),
-                value: `${entry.completedCount} ${entry.completedCount === 1 ? "job" : "jobs"}`,
+                value: `${entry.completedCount} ${entry.completedCount === 1 ? "task" : "tasks"}`,
                 detail: `${formatPoints(entry.completedPoints)} pts credited`,
                 percent: (entry.completedCount / pulse.doneThisWeek) * 100,
                 groups: completedGroupsByArea(entry.member.id),
               })),
-      emptyMessage: "No jobs finished this week yet.",
+      emptyMessage: "No tasks finished this week yet. Finished tasks will appear here grouped by person and area.",
       note: `${openTasksThisWeek.length} ${
         openTasksThisWeek.length === 1 ? "task is" : "tasks are"
       } open this week, ${unassignedWeekOpenTasks.length} unassigned. ${nextDueText}`,
@@ -388,7 +388,7 @@ async function InsightsContent() {
       detail: `${formatPoints(weekOpenPoints)} pts this week`,
       breakdownTitle: "Open tasks this week",
       breakdownDescription:
-        "Open jobs due this week or still owed from earlier, grouped by who is assigned and what is waiting for someone. Weeks run Sunday to Saturday.",
+        "Open tasks due this week or still owed from earlier, grouped by who is assigned and what is waiting for someone. Weeks run Sunday to Saturday.",
       rows:
         openTasksThisWeek.length === 0
           ? []
@@ -433,8 +433,8 @@ async function InsightsContent() {
                   ]
                 : []),
             ],
-      emptyMessage: "No open tasks due this week.",
-      note: "This week runs Sunday to Saturday and includes jobs due this week or still owed from earlier. Shared points split evenly across assignees.",
+      emptyMessage: "No open tasks due this week. Open tasks will appear here by assignee with their points and status.",
+      note: "This week runs Sunday to Saturday and includes tasks due this week or still owed from earlier. Shared points split evenly across assignees.",
     },
     {
       id: "split",
@@ -467,8 +467,8 @@ async function InsightsContent() {
               };
             }),
       emptyMessage:
-        "Add an adult to the household to compare the agreed split with this week.",
-      note: "The agreed split comes from Settings, or is estimated from assigned responsibility points when none is saved. This week starts on Sunday.",
+        "Add an adult to the household to compare the agreed split with this week. Once tasks are completed, this week’s share will appear here.",
+      note: "The agreed split comes from Settings, or is estimated from assigned task points when none is saved. This week starts on Sunday.",
     },
   ];
 
@@ -526,8 +526,8 @@ async function InsightsContent() {
 
               {pulse.pointsThisWeek === 0 && (
                 <p className="mt-2 rounded-xl bg-wash px-3.5 py-3 text-[11px] leading-5 text-muted">
-                  No completed tasks yet this week. As soon as someone marks one
-                  done, their contribution will appear here.
+                  No completed tasks yet this week. Once someone finishes a
+                  task, its points and contributor will appear here.
                 </p>
               )}
             </Card>
@@ -578,7 +578,7 @@ async function InsightsContent() {
 
                 {!agreedSplit && (
                   <p className="mt-3 rounded-xl bg-wash px-3 py-2.5 text-[10.5px] leading-4 text-muted">
-                    No agreed split set yet, and no assigned responsibilities to estimate one from. Set shares in Settings or assign some jobs.
+                    No agreed split set yet, and no assigned responsibilities to estimate one from. Set shares in Settings or assign some tasks.
                   </p>
                 )}
               </div>
@@ -652,7 +652,7 @@ async function InsightsContent() {
                 Which spaces are first on the list?
               </h2>
               <p className="mt-1 text-[11px] text-muted">
-                Priority rises as each area’s jobs wait past their rhythm. No manual
+                Priority rises as each area’s tasks wait past their rhythm. No manual
                 priority, just time and cadence.
               </p>
             </div>
@@ -710,7 +710,7 @@ async function InsightsContent() {
           Open tasks this week
         </p>
         <p className="mt-1 text-[11px] text-muted">
-          Open jobs due Sunday to Saturday or still owed from earlier, split by
+          Open tasks due Sunday to Saturday or still owed from earlier, split by
           assignee.
         </p>
         <div className="mt-3 space-y-3">

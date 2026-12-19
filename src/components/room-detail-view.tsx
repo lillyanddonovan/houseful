@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { completeTaskAction } from "@/app/actions/tasks";
 import { addSuggestedTaskAction } from "@/app/actions/rooms";
+import { CompletionPicker } from "@/components/completion-picker";
 import { Modal } from "@/components/modal";
 
 // Load the full task form only when the editor modal is opened.
@@ -73,6 +74,7 @@ import {
   type TaskVisibilityView,
 } from "@/lib/utils";
 import { suggestionForRoomName } from "@/lib/room-catalog";
+import { useSharedDeviceMode } from "@/lib/use-shared-device";
 
 function RoomTaskCard({
   task,
@@ -80,6 +82,7 @@ function RoomTaskCard({
   household,
   currentMember,
   members,
+  sharedDeviceMode,
   onEdit,
 }: {
   task: Task;
@@ -87,11 +90,13 @@ function RoomTaskCard({
   household: Household;
   currentMember: HouseholdMember;
   members: HouseholdMember[];
+  sharedDeviceMode: boolean;
   onEdit: () => void;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const [chooserOpen, setChooserOpen] = useState(false);
 
   const isDone = task.status === "done";
   const heat = taskHeat(task);
@@ -108,12 +113,19 @@ function RoomTaskCard({
     ? members.find((member) => member.id === task.completed_by)
     : undefined;
 
-  const complete = () => {
+  const complete = (
+    targetMemberId = currentMember.id,
+    sharedDevice = false,
+  ) => {
     setError(null);
     startTransition(async () => {
-      // Credit the member who actually completed the job; the original
-      // assignees stay on the responsibility (and on its next occurrence).
-      const result = await completeTaskAction(task.id, currentMember.id);
+      // Credit the member who actually completed the task; the original
+      // assignees stay on the task (and on its next occurrence).
+      const result = await completeTaskAction(
+        task.id,
+        targetMemberId,
+        sharedDevice,
+      );
       if (result?.error) setError(result.error);
       else router.refresh();
     });
@@ -124,7 +136,10 @@ function RoomTaskCard({
       <div className="flex items-start gap-3">
         <button
           type="button"
-          onClick={complete}
+          onClick={() => {
+            if (sharedDeviceMode) setChooserOpen(true);
+            else complete();
+          }}
           disabled={pending || isDone || !canComplete}
           aria-label={
             isDone
@@ -287,7 +302,7 @@ function RoomTaskCard({
                   onClick={onEdit}
                   disabled={pending}
                   className="inline-flex shrink-0 items-center gap-1 rounded-full border border-line bg-paper px-2 py-1 text-[10.5px] font-semibold text-muted transition-colors hover:border-seaglass hover:text-deep disabled:opacity-50"
-                  title="Move this job to a specific date"
+                  title="Move this task to a specific date"
                 >
                   <Clock className="h-3 w-3" />
                   Move
@@ -303,6 +318,16 @@ function RoomTaskCard({
           )}
         </div>
       </div>
+      <CompletionPicker
+        open={chooserOpen}
+        taskTitle={task.title}
+        members={members}
+        onClose={() => setChooserOpen(false)}
+        onSelect={(selected) => {
+          setChooserOpen(false);
+          complete(selected.id, true);
+        }}
+      />
     </Card>
   );
 }
@@ -325,9 +350,11 @@ export function RoomDetailView({
   currentMember: HouseholdMember;
 }) {
   const householdTasks = allTasks ?? tasks;
+  const { enabled: sharedDeviceMode } = useSharedDeviceMode();
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Task | undefined>(undefined);
   const [showCompleted, setShowCompleted] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerPending, setPickerPending] = useState<string | null>(null);
   const [pickerMessage, setPickerMessage] = useState<string | null>(null);
@@ -421,6 +448,15 @@ export function RoomDetailView({
 
   return (
     <div className="space-y-5">
+      {notice && (
+        <p
+          role="status"
+          aria-live="polite"
+          className="rounded-xl bg-[#e7f0ef] px-3.5 py-2.5 text-[11.5px] leading-5 text-[#3f6668]"
+        >
+          {notice}
+        </p>
+      )}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3">
           <ButtonLink href="/app" variant="ghost" size="sm">
@@ -445,7 +481,7 @@ export function RoomDetailView({
               disabled={pickable.length === 0}
               title={
                 pickable.length === 0
-                  ? "Every suggested job for this area is already in the house."
+                  ? "Every suggested task for this area is already in the house."
                   : "Pick from the ready-made list for this area"
               }
             >
@@ -512,7 +548,7 @@ export function RoomDetailView({
         <Card className="p-6">
           <EmptyState
             title="Nothing waiting in this area"
-            description="All tasks here are done. Pick a job from the list or check back as rhythms warm up."
+            description="Completed tasks collect under Completed so you can revisit them. Pick a suggested task to add something new."
             action={
               room && pickable.length > 0 ? (
                 <Button
@@ -546,6 +582,7 @@ export function RoomDetailView({
                     household={household}
                     currentMember={currentMember}
                     members={members}
+                    sharedDeviceMode={sharedDeviceMode}
                     onEdit={() => {
                       setEditing(task);
                       setModalOpen(true);
@@ -579,6 +616,7 @@ export function RoomDetailView({
                   household={household}
                   currentMember={currentMember}
                   members={members}
+                  sharedDeviceMode={sharedDeviceMode}
                   onEdit={() => {
                     setEditing(task);
                     setModalOpen(true);
@@ -593,11 +631,11 @@ export function RoomDetailView({
       <Modal
         open={pickerOpen}
         onClose={() => setPickerOpen(false)}
-        title={`Pick jobs for ${room?.name ?? "this area"}`}
+        title={`Pick tasks for ${room?.name ?? "this area"}`}
       >
         <div className="space-y-3">
           <p className="text-[11.5px] leading-5 text-muted">
-            Ready-made jobs for this area, with a suggested rhythm, effort and
+            Ready-made tasks for this area, with a suggested rhythm, effort and
             duration. Add the ones that fit — you can rename or tweak any of them
             later.
           </p>
@@ -610,7 +648,7 @@ export function RoomDetailView({
 
           {pickable.length === 0 ? (
             <p className="rounded-xl bg-wash px-3 py-2.5 text-[11px] text-muted">
-              Every suggested job for this area is already in the house.
+              Every suggested task for this area is already in the house.
             </p>
           ) : (
             <ul className="max-h-[55vh] space-y-2 overflow-y-auto pr-1">
@@ -672,7 +710,13 @@ export function RoomDetailView({
           currentMember={currentMember}
           defaultRoomId={room?.id}
           dependencyOptions={householdTasks}
-          onDone={() => setModalOpen(false)}
+          onDone={(message) => {
+            setModalOpen(false);
+            if (message) {
+              setNotice(message);
+              window.setTimeout(() => setNotice(null), 2800);
+            }
+          }}
         />
       </Modal>
 

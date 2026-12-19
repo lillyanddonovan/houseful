@@ -86,7 +86,7 @@ export function AppNavigation({
           <Logo href="/app" />
           <div className="mt-4 border-t border-line/60 pt-3.5">
             <p
-              className="line-clamp-2 min-w-0 font-display text-[18px] font-medium leading-snug tracking-[-0.025em] text-deep [overflow-wrap:anywhere]"
+              className="line-clamp-2 min-w-0 text-[18px] font-medium leading-snug tracking-[-0.01em] text-muted [overflow-wrap:anywhere]"
               title={householdName}
             >
               {householdName}
@@ -167,7 +167,7 @@ export function AppNavigation({
           href="/app/settings"
           className="flex min-h-11 items-center gap-2.5 rounded-2xl pr-1 transition-colors hover:bg-mist/70"
         >
-          <span className="max-w-32 truncate rounded-full bg-mist px-3 py-1.5 text-[11px] font-medium text-muted">
+          <span className="max-w-36 truncate rounded-full bg-mist px-3 py-1.5 text-[11px] font-medium text-muted sm:max-w-44">
             {householdName}
           </span>
           <span aria-hidden="true">

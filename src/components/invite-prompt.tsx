@@ -38,7 +38,7 @@ export function InvitePrompt({
           {householdName} works better with your people.
         </p>
         <p className="text-[11px] text-muted">
-          Share the invite code so everyone sees the same jobs and points.
+          Share the invite code so everyone sees the same tasks and points.
         </p>
       </div>
       <button

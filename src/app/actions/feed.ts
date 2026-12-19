@@ -44,7 +44,9 @@ export async function toggleHeartAction(
     if (shouldLike && changed === true) {
       recordEventAfter(context, "heart_given", { post_id: postId });
     }
-    revalidatePath("/app/feed");
+    // The client updates the heart optimistically. Skipping a route
+    // revalidation here keeps the button instant instead of waiting for the
+    // whole Feed page to re-render for one heart.
     return { success: shouldLike ? "Liked." : "Unliked." };
   }
   if (!isMissingSchemaError(rpcError)) {
@@ -82,7 +84,6 @@ export async function toggleHeartAction(
     if (error) return { error: friendlySupabaseError(error.message) };
   }
 
-  revalidatePath("/app/feed");
   return { success: shouldLike ? "Liked." : "Unliked." };
 }
 
@@ -90,7 +91,7 @@ export async function shareTaskAction(taskId: string): Promise<ActionState> {
   const context = await getActionContext();
   if ("error" in context) return { error: context.error };
   if (!uuidSchema.safeParse(taskId).success) {
-    return { error: "That job could not be found." };
+    return { error: "That task could not be found." };
   }
 
   const task = await getHouseholdTask(
@@ -98,9 +99,9 @@ export async function shareTaskAction(taskId: string): Promise<ActionState> {
     context.household.id,
     taskId,
   );
-  if (!task) return { error: "That job could not be found." };
+  if (!task) return { error: "That task could not be found." };
   if (task.status !== "done") {
-    return { error: "Finish the job before sharing it." };
+    return { error: "Finish the task before sharing it." };
   }
 
   const creditedMemberId = task.completed_by ?? context.member.id;

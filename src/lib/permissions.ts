@@ -1,11 +1,11 @@
 import type { Household, HouseholdMember, Task } from "@/lib/types";
 
 export function isAdmin(member: HouseholdMember) {
-  return member.role === "owner" || member.role === "admin";
+  return member.role === "admin";
 }
 
 export function isAdult(member: HouseholdMember) {
-  return member.role === "owner" || member.role === "admin" || member.role === "adult";
+  return member.role === "admin" || member.role === "adult";
 }
 
 export function canCreateTask(

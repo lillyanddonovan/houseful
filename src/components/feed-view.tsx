@@ -22,16 +22,16 @@ function FeedPostCard({
   post: FeedPost;
   member: HouseholdMember;
 }) {
-  const [pending, startTransition] = useTransition();
+  const [saving, setSaving] = useState(false);
   const [hearts, setHearts] = useState(post.hearts);
   const [heartError, setHeartError] = useState<string | null>(null);
   const hearted = hearts.includes(member.id);
 
   const heart = () => {
-    if (pending) return;
+    if (saving) return;
 
-    // Update the heart straight away so a slow round trip never looks like the
-    // like was lost. If the save fails, put the previous state back.
+    // Update the heart straight away. The save runs behind it, and a failed
+    // save puts the previous state back with a short explanation.
     const previous = hearts;
     const nextLiked = !hearted;
     setHearts((current) =>
@@ -42,19 +42,20 @@ function FeedPostCard({
         : current.filter((memberId) => memberId !== member.id),
     );
     setHeartError(null);
+    setSaving(true);
 
-    startTransition(async () => {
-      try {
-        const result = await toggleHeartAction(post.id, nextLiked);
+    void toggleHeartAction(post.id, nextLiked)
+      .then((result) => {
         if (result?.error) {
           setHearts(previous);
           setHeartError(result.error);
         }
-      } catch {
+      })
+      .catch(() => {
         setHearts(previous);
         setHeartError("Could not save that like. Try again.");
-      }
-    });
+      })
+      .finally(() => setSaving(false));
   };
 
   return (
@@ -95,7 +96,7 @@ function FeedPostCard({
             <button
               type="button"
               onClick={heart}
-              disabled={pending}
+              disabled={saving}
               className={cn(
                 "inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3.5 text-[11.5px] font-semibold transition-colors sm:min-h-9 sm:px-3",
                 hearted
@@ -104,13 +105,7 @@ function FeedPostCard({
               )}
               aria-pressed={hearted}
             >
-              {pending ? (
-                <Loader2 className="h-3 w-3 animate-spin" />
-              ) : (
-                <Heart
-                  className={cn("h-3 w-3", hearted && "fill-current")}
-                />
-              )}
+              <Heart className={cn("h-3 w-3", hearted && "fill-current")} />
               {hearts.length}
             </button>
           </div>
@@ -183,7 +178,7 @@ export function FeedView({
           <Card className="p-5">
             <EmptyState
               title="The feed is quiet"
-              description="Finish a job and share it, or wait for Houseful's first recap."
+              description="Finished tasks and recaps will appear here. Share a task you finished or wait for Houseful's first recap to get it started."
             />
           </Card>
         ) : (
@@ -194,19 +189,23 @@ export function FeedView({
       </div>
 
       <div className="space-y-4">
-        <Leaderboard
-          members={members}
-          tasks={tasks}
-          currentMemberId={member.id}
-          allTimeTotals={allTimeTotals}
-        />
-
-        <FairShareSummary
-          members={members}
-          tasks={tasks}
-          rooms={rooms}
-          currentMember={member}
-        />
+        <Card className="space-y-4 p-4">
+          <Leaderboard
+            members={members}
+            tasks={tasks}
+            currentMemberId={member.id}
+            allTimeTotals={allTimeTotals}
+            embedded
+          />
+          <div className="border-t border-line" />
+          <FairShareSummary
+            members={members}
+            tasks={tasks}
+            rooms={rooms}
+            currentMember={member}
+            embedded
+          />
+        </Card>
 
         <Card className="p-4">
           <div className="flex items-center gap-2">
@@ -225,24 +224,16 @@ export function FeedView({
           <div className="mt-3 space-y-2">
             {shareable.length === 0 ? (
               <p className="rounded-xl bg-wash px-3 py-2.5 text-[11.5px] leading-5 text-muted">
-                Finish a job to share it here. Completed jobs you can share will
-                appear in this list.
+                Completed tasks you can share will appear here. Finish a task,
+                then share it to the feed.
               </p>
             ) : (
               shareable.map((task) => <ShareRow key={task.id} task={task} />)
             )}
           </div>
-        </Card>
-
-        <Card className="p-4">
-          <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-teal">
-            <Rss className="h-3 w-3" />
-            Recap rhythm
-          </p>
-          <p className="mt-1.5 text-[11.5px] leading-5 text-muted">
-            {feedFrequencyLabel(feedFrequency)}. A recap appears here when the
-            rhythm comes around and someone opens the feed. Admins can change
-            this in Settings.
+          <p className="mt-3 border-t border-line pt-3 text-[10.5px] leading-4 text-muted">
+            {feedFrequencyLabel(feedFrequency)}. Recaps appear here when due;
+            admins can change this in Settings.
           </p>
         </Card>
       </div>

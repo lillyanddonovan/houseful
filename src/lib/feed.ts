@@ -21,9 +21,9 @@ export function feedAutopostLabel(
   mode: Household["feed_autopost"],
   hour = 18,
 ) {
-  if (mode === "off") return "Only when someone shares a job";
+  if (mode === "off") return "Only when someone shares a task";
   if (mode === "daily") return `One update a day at ${formatHour(hour)}`;
-  return "Each finished job posts as it happens";
+  return "Each finished task posts as it happens";
 }
 
 function formatHour(hour: number) {
@@ -109,7 +109,7 @@ export function buildFeedSummary({
 
   if (byMember.size === 0) {
     lines.push(
-      "No jobs were marked done this period. No guilt — a quiet house is still a house.",
+      "No tasks were marked done this period. No guilt — a quiet house is still a house.",
     );
   } else {
     for (const [memberId, entry] of byMember) {
@@ -119,7 +119,7 @@ export function buildFeedSummary({
         (task) => (task.completed_by ?? task.assignees[0]?.id) === memberId,
       ).length;
       lines.push(
-        `${name} finished ${count} job${count === 1 ? "" : "s"} (${entry.points} pts), including ${entry.titles.join(", ")}.`,
+        `${name} finished ${count} task${count === 1 ? "" : "s"} (${entry.points} pts), including ${entry.titles.join(", ")}.`,
       );
     }
   }
@@ -221,7 +221,7 @@ function buildCompletionDigest(
   for (const [memberId, entry] of byMember) {
     const name = membersById.get(memberId)?.display_name ?? "Someone";
     lines.push(
-      `${name} finished ${entry.titles.length} job${
+      `${name} finished ${entry.titles.length} task${
         entry.titles.length === 1 ? "" : "s"
       } (${entry.points} pts): ${entry.titles.join(", ")}.`,
     );
@@ -229,7 +229,7 @@ function buildCompletionDigest(
 
   const totalPoints = done.reduce((sum, task) => sum + task.points, 0);
   lines.push(
-    `${done.length} job${done.length === 1 ? "" : "s"} · ${totalPoints} pts done today.`,
+    `${done.length} task${done.length === 1 ? "" : "s"} · ${totalPoints} pts done today.`,
   );
 
   return {

@@ -5,6 +5,7 @@ import { useActionState } from "react";
 import {
   CalendarDays,
   Check,
+  ChevronDown,
   Clock,
   Leaf,
   Loader2,
@@ -98,7 +99,7 @@ export function TaskForm({
   members: HouseholdMember[];
   rooms: Room[];
   currentMember: HouseholdMember;
-  onDone: () => void;
+  onDone: (message?: string) => void;
   canEdit?: boolean;
   defaultRoomId?: string;
   /** All household tasks available to pick as prerequisites. */
@@ -151,9 +152,21 @@ export function TaskForm({
   const [dependencies, setDependencies] = useState<string[]>(() =>
     task ? dependencyIds(task.notes) : [],
   );
+  const [repeatOpen, setRepeatOpen] = useState(() =>
+    Boolean(
+      task &&
+        (seasonMonths(task.notes).length > 0 ||
+          task.frequency_interval !== null ||
+          task.frequency_weekday != null ||
+          task.frequency_monthday != null),
+    ),
+  );
+  const [dependenciesOpen, setDependenciesOpen] = useState(() =>
+    Boolean(task && dependencyIds(task.notes).length > 0),
+  );
 
   useEffect(() => {
-    if (state?.success) onDone();
+    if (state?.success) onDone(state.success);
   }, [state, onDone]);
 
   const toggleMember = (id: string) => {
@@ -251,10 +264,21 @@ export function TaskForm({
     setFrequency(template.interval, template.unit);
     clearSetDay();
     setMode("repeat");
+    setRepeatOpen(true);
   };
 
   const today = toDateKey(new Date());
   const isSeasonal = mode === "seasonal";
+  const repeatSummary = isSeasonal
+    ? `Seasonal · ${seasonalLabel(season)}`
+    : mode === "repeat"
+      ? frequencyLabel(
+          freqInterval,
+          freqUnit,
+          freqWeekday,
+          freqMonthday === "" ? null : freqMonthday,
+        )
+      : "One-off task · does not repeat";
   const finalNotes = composeTaskNotes(task?.notes ?? null, {
     seasonMonths: isSeasonal ? season : [],
     snoozedUntil: snoozeUntil,
@@ -518,7 +542,7 @@ export function TaskForm({
                 value={points}
                 onChange={(event) => setPoints(Number(event.target.value))}
                 className={cn(inputClass, "pl-9")}
-                aria-label="Points for this job"
+                aria-label="Points for this task"
               />
             </div>
             <div className="flex max-w-[180px] flex-wrap justify-end gap-1">
@@ -638,24 +662,99 @@ export function TaskForm({
         </Field>
       </div>
 
-      <div className="rounded-2xl border border-line bg-wash/60 p-4">
-        <div className="flex items-center justify-between gap-3">
-          <p className="flex items-center gap-1.5 text-[12px] font-semibold uppercase tracking-[0.12em] text-muted">
-            <Repeat className="h-3.5 w-3.5" />
-            When does it come round?
+      <div>
+        <div className="mb-2 flex items-center justify-between gap-3">
+          <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-muted">
+            Who owns this?
           </p>
-          <span className="text-[10px] font-medium text-teal">
-            {isSeasonal
-              ? seasonalLabel(season)
-              : frequencyLabel(
-                  freqInterval,
-                  freqUnit,
-                  freqWeekday,
-                  freqMonthday === "" ? null : freqMonthday,
-                )}
+          <span className="inline-flex items-center gap-1 text-[10px] text-muted">
+            <Users className="h-3 w-3" />
+            {selectedMembers.length
+              ? `${selectedMembers.length} assigned`
+              : "Anyone can pick it up"}
           </span>
         </div>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {members.map((member) => {
+            const selected = selectedMembers.includes(member.id);
+            return (
+              <button
+                key={member.id}
+                type="button"
+                onClick={() => toggleMember(member.id)}
+                className={cn(
+                  "flex items-center gap-2 rounded-xl border p-2.5 text-left transition-all",
+                  selected
+                    ? "border-deep bg-deep text-white"
+                    : "border-line bg-paper text-deep hover:border-seaglass hover:bg-wash",
+                )}
+              >
+                <Avatar member={member} size="sm" ring={selected} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[12px] font-semibold">
+                    {member.display_name}
+                  </span>
+                  <span
+                    className={cn(
+                      "block text-[10px] capitalize",
+                      selected ? "text-white/80" : "text-muted",
+                    )}
+                  >
+                    {member.role}
+                  </span>
+                </span>
+                <span
+                  className={cn(
+                    "flex h-4 w-4 items-center justify-center rounded-full border",
+                    selected
+                      ? "border-white/60 bg-white text-deep"
+                      : "border-line text-transparent",
+                  )}
+                >
+                  <Check className="h-2.5 w-2.5" strokeWidth={3} />
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        {selectedMembers.map((memberId) => (
+          <input
+            key={memberId}
+            type="hidden"
+            name="assignees"
+            value={memberId}
+          />
+        ))}
+      </div>
 
+      <div className="rounded-2xl border border-line bg-wash/50">
+        <button
+          type="button"
+          onClick={() => setRepeatOpen((value) => !value)}
+          aria-expanded={repeatOpen}
+          className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left"
+        >
+          <span className="flex min-w-0 items-center gap-2.5">
+            <Repeat className="h-4 w-4 shrink-0 text-teal" aria-hidden="true" />
+            <span className="min-w-0">
+              <span className="block text-[12px] font-semibold text-deep">
+                Repeat &amp; schedule
+              </span>
+              <span className="block truncate text-[10.5px] text-muted">
+                {repeatSummary}
+              </span>
+            </span>
+          </span>
+          <ChevronDown
+            className={cn(
+              "h-4 w-4 shrink-0 text-muted transition-transform",
+              repeatOpen && "rotate-180",
+            )}
+            aria-hidden="true"
+          />
+        </button>
+        {repeatOpen && (
+          <div className="border-t border-line/70 p-4">
         <div className="mt-2.5 grid grid-cols-3 gap-1 rounded-xl border border-line bg-paper p-1">
           {(
             [
@@ -684,7 +783,7 @@ export function TaskForm({
 
         {mode === "once" && (
           <p className="mt-2.5 text-[10.5px] leading-4 text-muted">
-            A single job. Once it is ticked off it leaves the list.
+            A single task. Once it is ticked off it leaves the list.
           </p>
         )}
 
@@ -761,7 +860,7 @@ export function TaskForm({
                     Must be done on a specific day
                   </span>
                   <span className="mt-0.5 block text-[10px] leading-4 text-muted">
-                    Keeps this job tied to its weekday. If that day passes, it
+                    Keeps this task tied to its weekday. If that day passes, it
                     stays on your list as missed until someone completes it,
                     and the next one keeps the same day.
                   </span>
@@ -858,7 +957,7 @@ export function TaskForm({
                         nextMonthdayDate(new Date(), Number(freqMonthday), true),
                         { day: "numeric", month: "short" },
                       )}.`
-                    : "Leave this off for a flexible recurring job that can land on any day."}
+                    : "Leave this off for a flexible recurring task that can land on any day."}
               </p>
             </div>
           </>
@@ -890,7 +989,7 @@ export function TaskForm({
             </div>
             <p className="mt-2 text-[10.5px] leading-4 text-muted">
               {season.length === 0
-                ? "Pick at least one month for a seasonal job."
+                ? "Pick at least one month for a seasonal task."
                 : "It only asks for attention during the months you pick."}
             </p>
           </>
@@ -901,31 +1000,48 @@ export function TaskForm({
           Priority is automatic. It rises with the time since this was last done
           against its rhythm.
         </p>
+          </div>
+        )}
       </div>
 
-      <div>
-        <div className="mb-2 flex items-center justify-between gap-3">
-          <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-muted">
-            Dependencies
-          </p>
-          <span className="text-[10px] font-medium text-muted">
-            {dependencies.length > 0
-              ? `${dependencies.length} required first`
-              : "Optional"}
+      <div className="rounded-2xl border border-line bg-wash/50">
+        <button
+          type="button"
+          onClick={() => setDependenciesOpen((value) => !value)}
+          aria-expanded={dependenciesOpen}
+          className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left"
+        >
+          <span className="min-w-0">
+            <span className="block text-[12px] font-semibold text-deep">
+              Dependencies
+            </span>
+            <span className="block truncate text-[10.5px] text-muted">
+              {dependencies.length > 0
+                ? `${dependencies.length} required first`
+                : "Optional · tasks that must happen first"}
+            </span>
           </span>
-        </div>
-        <div className="rounded-2xl border border-line bg-wash/60 p-4">
+          <ChevronDown
+            className={cn(
+              "h-4 w-4 shrink-0 text-muted transition-transform",
+              dependenciesOpen && "rotate-180",
+            )}
+            aria-hidden="true"
+          />
+        </button>
+        {dependenciesOpen && (
+          <div className="border-t border-line/70 p-4">
           <p className="text-[12px] font-semibold text-deep">
             Needs to happen after
           </p>
           <p className="mt-1 text-[10.5px] leading-4 text-muted">
-            Pick jobs that must be finished before this one — for example
+            Pick tasks that must be finished before this one — for example
             grocery shopping before putting groceries away, or vacuuming before
             mopping.
           </p>
           {dependencyCandidates.length === 0 ? (
             <p className="mt-3 rounded-xl bg-paper px-3 py-2.5 text-[11px] text-muted">
-              No other jobs are available to depend on yet.
+              No other tasks are available to depend on yet.
             </p>
           ) : (
             <div className="mt-3 max-h-44 space-y-1.5 overflow-y-auto pr-1">
@@ -976,80 +1092,16 @@ export function TaskForm({
           )}
           {dependencies.length > 0 && (
             <p className="mt-2 text-[10px] leading-4 text-muted">
-              This job can’t be checked off until the selected jobs are done.
+              This task can’t be checked off until the selected tasks are done.
             </p>
           )}
-        </div>
-      </div>
-
-      <div>
-        <div className="mb-2 flex items-center justify-between gap-3">
-          <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-muted">
-            Who owns this?
-          </p>
-          <span className="inline-flex items-center gap-1 text-[10px] text-muted">
-            <Users className="h-3 w-3" />
-            {selectedMembers.length
-              ? `${selectedMembers.length} assigned`
-              : "Anyone can pick it up"}
-          </span>
-        </div>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {members.map((member) => {
-            const selected = selectedMembers.includes(member.id);
-            return (
-              <button
-                key={member.id}
-                type="button"
-                onClick={() => toggleMember(member.id)}
-                className={cn(
-                  "flex items-center gap-2 rounded-xl border p-2.5 text-left transition-all",
-                  selected
-                    ? "border-deep bg-deep text-white"
-                    : "border-line bg-paper text-deep hover:border-seaglass hover:bg-wash",
-                )}
-              >
-                <Avatar member={member} size="sm" ring={selected} />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[12px] font-semibold">
-                    {member.display_name}
-                  </span>
-                  <span
-                    className={cn(
-                      "block text-[10px] capitalize",
-                      selected ? "text-white/80" : "text-muted",
-                    )}
-                  >
-                    {member.role}
-                  </span>
-                </span>
-                <span
-                  className={cn(
-                    "flex h-4 w-4 items-center justify-center rounded-full border",
-                    selected
-                      ? "border-white/60 bg-white text-deep"
-                      : "border-line text-transparent",
-                  )}
-                >
-                  <Check className="h-2.5 w-2.5" strokeWidth={3} />
-                </span>
-              </button>
-            );
-          })}
-        </div>
-        {selectedMembers.map((memberId) => (
-          <input
-            key={memberId}
-            type="hidden"
-            name="assignees"
-            value={memberId}
-          />
-        ))}
+          </div>
+        )}
       </div>
 
       {task?.status === "done" && (
         <p className="text-[10.5px] leading-4 text-muted">
-          This job is done. Saving changes reopens it as an open task.
+          This task is done. Saving changes reopens it as an open task.
         </p>
       )}
       <ActionMessage state={state} />
@@ -1072,7 +1124,7 @@ export function TaskForm({
                   setActionMessage(null);
                   const result = await reopenTaskAction(task.id);
                   if (result?.error) setActionMessage(result.error);
-                  else onDone();
+                  else onDone(result?.success);
                 })
               }
             >
@@ -1091,7 +1143,11 @@ export function TaskForm({
               size="sm"
               disabled={actionPending}
               onClick={() => {
-                if (!window.confirm("Remove this task? This cannot be undone.")) {
+                if (
+                  !window.confirm(
+                    `Remove “${task.title}”? This cannot be undone.`,
+                  )
+                ) {
                   return;
                 }
                 startAction(async () => {
@@ -1100,7 +1156,7 @@ export function TaskForm({
                   formData.set("taskId", task.id);
                   const result = await deleteTaskAction(null, formData);
                   if (result?.error) setActionMessage(result.error);
-                  else onDone();
+                  else onDone(result?.success);
                 });
               }}
             >
@@ -1114,7 +1170,7 @@ export function TaskForm({
           )}
         </div>
         <div className="flex items-center gap-2 sm:justify-end">
-          <Button type="button" variant="ghost" onClick={onDone}>
+          <Button type="button" variant="ghost" onClick={() => onDone()}>
             Cancel
           </Button>
           <Button type="submit" disabled={pending}>

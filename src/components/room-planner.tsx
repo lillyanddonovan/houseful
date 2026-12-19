@@ -106,7 +106,7 @@ function RoomCard({
               {room.name}
             </p>
             <p className="text-[11px] text-muted">
-              {open.length} open {open.length === 1 ? "job" : "jobs"}
+              {open.length} open {open.length === 1 ? "task" : "tasks"}
               {open.length > 0 && ` · ${open.reduce((sum, task) => sum + task.points, 0)} pts`}
             </p>
           </div>
@@ -211,7 +211,7 @@ function RoomCard({
       <div className="mt-3 border-t border-line pt-3">
         {suggestions.length === 0 ? (
           <p className="text-[10px] text-muted">
-            Every suggested job for this area is already in the house.
+            Every suggested task for this area is already in the house.
           </p>
         ) : (
           <>
@@ -222,7 +222,7 @@ function RoomCard({
             >
               <span className="inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-teal">
                 <Layers className="h-3 w-3" />
-                {suggestions.length} more job{suggestions.length === 1 ? "" : "s"} to layer in
+                {suggestions.length} more task{suggestions.length === 1 ? "" : "s"} to layer in
               </span>
               {showMore ? (
                 <ChevronUp className="h-3.5 w-3.5 text-muted" />
@@ -416,7 +416,7 @@ export function RoomPlanner({
   const removeRoom = (room: Room) => {
     if (
       !window.confirm(
-        `Remove ${room.name}? Its jobs stay in the house but will not belong to an area.`,
+        `Remove ${room.name}? Its tasks stay in the house but will not belong to an area.`,
       )
     ) {
       return;
@@ -504,7 +504,7 @@ export function RoomPlanner({
         <p>
           <span className="font-semibold text-deep">{rooms.length}</span> areas
           <span className="mx-1.5 text-seaglass">·</span>
-          <span className="font-semibold text-deep">{totalOpen}</span> open jobs
+          <span className="font-semibold text-deep">{totalOpen}</span> open tasks
           filed by area
           {reviewDate && (
             <>
@@ -529,7 +529,7 @@ export function RoomPlanner({
         <EmptyState
           icon={<Layers className="h-6 w-6" />}
           title="No areas mapped yet"
-          description="Set up the areas in your home to give every job a place to live and a rhythm to follow."
+          description="Set up areas like Kitchen or Bathroom. Each area’s open tasks and status will appear here."
           action={
             <ButtonLink href="/app/setup" variant="primary">
               <Sparkles className="h-4 w-4" />
@@ -558,9 +558,9 @@ export function RoomPlanner({
 
       <div className="rounded-2xl bg-mist/60 px-4 py-3.5 text-[11px] leading-5 text-muted">
         <span className="font-semibold text-deep">One rhythm at a time.</span>{" "}
-        Start with the jobs already here. Layer in the next stage after a week or
+        Start with the tasks already here. Layer in the next stage after a week or
         so, once the first routine feels normal. The heat in each area is worked
-        out from when its jobs were last done, so nothing needs a manual priority.
+        out from when its tasks were last done, so nothing needs a manual priority.
       </div>
 
       <Modal

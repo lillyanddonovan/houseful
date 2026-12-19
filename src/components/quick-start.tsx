@@ -44,16 +44,16 @@ export function QuickStart({ householdName }: { householdName: string }) {
             First run
           </p>
           <h2 className="mt-2 font-display text-2xl font-medium leading-tight tracking-[-0.03em]">
-            Start {householdName} with three jobs today.
+            Start {householdName} with three tasks today.
           </h2>
           <p className="mt-2 text-[12.5px] leading-6 text-white/80">
-            Set up three small areas and put one job in each, all due today. A
+            Set up three small areas and put one task in each, all due today. A
             couple more arrive each day for the first week, so there is always
-            something small to keep the rhythm going. Each job comes back
+            something small to keep the rhythm going. Each task comes back
             weekly, not daily.
           </p>
           <p className="mt-2 text-[11.5px] leading-5 text-white/75">
-            This is the smallest start. To choose your own jobs, open area setup
+            This is the smallest start. To choose your own tasks, open area setup
             and tick as many as you like. We spread them across the first month,
             with no more than three a day in the first week.
           </p>
@@ -127,7 +127,7 @@ export function QuickStart({ householdName }: { householdName: string }) {
             href="/app/setup"
             className="mt-2 flex min-h-11 items-center justify-center gap-1.5 rounded-2xl px-4 text-[12px] font-semibold text-muted transition-colors hover:text-deep"
           >
-            Choose your own jobs
+            Choose your own tasks
             <ArrowRight className="h-3.5 w-3.5" />
           </Link>
         </div>

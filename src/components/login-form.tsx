@@ -9,8 +9,10 @@ import {
   Mail,
   Sparkles,
 } from "lucide-react";
+import Link from "next/link";
 import { Logo } from "@/components/logo";
 import { Button, Field, inputClass } from "@/components/ui";
+import { signOutAction } from "@/app/actions/household";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 
@@ -22,11 +24,17 @@ export function LoginForm({
   defaultIntent,
   next,
   initialError,
+  signedIn,
 }: {
   invite: string;
   defaultIntent: Intent;
   next: string;
   initialError?: string;
+  signedIn?: {
+    label: string;
+    email?: string;
+    continueHref: string;
+  } | null;
 }) {
   const [intent, setIntent] = useState<Intent>(defaultIntent);
   const [method, setMethod] = useState<Method>("password");
@@ -58,6 +66,15 @@ export function LoginForm({
     setPending(true);
     const supabase = createClient();
 
+    const replaceDeviceSession = async () => {
+      if (!signedIn) return;
+      try {
+        await supabase.auth.signOut({ scope: "local" });
+      } catch {
+        // A partial clear is enough; the new sign-in overwrites the cookies.
+      }
+    };
+
     try {
       if (method === "reset") {
         const { error: resetError } = await supabase.auth.resetPasswordForEmail(
@@ -77,6 +94,7 @@ export function LoginForm({
       }
 
       if (method === "magic") {
+        await replaceDeviceSession();
         const { error: otpError } = await supabase.auth.signInWithOtp({
           email: email.trim(),
           options: {
@@ -99,6 +117,7 @@ export function LoginForm({
           setError("Use at least 8 characters for your password.");
           return;
         }
+        await replaceDeviceSession();
         const { data, error: signUpError } = await supabase.auth.signUp({
           email: email.trim(),
           password,
@@ -119,6 +138,7 @@ export function LoginForm({
         return;
       }
 
+      await replaceDeviceSession();
       const { error: signInError } = await supabase.auth.signInWithPassword({
         email: email.trim(),
         password,
@@ -166,6 +186,37 @@ export function LoginForm({
                   : "Sign in to see what is on your plate and how the house is doing."}
             </p>
           </div>
+
+          {signedIn && (
+            <div className="mt-5 rounded-2xl border border-line bg-paper p-3.5">
+              <p className="text-[11.5px] leading-5 text-muted">
+                <span className="font-semibold text-deep">
+                  Already signed in on this device
+                </span>
+                {signedIn.email
+                  ? ` as ${signedIn.label} (${signedIn.email})`
+                  : ` as ${signedIn.label}`}
+                . Continue to Houseful, or sign in below with a different
+                account.
+              </p>
+              <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                <Link
+                  href={signedIn.continueHref}
+                  className="inline-flex min-h-11 items-center justify-center rounded-xl bg-deep px-3.5 text-[12px] font-semibold text-white transition-colors hover:bg-[#223a3e] sm:min-h-9"
+                >
+                  Continue to Houseful
+                </Link>
+                <form action={signOutAction}>
+                  <button
+                    type="submit"
+                    className="inline-flex min-h-11 items-center justify-center rounded-xl border border-line bg-paper px-3.5 text-[12px] font-semibold text-deep transition-colors hover:border-seaglass hover:bg-wash sm:min-h-9"
+                  >
+                    Sign out
+                  </button>
+                </form>
+              </div>
+            </div>
+          )}
 
           {invite && (
             <div className="mt-5 flex items-center gap-2.5 rounded-xl border border-[#eadfc8] bg-[#f6f0e3] px-3.5 py-2.5 text-[11.5px] text-[#7c6744]">

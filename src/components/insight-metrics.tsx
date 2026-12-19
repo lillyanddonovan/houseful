@@ -113,7 +113,7 @@ export function InsightMetrics({ metrics }: { metrics: InsightMetric[] }) {
 
   return (
     <>
-      <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
         {metrics.map((metric) => {
           const dark = metric.tone === "dark";
           const Icon = ICONS[metric.id];
@@ -200,7 +200,7 @@ export function InsightMetrics({ metrics }: { metrics: InsightMetric[] }) {
 
             {active.rows.length === 0 ? (
               <p className="mt-4 rounded-xl border border-dashed border-line px-4 py-4 text-[12px] leading-5 text-muted">
-                {active.emptyMessage ?? "Nothing to break down yet."}
+                {active.emptyMessage ?? "Activities will appear here once there is data to show."}
               </p>
             ) : (
               <ul className="mt-4 space-y-3.5">

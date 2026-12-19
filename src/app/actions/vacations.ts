@@ -154,13 +154,13 @@ export async function createVacationAction(
   refreshVacations();
   if (blocked > 0) {
     return {
-      success: `Time away saved. ${moved} ${moved === 1 ? "job" : "jobs"} moved; ${blocked} could not be moved because of task permissions.`,
+      success: `Time away saved. ${moved} ${moved === 1 ? "task" : "tasks"} moved; ${blocked} could not be moved because of task permissions.`,
     };
   }
   return {
     success:
       moved > 0
-        ? `Time away saved. ${moved} ${moved === 1 ? "job" : "jobs"} moved to the first day back.`
+        ? `Time away saved. ${moved} ${moved === 1 ? "task" : "tasks"} moved to the first day back.`
         : "Time away saved. Nothing was due in those dates.",
   };
 }

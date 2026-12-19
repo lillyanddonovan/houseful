@@ -32,7 +32,7 @@ export default async function KidsPage() {
       <PageHeader
         eyebrow="Kids’ corner"
         title="Little helpers, big stars."
-        description="A playful place for the chores that belong to the kids. Every finished job adds a star to their jar."
+        description="A playful place for the chores that belong to the kids. Every finished chore adds a star to their jar."
         action={
           <div className="inline-flex items-center gap-2 rounded-2xl border border-[#eadfc8] bg-[#f6f0e3] px-3.5 py-2 text-[11px] font-semibold text-[#7c6744]">
             <Sparkles className="h-3.5 w-3.5" />

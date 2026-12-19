@@ -1,6 +1,10 @@
 import { redirect } from "next/navigation";
 import { LoginForm } from "@/components/login-form";
-import { getMembership, getOptionalUser } from "@/lib/auth";
+import {
+  displayNameFor,
+  getMembership,
+  getOptionalUser,
+} from "@/lib/auth";
 import { safeNextPath } from "@/lib/utils";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 
@@ -26,10 +30,22 @@ export default async function LoginPage({
   const initialError = params.error?.slice(0, 200);
 
   const user = await getOptionalUser();
+  let signedIn: {
+    label: string;
+    email?: string;
+    continueHref: string;
+  } | null = null;
   if (user) {
     const membership = await getMembership();
-    if (membership) redirect(next);
-    redirect(invite ? `/onboarding?invite=${invite}` : "/onboarding");
+    signedIn = {
+      label: displayNameFor(user),
+      email: user.email,
+      continueHref: membership
+        ? next
+        : invite
+          ? `/onboarding?invite=${invite}`
+          : "/onboarding",
+    };
   }
 
   return (
@@ -38,6 +54,7 @@ export default async function LoginPage({
       defaultIntent={mode}
       next={next}
       initialError={initialError}
+      signedIn={signedIn}
     />
   );
 }

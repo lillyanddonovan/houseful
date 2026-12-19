@@ -151,7 +151,7 @@ export default function SetupPage() {
                 supabase/migrations/20261211000000_houseful_daily_friction.sql
               </code>
               <span className="mt-2 block">
-                The sixth adds feed auto-posting controls and the owner-only
+                The sixth adds feed auto-posting controls and the admin
                 household reset:
               </span>
               <code className="mt-2 block rounded bg-wash px-1.5 py-0.5 font-mono text-[11px] text-deep">

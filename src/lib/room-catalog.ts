@@ -58,7 +58,7 @@ export const STAGE_META = {
   },
   3: {
     label: "Every now and then",
-    description: "Deep cleans and less frequent jobs. No rush.",
+    description: "Deep cleans and less frequent tasks. No rush.",
     tone: "bg-[#eef1f1] text-[#526a6c]",
   },
 } as const;
@@ -149,7 +149,7 @@ export const ROOM_SUGGESTIONS: RoomSuggestion[] = [
     key: "toilet",
     name: "Toilet",
     emoji: "🚽",
-    blurb: "Quick jobs that keep it fresh.",
+    blurb: "Quick tasks that keep it fresh.",
     tasks: [
       t("Clean toilet", "cleaning", 15, 10, 1, "week", 1),
       t("Clean sink", "cleaning", 10, 5, 1, "week", 1),

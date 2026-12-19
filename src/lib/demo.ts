@@ -111,7 +111,7 @@ export const DEMO_MEMBERS: HouseholdMember[] = [
     household_id: DEMO_HOUSEHOLD.id,
     user_id: "demo-user-lil",
     display_name: "Alex",
-    role: "owner",
+    role: "admin",
     emoji: "🌿",
     color: "#628B8D",
     created_at: isoDaysAgo(120),
@@ -465,8 +465,8 @@ export const DEMO_FEED: FeedPost[] = [
     kind: "summary",
     title: "This week at The Willow House",
     body:
-      "Alex finished 4 jobs (52 pts), including Reset the kitchen and Fold the laundry.\n" +
-      "Sam finished 3 jobs (38 pts), including Take out the bins and Water the plants.\n" +
+      "Alex finished 4 tasks (52 pts), including Reset the kitchen and Fold the laundry.\n" +
+      "Sam finished 3 tasks (38 pts), including Take out the bins and Water the plants.\n" +
       "Needs the most attention: the bathroom (deep clean is waiting) and the kitchen floor.",
     task_id: null,
     created_by: null,
