@@ -234,6 +234,9 @@ export function RoomsHome({
   const [showMoreWork, setShowMoreWork] = useState(false);
   const [todoView, setTodoView] = useState<"mine" | "all">("mine");
   const [roomExpanded, setRoomExpanded] = useState<Record<string, boolean>>({});
+  // A shared device is used by everyone, so its Today list automatically shows
+  // the whole household's tasks instead of only the signed-in account's.
+  const showAllTasks = sharedDeviceMode || todoView === "all";
 
   const chooseWindow = (minutes: number) => {
     setMessage(null);
@@ -325,10 +328,10 @@ export function RoomsHome({
     () =>
       buildShortlist(
         tasks,
-        todoView === "mine" ? member.id : undefined,
+        showAllTasks ? undefined : member.id,
         windowMinutes,
       ),
-    [tasks, member.id, todoView, windowMinutes],
+    [tasks, member.id, showAllTasks, windowMinutes],
   );
 
   // The Today card is the first to-do list people see, so completions are
@@ -555,40 +558,46 @@ export function RoomsHome({
             </div>
           </div>
 
-          <div
-            className="mt-4 inline-flex rounded-xl border border-secondary/25 bg-paper/70 p-0.5"
-            role="tablist"
-            aria-label="Today’s list visibility"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={todoView === "mine"}
-              onClick={() => setTodoView("mine")}
-              className={cn(
-                "min-h-11 rounded-[10px] px-3.5 text-[12px] font-semibold transition-colors sm:min-h-9",
-                todoView === "mine"
-                  ? "bg-secondary text-white shadow-sm"
-                  : "text-secondary-ink hover:text-deep",
-              )}
+          {sharedDeviceMode ? (
+            <p className="mt-4 inline-flex items-center rounded-xl border border-secondary/25 bg-paper/70 px-3 py-2 text-[11px] font-semibold text-secondary-ink">
+              Shared device mode · showing all household tasks
+            </p>
+          ) : (
+            <div
+              className="mt-4 inline-flex rounded-xl border border-secondary/25 bg-paper/70 p-0.5"
+              role="tablist"
+              aria-label="Today’s list visibility"
             >
-              My tasks
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={todoView === "all"}
-              onClick={() => setTodoView("all")}
-              className={cn(
-                "min-h-11 rounded-[10px] px-3.5 text-[12px] font-semibold transition-colors sm:min-h-9",
-                todoView === "all"
-                  ? "bg-secondary text-white shadow-sm"
-                  : "text-secondary-ink hover:text-deep",
-              )}
-            >
-              All tasks
-            </button>
-          </div>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={todoView === "mine"}
+                onClick={() => setTodoView("mine")}
+                className={cn(
+                  "min-h-11 rounded-[10px] px-3.5 text-[12px] font-semibold transition-colors sm:min-h-9",
+                  todoView === "mine"
+                    ? "bg-secondary text-white shadow-sm"
+                    : "text-secondary-ink hover:text-deep",
+                )}
+              >
+                My tasks
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={todoView === "all"}
+                onClick={() => setTodoView("all")}
+                className={cn(
+                  "min-h-11 rounded-[10px] px-3.5 text-[12px] font-semibold transition-colors sm:min-h-9",
+                  todoView === "all"
+                    ? "bg-secondary text-white shadow-sm"
+                    : "text-secondary-ink hover:text-deep",
+                )}
+              >
+                All tasks
+              </button>
+            </div>
+          )}
 
           <div className="mt-3 flex flex-wrap items-center gap-1.5">
             <span className="mr-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-secondary-ink">
@@ -684,11 +693,11 @@ export function RoomsHome({
                       >
                         {task.title}
                       </span>
-                      {(todoView === "all" ||
+                      {(showAllTasks ||
                         fixedStatus ||
                         dependencyTasks.length > 0) && (
                         <span className="mt-0.5 block truncate text-[10px] font-semibold leading-4">
-                          {todoView === "all" && (
+                          {showAllTasks && (
                             <span className="text-muted">
                               {task.assignees.length > 0
                                 ? task.assignees
@@ -699,7 +708,7 @@ export function RoomsHome({
                                 : "Unassigned"}
                             </span>
                           )}
-                          {todoView === "all" &&
+                          {showAllTasks &&
                             (dependencyTasks.length > 0 || fixedStatus) && (
                               <span className="text-muted"> · </span>
                             )}
