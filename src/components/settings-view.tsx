@@ -1134,17 +1134,15 @@ export function SettingsView({
 
   return (
     <div className="space-y-4">
-      <div
+      <nav
         className="inline-flex flex-wrap rounded-xl border border-line bg-paper p-0.5"
-        role="tablist"
         aria-label="Settings sections"
       >
         {SETTINGS_SECTIONS.map((tab) => (
           <Link
             key={tab.id}
             href={`/app/settings?section=${tab.id}`}
-            role="tab"
-            aria-selected={section === tab.id}
+            aria-current={section === tab.id ? "true" : undefined}
             className={cn(
               "inline-flex min-h-11 items-center rounded-[10px] px-3.5 text-[12px] font-semibold transition-colors sm:min-h-9",
               section === tab.id
@@ -1155,7 +1153,7 @@ export function SettingsView({
             {tab.label}
           </Link>
         ))}
-      </div>
+      </nav>
 
       <div className="grid items-start gap-5 lg:grid-cols-2">
       <div className="contents">

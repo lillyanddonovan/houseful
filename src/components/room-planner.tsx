@@ -98,7 +98,6 @@ function RoomCard({
         <Link
           href={`/app/areas/${room.id}`}
           className="flex min-w-0 items-center gap-2.5 rounded-xl text-left transition-colors hover:text-teal"
-          aria-label={`Open ${room.name}`}
         >
           <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-wash text-xl">
             {room.emoji}
@@ -111,6 +110,7 @@ function RoomCard({
               {open.length} open {open.length === 1 ? "task" : "tasks"}
               {open.length > 0 && ` · ${open.reduce((sum, task) => sum + task.points, 0)} pts`}
             </p>
+            <span className="sr-only">Open area</span>
           </div>
         </Link>
         <div className="flex shrink-0 items-center gap-2">

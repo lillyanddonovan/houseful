@@ -474,24 +474,22 @@ export function RoomDetailView({
           </ButtonLink>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-xl border border-line bg-paper p-0.5" role="tablist" aria-label="Task visibility">
+          <nav className="inline-flex rounded-xl border border-line bg-paper p-0.5" aria-label="Task visibility">
             <Link
               href={`/app/areas/${room?.id ?? "whole-house"}?view=mine`}
-              role="tab"
-              aria-selected={todoView === "mine"}
+              aria-current={todoView === "mine" ? "true" : undefined}
               className={cn("inline-flex min-h-11 items-center rounded-[10px] px-3.5 text-[12px] font-semibold transition-colors sm:min-h-9", todoView === "mine" ? "bg-deep text-white shadow-sm" : "text-muted hover:text-deep")}
             >
               My Tasks
             </Link>
             <Link
               href={`/app/areas/${room?.id ?? "whole-house"}?view=all`}
-              role="tab"
-              aria-selected={todoView === "all"}
+              aria-current={todoView === "all" ? "true" : undefined}
               className={cn("inline-flex min-h-11 items-center rounded-[10px] px-3.5 text-[12px] font-semibold transition-colors sm:min-h-9", todoView === "all" ? "bg-deep text-white shadow-sm" : "text-muted hover:text-deep")}
             >
               All Household Tasks
             </Link>
-          </div>
+          </nav>
           {room ? (
             <Button
               type="button"

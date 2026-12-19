@@ -88,7 +88,6 @@ function RoomRow({
         <Link
           href={href}
           className="flex min-w-0 flex-1 items-center justify-between gap-4 px-4 py-3.5 text-left transition-colors hover:bg-wash/40"
-          aria-label={`Open ${name}`}
         >
           <span className="flex min-w-0 flex-1 items-center gap-3">
             <span
@@ -106,6 +105,7 @@ function RoomRow({
                   ? "Nothing waiting"
                   : `${openCount} ${openCount === 1 ? "task" : "tasks"} left`}
               </span>
+              <span className="sr-only">Open area</span>
             </span>
           </span>
 
@@ -548,15 +548,13 @@ export function RoomsHome({
             </div>
           </div>
 
-          <div
+          <nav
             className="mt-4 inline-flex rounded-xl border border-secondary/25 bg-paper/70 p-0.5"
-            role="tablist"
             aria-label="Today’s list visibility"
           >
             <Link
               href="/app?view=mine"
-              role="tab"
-              aria-selected={todoView === "mine"}
+              aria-current={todoView === "mine" ? "true" : undefined}
               className={cn(
                 "inline-flex min-h-11 items-center rounded-[10px] px-3.5 text-[12px] font-semibold transition-colors sm:min-h-9",
                 todoView === "mine"
@@ -568,8 +566,7 @@ export function RoomsHome({
             </Link>
             <Link
               href="/app?view=all"
-              role="tab"
-              aria-selected={todoView === "all"}
+              aria-current={todoView === "all" ? "true" : undefined}
               className={cn(
                 "inline-flex min-h-11 items-center rounded-[10px] px-3.5 text-[12px] font-semibold transition-colors sm:min-h-9",
                 todoView === "all"
@@ -579,7 +576,7 @@ export function RoomsHome({
             >
               All tasks
             </Link>
-          </div>
+          </nav>
 
           <form
             action="/app/plan-window"

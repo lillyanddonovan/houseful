@@ -1,6 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useSyncExternalStore,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from "react";
 import { Check, Monitor, Moon, Sun } from "lucide-react";
 import {
   THEME_CHOICES,
@@ -117,6 +122,43 @@ export function ThemeControl({
     window.dispatchEvent(new Event(CHOICE_EVENT));
   };
 
+  const onThemeKeyDown = (event: ReactKeyboardEvent<HTMLFormElement>) => {
+    const keys = [
+      "ArrowRight",
+      "ArrowDown",
+      "ArrowLeft",
+      "ArrowUp",
+      "Home",
+      "End",
+    ];
+    if (!keys.includes(event.key)) return;
+    const buttons = Array.from(
+      event.currentTarget.querySelectorAll<HTMLButtonElement>(
+        'button[name="theme"]',
+      ),
+    );
+    if (buttons.length === 0) return;
+    const focusedIndex = buttons.findIndex(
+      (button) => button === document.activeElement,
+    );
+    const currentIndex = THEME_CHOICES.indexOf(choice);
+    const from = focusedIndex >= 0 ? focusedIndex : Math.max(0, currentIndex);
+    let nextIndex = from;
+    if (event.key === "ArrowRight" || event.key === "ArrowDown") {
+      nextIndex = (from + 1) % buttons.length;
+    } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
+      nextIndex = (from - 1 + buttons.length) % buttons.length;
+    } else if (event.key === "Home") {
+      nextIndex = 0;
+    } else if (event.key === "End") {
+      nextIndex = buttons.length - 1;
+    }
+    event.preventDefault();
+    const next = THEME_CHOICES[nextIndex];
+    if (next) choose(next);
+    buttons[nextIndex]?.focus();
+  };
+
   return (
     <div>
       <form
@@ -125,6 +167,7 @@ export function ThemeControl({
         role="radiogroup"
         aria-label="Colour theme"
         className="grid grid-cols-3 gap-1.5"
+        onKeyDown={onThemeKeyDown}
       >
         {THEME_CHOICES.map((option) => {
           const { label, hint, icon: Icon } = META[option];

@@ -123,7 +123,6 @@ export function InsightMetrics({ metrics }: { metrics: InsightMetric[] }) {
               type="button"
               onClick={() => setActiveId(metric.id)}
               aria-haspopup="dialog"
-              aria-label={`${metric.label}: ${metric.value}. View breakdown`}
               className={cn(
                 "group flex w-full flex-col rounded-[22px] p-4 text-left shadow-soft transition-all hover:-translate-y-0.5 hover:shadow-lift active:translate-y-0",
                 dark

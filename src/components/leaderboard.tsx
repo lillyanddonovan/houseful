@@ -145,7 +145,7 @@ export function Leaderboard({
                   ? "bg-paper text-deep shadow-sm"
                   : "text-muted hover:text-deep",
               )}
-              aria-pressed={period === value}
+              aria-current={period === value ? "true" : undefined}
             >
               {label}
             </Link>
