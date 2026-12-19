@@ -1,59 +1,16 @@
-"use client";
-
-import { useState } from "react";
-import { useRouter } from "next/navigation";
-import { ArrowRight, Check, KeyRound, Loader2 } from "lucide-react";
+import { ArrowRight, KeyRound } from "lucide-react";
 import { Logo } from "@/components/logo";
 import { Button, ButtonLink, Field, inputClass } from "@/components/ui";
-import { createClient } from "@/lib/supabase/client";
 
 export function ResetPasswordForm({
   email,
   hasSession,
+  initialError,
 }: {
   email: string;
   hasSession: boolean;
+  initialError?: string;
 }) {
-  const router = useRouter();
-  const [password, setPassword] = useState("");
-  const [confirm, setConfirm] = useState("");
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState(false);
-
-  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setError(null);
-
-    if (password.length < 8) {
-      setError("Use at least 8 characters for your new password.");
-      return;
-    }
-    if (password !== confirm) {
-      setError("The two passwords do not match.");
-      return;
-    }
-
-    setPending(true);
-    try {
-      const supabase = createClient();
-      const { error: updateError } = await supabase.auth.updateUser({
-        password,
-      });
-      if (updateError) {
-        setError(updateError.message);
-        return;
-      }
-      setDone(true);
-      router.push("/app");
-      router.refresh();
-    } catch {
-      setError("Could not update your password. Please try again.");
-    } finally {
-      setPending(false);
-    }
-  };
-
   return (
     <div className="flex min-h-dvh flex-col justify-center bg-canvas px-4 py-10 sm:px-8">
       <div className="mx-auto w-full max-w-sm">
@@ -83,7 +40,11 @@ export function ResetPasswordForm({
             </ButtonLink>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+          <form
+            method="post"
+            action="/auth/update-password"
+            className="mt-6 space-y-4"
+          >
             <Field
               label="New password"
               htmlFor="new-password"
@@ -91,9 +52,8 @@ export function ResetPasswordForm({
             >
               <input
                 id="new-password"
+                name="password"
                 type="password"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
                 required
                 minLength={8}
                 placeholder="••••••••"
@@ -105,9 +65,8 @@ export function ResetPasswordForm({
             <Field label="Confirm password" htmlFor="confirm-password">
               <input
                 id="confirm-password"
+                name="confirmPassword"
                 type="password"
-                value={confirm}
-                onChange={(event) => setConfirm(event.target.value)}
                 required
                 minLength={8}
                 placeholder="••••••••"
@@ -116,31 +75,17 @@ export function ResetPasswordForm({
               />
             </Field>
 
-            {error && (
+            {initialError && (
               <p
                 role="alert"
                 className="rounded-xl bg-[#f7eae5] px-3.5 py-2.5 text-[12px] leading-5 text-[#98543f]"
               >
-                {error}
+                {initialError}
               </p>
             )}
 
-            {done && (
-              <p
-                role="status"
-                className="flex items-start gap-2 rounded-xl bg-[#e7f0ef] px-3.5 py-2.5 text-[12px] leading-5 text-[#3f6668]"
-              >
-                <Check className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                Password updated. Taking you to your house…
-              </p>
-            )}
-
-            <Button type="submit" size="lg" className="w-full" disabled={pending || done}>
-              {pending ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <ArrowRight className="h-4 w-4" />
-              )}
+            <Button type="submit" size="lg" className="w-full">
+              <ArrowRight className="h-4 w-4" />
               Save new password
             </Button>
           </form>

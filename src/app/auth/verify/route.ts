@@ -17,7 +17,7 @@ export async function GET(request: NextRequest) {
     const failed = new URL("/login", origin);
     failed.searchParams.set(
       "error",
-      "Safari did not keep the sign-in cookie on this device. Allow cookies for this site in Settings → Safari and try again.",
+      "Your browser did not keep the sign-in cookie on this device. Allow cookies for this site and try again.",
     );
     return NextResponse.redirect(failed, 303);
   }

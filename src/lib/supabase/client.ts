@@ -5,7 +5,9 @@ let browserClient: ReturnType<typeof createBrowserClient> | undefined;
 
 export function createClient() {
   if (!browserClient) {
-    browserClient = createBrowserClient(SUPABASE_URL, SUPABASE_KEY);
+    browserClient = createBrowserClient(SUPABASE_URL, SUPABASE_KEY, {
+      cookies: { encode: "tokens-only" },
+    });
   }
   return browserClient;
 }

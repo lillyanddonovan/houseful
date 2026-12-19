@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { completeTaskAction } from "@/app/actions/tasks";
 import { addSuggestedTaskAction } from "@/app/actions/rooms";
+import { AreaEditModal } from "@/components/area-edit-modal";
 import { CompletionPicker } from "@/components/completion-picker";
 import { Modal } from "@/components/modal";
 
@@ -48,6 +49,7 @@ import {
   canCompleteTask,
   canCreateTask,
   canEditTask,
+  isAdmin,
 } from "@/lib/permissions";
 import type { Household, HouseholdMember, Room, Task } from "@/lib/types";
 import {
@@ -352,6 +354,7 @@ export function RoomDetailView({
   const householdTasks = allTasks ?? tasks;
   const { enabled: sharedDeviceMode } = useSharedDeviceMode();
   const [modalOpen, setModalOpen] = useState(false);
+  const [areaModalOpen, setAreaModalOpen] = useState(false);
   const [editing, setEditing] = useState<Task | undefined>(undefined);
   const [showCompleted, setShowCompleted] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -521,9 +524,23 @@ export function RoomDetailView({
               {room?.emoji ?? "🏠"}
             </span>
             <div>
-              <h1 className="font-display text-2xl font-medium tracking-[-0.03em] text-deep">
-                {room?.name ?? "Whole house"}
-              </h1>
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="font-display text-2xl font-medium tracking-[-0.03em] text-deep">
+                  {room?.name ?? "Whole house"}
+                </h1>
+                {room && isAdmin(currentMember) && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    className="h-8 px-2.5"
+                    onClick={() => setAreaModalOpen(true)}
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                    Rename area
+                  </Button>
+                )}
+              </div>
               <p className="text-[11.5px] text-muted">
                 {openTasks.length} open {openTasks.length === 1 ? "task" : "tasks"}
                 {doneTasks.length > 0 && ` · ${doneTasks.length} done`}
@@ -697,6 +714,20 @@ export function RoomDetailView({
           )}
         </div>
       </Modal>
+
+      {room && areaModalOpen && (
+        <AreaEditModal
+          key={room.id}
+          room={room}
+          onClose={() => setAreaModalOpen(false)}
+          onSaved={(message) => {
+            if (message) {
+              setNotice(message);
+              window.setTimeout(() => setNotice(null), 2800);
+            }
+          }}
+        />
+      )}
 
       <Modal
         open={modalOpen}

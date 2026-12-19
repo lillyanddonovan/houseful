@@ -569,6 +569,7 @@ function MemberRow({
 
   const canEditRole = isAdmin(viewer) && !isYou;
   const canRemove = isAdmin(viewer) && !isYou;
+  const roleMeta = ROLE_META[member.role] ?? ROLE_META.adult;
 
   return (
     <div className="rounded-2xl border border-line bg-paper p-3.5">
@@ -582,9 +583,9 @@ function MemberRow({
             {isYou && (
               <span className="text-[10px] font-medium text-muted">(you)</span>
             )}
-            <Badge className={ROLE_META[member.role].badge}>
+            <Badge className={roleMeta.badge}>
               {member.role === "admin" && <Shield className="h-3 w-3" />}
-              {ROLE_META[member.role].label}
+              {roleMeta.label}
             </Badge>
             {member.user_id === null && (
               <span className="rounded-full bg-mist px-2 py-0.5 text-[10.5px] font-medium text-muted">
@@ -593,7 +594,7 @@ function MemberRow({
             )}
           </div>
           <p className="mt-0.5 text-[10.5px] text-muted">
-            {ROLE_META[member.role].description}
+            {roleMeta.description}
           </p>
         </div>
       </div>
@@ -613,7 +614,7 @@ function MemberRow({
                   nextRole;
                 if (
                   !window.confirm(
-                    `Change ${member.display_name}’s role from ${ROLE_META[member.role].label} to ${nextLabel}?`,
+                    `Change ${member.display_name}’s role from ${roleMeta.label} to ${nextLabel}?`,
                   )
                 ) {
                   event.preventDefault();

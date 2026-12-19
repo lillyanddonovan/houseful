@@ -22,22 +22,19 @@ import {
   addSuggestedTaskAction,
   completeRoutineReviewAction,
   deleteRoomAction,
-  updateRoomAction,
 } from "@/app/actions/rooms";
-import { Modal } from "@/components/modal";
+import { AreaEditModal } from "@/components/area-edit-modal";
 import {
   Button,
   ButtonLink,
   Card,
   EmptyState,
-  Field,
-  inputClass,
   ProgressBar,
   AttentionBar,
   attentionTone,
 } from "@/components/ui";
 import { isAdmin } from "@/lib/permissions";
-import { ROOM_EMOJIS, STAGE_META, suggestionForRoomName } from "@/lib/room-catalog";
+import { STAGE_META, suggestionForRoomName } from "@/lib/room-catalog";
 import type { RoomTaskSuggestion } from "@/lib/room-catalog";
 import type {
   ActionState,
@@ -125,7 +122,8 @@ function RoomCard({
                 type="button"
                 onClick={onEdit}
                 className="tap-target flex h-9 w-9 items-center justify-center rounded-lg text-muted transition-colors hover:bg-mist hover:text-deep"
-                aria-label={`Edit ${room.name}`}
+                aria-label={`Rename or edit ${room.name}`}
+                title="Rename or edit area"
               >
                 <Pencil className="h-3.5 w-3.5" />
               </button>
@@ -313,8 +311,6 @@ export function RoomPlanner({
   const [, startTransition] = useTransition();
   const [message, setMessage] = useState<Message>(null);
   const [editingRoom, setEditingRoom] = useState<Room | null>(null);
-  const [newRoomName, setNewRoomName] = useState("");
-  const [newRoomEmoji, setNewRoomEmoji] = useState("");
 
   const reviewDue = routineReviewDue(household);
   const reviewDate = nextReviewDate(household);
@@ -386,31 +382,8 @@ export function RoomPlanner({
     });
   };
 
-  const submitRoom = (room: Room) => {
-    if (!newRoomName.trim()) {
-      setMessage({ tone: "error", text: "Give the area a name first." });
-      return;
-    }
-    const formData = new FormData();
-    formData.set("name", newRoomName);
-    formData.set("emoji", newRoomEmoji.trim());
-    formData.set("roomId", room.id);
-
-    run(`update-${room.id}`, async () => {
-      const result = await updateRoomAction(null, formData);
-      if (!result?.error) {
-        setNewRoomName("");
-        setNewRoomEmoji("");
-        setEditingRoom(null);
-      }
-      return result;
-    });
-  };
-
   const startEdit = (room: Room) => {
     setEditingRoom(room);
-    setNewRoomName(room.name);
-    setNewRoomEmoji(room.emoji);
   };
 
   const removeRoom = (room: Room) => {
@@ -440,14 +413,6 @@ export function RoomPlanner({
       addSuggestedTaskAction(null, formData),
     );
   };
-
-  const closeRoomModal = () => {
-    setEditingRoom(null);
-    setNewRoomName("");
-    setNewRoomEmoji("");
-  };
-
-  const modalOpen = Boolean(editingRoom);
 
   return (
     <div className="space-y-5">
@@ -563,96 +528,16 @@ export function RoomPlanner({
         out from when its tasks were last done, so nothing needs a manual priority.
       </div>
 
-      <Modal
-        open={modalOpen}
-        onClose={closeRoomModal}
-        title="Edit this area"
-        description="Rename it or choose a different emoji."
-        size="md"
-      >
-        <div className="space-y-4">
-          <Field label="Area name" htmlFor="room-name">
-            <input
-              id="room-name"
-              value={newRoomName}
-              onChange={(event) => setNewRoomName(event.target.value)}
-              placeholder="e.g. Childcare"
-              maxLength={60}
-              className={inputClass}
-              autoFocus
-            />
-          </Field>
-          <div>
-            <p className="mb-2 text-[12px] font-semibold uppercase tracking-[0.12em] text-muted">
-              Emoji — optional
-            </p>
-            <div className="flex flex-wrap gap-1.5">
-              <button
-                type="button"
-                onClick={() => setNewRoomEmoji("")}
-                className={cn(
-                  "h-9 rounded-xl border px-3 text-[10.5px] font-semibold transition-colors",
-                  newRoomEmoji === ""
-                    ? "border-deep bg-deep text-white"
-                    : "border-line bg-paper text-muted hover:border-seaglass hover:text-deep",
-                )}
-                aria-pressed={newRoomEmoji === ""}
-              >
-                No emoji
-              </button>
-              {ROOM_EMOJIS.map((emoji) => (
-                <button
-                  key={emoji}
-                  type="button"
-                  onClick={() => setNewRoomEmoji(emoji)}
-                  className={cn(
-                    "flex h-9 w-9 items-center justify-center rounded-xl border text-base transition-colors",
-                    newRoomEmoji === emoji
-                      ? "border-deep bg-deep"
-                      : "border-line bg-paper hover:border-seaglass",
-                  )}
-                  aria-label={`Use ${emoji}`}
-                  title={`Use ${emoji}`}
-                >
-                  {emoji}
-                </button>
-              ))}
-            </div>
-            <div className="mt-2 flex flex-wrap items-center gap-2">
-              <input
-                id="room-emoji"
-                value={newRoomEmoji}
-                onChange={(event) => setNewRoomEmoji(event.target.value)}
-                maxLength={12}
-                placeholder="Type any emoji"
-                aria-label="Custom area emoji"
-                aria-describedby="room-emoji-hint"
-                className={cn(inputClass, "h-9 w-36 text-center text-lg")}
-              />
-              <p id="room-emoji-hint" className="text-[10px] leading-4 text-muted">
-                Tap an emoji to choose it, or type your own. Leave empty for no emoji.
-              </p>
-            </div>
-          </div>
-          <div className="flex justify-end gap-2 border-t border-line pt-4">
-            <Button type="button" variant="ghost" onClick={closeRoomModal}>
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              disabled={pendingKey === `update-${editingRoom?.id}`}
-              onClick={() => editingRoom && submitRoom(editingRoom)}
-            >
-              {pendingKey === `update-${editingRoom?.id}` ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Pencil className="h-4 w-4" />
-              )}
-              Save area
-            </Button>
-          </div>
-        </div>
-      </Modal>
+      {editingRoom && (
+        <AreaEditModal
+          key={editingRoom.id}
+          room={editingRoom}
+          onClose={() => setEditingRoom(null)}
+          onSaved={(text) => {
+            if (text) setMessage({ tone: "success", text });
+          }}
+        />
+      )}
     </div>
   );
 }

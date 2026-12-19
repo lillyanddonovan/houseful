@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { SettingsView } from "@/components/settings-view";
 import { PageHeader } from "@/components/ui";
 import { requireHousehold } from "@/lib/auth";
+import { requestOriginFrom } from "@/lib/request-origin";
 import {
   displayPreferencesReady,
   fairnessSchemaReady,
@@ -69,14 +70,11 @@ async function SettingsContent() {
       vacationsLookup,
     ]);
   const { ready: vacationsReady, vacations } = vacationsState;
-  const host =
-    headerList.get("x-forwarded-host") ?? headerList.get("host") ?? "";
-  const protocol =
-    headerList.get("x-forwarded-proto") ??
-    (host.startsWith("localhost") || host.startsWith("127.0.0.1")
-      ? "http"
-      : "https");
-  const origin = host ? `${protocol}://${host}` : "";
+  const origin = requestOriginFrom(
+    headerList.get("x-forwarded-host") ?? headerList.get("host"),
+    headerList.get("x-forwarded-proto"),
+    process.env.NODE_ENV === "development" ? "http" : "https",
+  );
 
   return (
     <SettingsView

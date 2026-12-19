@@ -25,6 +25,7 @@ export async function proxy(request: NextRequest) {
 
   const supabase = createServerClient(SUPABASE_URL, SUPABASE_KEY, {
     cookies: {
+      encode: "tokens-only",
       getAll() {
         return request.cookies.getAll();
       },

@@ -1,5 +1,6 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import type { NextRequest, NextResponse } from "next/server";
+import { requestOriginFrom } from "@/lib/request-origin";
 import { SUPABASE_KEY, SUPABASE_URL } from "@/lib/supabase/config";
 
 type CookieWrite = {
@@ -19,6 +20,10 @@ export function createRouteClient(request: NextRequest) {
 
   const supabase = createServerClient(SUPABASE_URL, SUPABASE_KEY, {
     cookies: {
+      // Only the access/refresh tokens need to live in cookies. Keeping the
+      // user object out of the cookie keeps the session well under mobile
+      // Safari's cookie-size limits; server auth uses getClaims()/getUser().
+      encode: "tokens-only",
       getAll() {
         return request.cookies.getAll();
       },
@@ -44,17 +49,14 @@ export function createRouteClient(request: NextRequest) {
 
 export function requestOrigin(request: NextRequest) {
   const host =
-    request.headers.get("x-forwarded-host")?.split(",")[0]?.trim() ||
-    request.headers.get("host")?.split(",")[0]?.trim();
-  if (!host) return request.nextUrl.origin;
-  const forwardedProto = request.headers
-    .get("x-forwarded-proto")
-    ?.split(",")[0]
-    ?.trim();
-  const protocol =
-    forwardedProto ||
-    (host.startsWith("localhost") || host.startsWith("127.")
-      ? "http"
-      : "https");
-  return `${protocol}://${host}`;
+    request.headers.get("x-forwarded-host") ||
+    request.headers.get("host") ||
+    request.nextUrl.host;
+  const fallbackProto = request.nextUrl.protocol.replace(/:$/, "") || "http";
+  const origin = requestOriginFrom(
+    host,
+    request.headers.get("x-forwarded-proto"),
+    fallbackProto,
+  );
+  return origin || request.nextUrl.origin;
 }

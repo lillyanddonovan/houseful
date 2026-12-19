@@ -9,6 +9,17 @@ import type { Household, HouseholdMember } from "@/lib/types";
 export const getSupabase = cache(createClient);
 
 /**
+ * Legacy rows from before the admin role rename may still say "owner" if a
+ * database migration has not been applied yet. Treat them as admins in the app
+ * so settings and permissions keep working instead of crashing on unknown role
+ * metadata.
+ */
+function normalizeMemberRole<T extends { role: string }>(member: T): T {
+  if (member.role !== "owner") return member;
+  return { ...member, role: "admin" };
+}
+
+/**
  * Verifies the signed-in user. getClaims() can check asymmetric JWTs locally
  * and falls back to Supabase Auth validation when a project still uses a
  * shared JWT secret, avoiding an Auth round trip on projects with signing
@@ -57,7 +68,7 @@ export const getMembership = cache(async (): Promise<HouseholdMember | null> => 
     .select("*")
     .eq("user_id", user.id)
     .maybeSingle();
-  return (data as HouseholdMember | null) ?? null;
+  return data ? normalizeMemberRole(data as HouseholdMember) : null;
 });
 
 export type HouseholdContext = {
@@ -106,9 +117,9 @@ export const requireHousehold = cache(async (): Promise<HouseholdContext> => {
   return {
     supabase,
     user,
-    member: member as HouseholdMember,
+    member: normalizeMemberRole(member as HouseholdMember),
     household,
-    members: (members ?? []) as HouseholdMember[],
+    members: ((members ?? []) as HouseholdMember[]).map(normalizeMemberRole),
   };
 });
 

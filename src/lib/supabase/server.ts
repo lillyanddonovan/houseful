@@ -7,6 +7,7 @@ export async function createClient() {
 
   return createServerClient(SUPABASE_URL, SUPABASE_KEY, {
     cookies: {
+      encode: "tokens-only",
       getAll() {
         return cookieStore.getAll();
       },
