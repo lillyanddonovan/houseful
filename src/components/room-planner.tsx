@@ -183,9 +183,10 @@ function RoomCard({
             const taskScore = taskHeat(task).score;
             const taskTone = attentionTone(taskScore);
             return (
-              <div
+              <Link
                 key={task.id}
-                className="flex items-center gap-2 rounded-xl bg-wash/70 px-2.5 py-1.5"
+                href={`/app/areas/${room.id}`}
+                className="flex items-center gap-2 rounded-xl bg-wash/70 px-2.5 py-1.5 transition-colors hover:bg-wash"
               >
                 <span
                   className={cn("h-1.5 w-1.5 shrink-0 rounded-full", taskTone.bar)}
@@ -200,7 +201,7 @@ function RoomCard({
                     label={`${task.title} attention`}
                   />
                 </span>
-              </div>
+              </Link>
             );
           })
         )}

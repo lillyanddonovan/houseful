@@ -22,13 +22,7 @@ export default async function RoomDetailPage({
   const sharedDevice =
     cookieStore.get("houseful_shared_device_mode")?.value === "on";
   const todoView: "mine" | "all" =
-    query.view === "mine"
-      ? "mine"
-      : query.view === "all"
-        ? "all"
-        : sharedDevice
-          ? "all"
-          : "mine";
+    query.view === "mine" ? "mine" : "all";
   const { supabase, household, member, members } = await requireHousehold();
   const [rooms, tasks] = await Promise.all([
     getHouseholdRooms(supabase, household.id),

@@ -14,7 +14,7 @@ export const getSupabase = cache(createClient);
  * so settings and permissions keep working instead of crashing on unknown role
  * metadata.
  */
-function normalizeMemberRole<T extends { role: string }>(member: T): T {
+export function normalizeMemberRole<T extends { role: string }>(member: T): T {
   if (member.role !== "owner") return member;
   return { ...member, role: "admin" };
 }

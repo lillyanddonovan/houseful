@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
-import { verifyUser } from "@/lib/auth";
+import { normalizeMemberRole, verifyUser } from "@/lib/auth";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import type { Household, HouseholdMember } from "@/lib/types";
 import type { User } from "@supabase/supabase-js";
@@ -46,7 +46,7 @@ export async function getActionContext(): Promise<
   return {
     supabase,
     user,
-    member: member as HouseholdMember,
+    member: normalizeMemberRole(member as HouseholdMember),
     household,
   };
 }

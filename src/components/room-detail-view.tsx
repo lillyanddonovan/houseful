@@ -162,8 +162,8 @@ function RoomTaskCard({
             isDone
               ? "border-teal bg-teal text-white"
               : canComplete
-                ? "border-seaglass bg-paper text-transparent hover:border-teal hover:text-teal"
-                : "cursor-not-allowed border-line bg-wash text-transparent",
+                ? "border-seaglass bg-paper text-teal hover:border-teal hover:bg-teal hover:text-white"
+                : "cursor-not-allowed border-line bg-wash text-muted/50",
           )}
         >
           {pending ? (
@@ -346,7 +346,7 @@ export function RoomDetailView({
   household,
   currentMember,
   sharedDevice = false,
-  todoView = "mine",
+  todoView = "all",
 }: {
   room: Room | null;
   tasks: Task[];
@@ -370,7 +370,7 @@ export function RoomDetailView({
   const [pickerMessage, setPickerMessage] = useState<string | null>(null);
   const [pickerRunning, startPicker] = useTransition();
   const router = useRouter();
-  // My Tasks is the default; All Household Tasks is an explicit display filter.
+  // Areas show the whole household's tasks by default; My Tasks is optional.
   const visibleTasks = tasksForView(tasks, todoView, currentMember.id);
   const openTasks = sortByHeat(visibleTasks.filter((task) => task.status !== "done"));
   const doneTasks = visibleTasks.filter((task) => task.status === "done");
