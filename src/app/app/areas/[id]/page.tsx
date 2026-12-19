@@ -1,3 +1,4 @@
+import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { RoomDetailView } from "@/components/room-detail-view";
 import { requireHousehold } from "@/lib/auth";
@@ -8,10 +9,26 @@ export const metadata = { title: "Area tasks" };
 
 export default async function RoomDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ view?: string }>;
 }) {
-  const { id } = await params;
+  const [{ id }, query, cookieStore] = await Promise.all([
+    params,
+    searchParams,
+    cookies(),
+  ]);
+  const sharedDevice =
+    cookieStore.get("houseful_shared_device_mode")?.value === "on";
+  const todoView: "mine" | "all" =
+    query.view === "mine"
+      ? "mine"
+      : query.view === "all"
+        ? "all"
+        : sharedDevice
+          ? "all"
+          : "mine";
   const { supabase, household, member, members } = await requireHousehold();
   const [rooms, tasks] = await Promise.all([
     getHouseholdRooms(supabase, household.id),
@@ -33,6 +50,8 @@ export default async function RoomDetailPage({
         members={members}
         household={household}
         currentMember={member}
+        sharedDevice={sharedDevice}
+        todoView={todoView}
       />
     );
   }
@@ -51,6 +70,8 @@ export default async function RoomDetailPage({
       members={members}
       household={household}
       currentMember={member}
+      sharedDevice={sharedDevice}
+      todoView={todoView}
     />
   );
 }

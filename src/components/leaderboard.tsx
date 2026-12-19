@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import Link from "next/link";
 import { ArrowUpRight, Crown, Medal, Star } from "lucide-react";
 import {
@@ -71,14 +71,15 @@ export function Leaderboard({
   currentMemberId,
   allTimeTotals,
   embedded = false,
+  period = "week",
 }: {
   members: HouseholdMember[];
   tasks: Task[];
   currentMemberId: string;
   allTimeTotals?: Record<string, { points: number; count: number }>;
   embedded?: boolean;
+  period?: Period;
 }) {
-  const [period, setPeriod] = useState<Period>("week");
   const weekStart = useMemo(() => startOfWeek(), []);
 
   const rows = useMemo(() => {
@@ -135,10 +136,9 @@ export function Leaderboard({
               ["all", "All time"],
             ] as const
           ).map(([value, label]) => (
-            <button
+            <Link
               key={value}
-              type="button"
-              onClick={() => setPeriod(value)}
+              href={`/app/feed?period=${value}`}
               className={cn(
                 "inline-flex min-h-11 shrink-0 items-center justify-center whitespace-nowrap rounded-full px-3 text-[11.5px] font-semibold transition-colors sm:min-h-9 sm:px-3.5",
                 period === value
@@ -148,7 +148,7 @@ export function Leaderboard({
               aria-pressed={period === value}
             >
               {label}
-            </button>
+            </Link>
           ))}
         </div>
       </div>

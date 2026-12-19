@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { Heart, Loader2, Rss, Share2, Sparkles } from "lucide-react";
 import { shareTaskAction, toggleHeartAction } from "@/app/actions/feed";
 import { FairShareSummary, Leaderboard } from "@/components/leaderboard";
@@ -119,33 +120,49 @@ function FeedPostCard({
 }
 
 function ShareRow({ task }: { task: Task }) {
+  const router = useRouter();
   const [pending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
 
   const share = () => {
+    if (pending) return;
+    setError(null);
     startTransition(async () => {
-      await shareTaskAction(task.id);
+      const result = await shareTaskAction(task.id);
+      if (result?.error) {
+        setError(result.error);
+        return;
+      }
+      router.refresh();
     });
   };
 
   return (
-    <div className="flex items-center gap-2 rounded-xl border border-line bg-paper px-3 py-2">
-      <span className="text-base">{task.room?.emoji ?? "🏠"}</span>
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-[12px] font-semibold text-deep">
-          {task.title}
-        </p>
-        <p className="text-[10.5px] text-muted">
-          {task.room ? task.room.name : "Whole house"} · {task.points} pts
-        </p>
+    <div className="space-y-1">
+      <div className="flex items-center gap-2 rounded-xl border border-line bg-paper px-3 py-2">
+        <span className="text-base">{task.room?.emoji ?? "🏠"}</span>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[12px] font-semibold text-deep">
+            {task.title}
+          </p>
+          <p className="text-[10.5px] text-muted">
+            {task.room ? task.room.name : "Whole house"} · {task.points} pts
+          </p>
+        </div>
+        <Button type="button" size="sm" variant="soft" onClick={share} disabled={pending}>
+          {pending ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <Share2 className="h-3.5 w-3.5" />
+          )}
+          Share
+        </Button>
       </div>
-      <Button type="button" size="sm" variant="soft" onClick={share} disabled={pending}>
-        {pending ? (
-          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-        ) : (
-          <Share2 className="h-3.5 w-3.5" />
-        )}
-        Share
-      </Button>
+      {error && (
+        <p role="alert" className="px-1 text-[11px] text-[#98543f]">
+          {error}
+        </p>
+      )}
     </div>
   );
 }
@@ -159,6 +176,7 @@ export function FeedView({
   shareable,
   feedShareLabel,
   allTimeTotals,
+  contributionPeriod = "week",
 }: {
   posts: FeedPost[];
   member: HouseholdMember;
@@ -168,6 +186,7 @@ export function FeedView({
   shareable: Task[];
   feedShareLabel: string;
   allTimeTotals?: Record<string, { points: number; count: number }>;
+  contributionPeriod?: "week" | "all";
 }) {
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,0.65fr)]">
@@ -194,6 +213,7 @@ export function FeedView({
             currentMemberId={member.id}
             allTimeTotals={allTimeTotals}
             embedded
+            period={contributionPeriod}
           />
           <div className="border-t border-line" />
           <FairShareSummary

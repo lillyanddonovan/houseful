@@ -4,6 +4,7 @@ import { SettingsView } from "@/components/settings-view";
 import { PageHeader } from "@/components/ui";
 import { requireHousehold } from "@/lib/auth";
 import { requestOriginFrom } from "@/lib/request-origin";
+import { isThemeChoice, THEME_COOKIE_KEY, type ThemeChoice } from "@/lib/theme";
 import {
   fairnessSchemaReady,
   feedSchemaReady,
@@ -13,10 +14,24 @@ import {
 
 export const metadata = { title: "Settings" };
 
-export default async function SettingsPage() {
-  const cookieStore = await cookies();
+export default async function SettingsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ section?: string }>;
+}) {
+  const [cookieStore, params] = await Promise.all([cookies(), searchParams]);
+  const initialSection =
+    params.section === "household"
+      ? "household"
+      : params.section === "fairness"
+        ? "fairness"
+        : "you";
   const initialSharedDevice =
     cookieStore.get("houseful_shared_device_mode")?.value === "on";
+  const themeCookie = cookieStore.get(THEME_COOKIE_KEY)?.value;
+  const initialTheme: ThemeChoice = isThemeChoice(themeCookie)
+    ? themeCookie
+    : "system";
 
   return (
     <div>
@@ -25,7 +40,11 @@ export default async function SettingsPage() {
         title="Make the house work your way."
       />
       <Suspense fallback={<SettingsLoading />}>
-        <SettingsContent initialSharedDevice={initialSharedDevice} />
+        <SettingsContent
+          initialSharedDevice={initialSharedDevice}
+          initialTheme={initialTheme}
+          section={initialSection}
+        />
       </Suspense>
     </div>
   );
@@ -56,8 +75,12 @@ function SettingsLoading() {
 
 async function SettingsContent({
   initialSharedDevice,
+  initialTheme,
+  section,
 }: {
   initialSharedDevice: boolean;
+  initialTheme: ThemeChoice;
+  section: "you" | "household" | "fairness";
 }) {
   const { supabase, household, member, members } = await requireHousehold();
   const vacationsLookup = vacationsSchemaReady(supabase, household.id).then(
@@ -93,6 +116,8 @@ async function SettingsContent({
       vacationsReady={vacationsReady}
       fairnessReady={fairnessReady}
       initialSharedDevice={initialSharedDevice}
+      initialTheme={initialTheme}
+      section={section}
     />
   );
 }

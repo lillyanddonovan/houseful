@@ -34,7 +34,7 @@ import {
 } from "@/lib/plan-window";
 import { useSharedDeviceMode } from "@/lib/use-shared-device";
 import { useTaskCompletion } from "@/lib/use-task-completion";
-import { canCompleteTask } from "@/lib/permissions";
+import { canCompleteTask, isAdult } from "@/lib/permissions";
 import type { Household, HouseholdMember, Room, Task } from "@/lib/types";
 import {
   agreedSplitFor,
@@ -194,6 +194,8 @@ export function RoomsHome({
   inviteCode,
   earnedPoints,
   members,
+  sharedDevice = false,
+  todoView = "mine",
 }: {
   rooms: Room[];
   tasks: Task[];
@@ -206,6 +208,8 @@ export function RoomsHome({
   inviteCode: string;
   earnedPoints: number;
   members: HouseholdMember[];
+  sharedDevice?: boolean;
+  todoView?: "mine" | "all";
 }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
@@ -217,18 +221,15 @@ export function RoomsHome({
   const windowMinutes =
     normalizePlanMinutes(household.plan_minutes) ?? DEFAULT_PLAN_MINUTES;
   const completion = useTaskCompletion(setMessage);
-  const { enabled: sharedDeviceMode } = useSharedDeviceMode();
+  const { enabled: sharedDeviceMode } = useSharedDeviceMode(sharedDevice);
   const [completingTask, setCompletingTask] = useState<Task | null>(null);
   const [addingAnother, startAddAnother] = useTransition();
   // "Add another today" is an explicit opt-in: it raises the first-week cap by
   // one so the extra job appears, instead of the list quietly refilling.
   const [extraTaskIds, setExtraTaskIds] = useState<string[]>([]);
   const [showMoreWork, setShowMoreWork] = useState(false);
-  const [todoView, setTodoView] = useState<"mine" | "all">("mine");
   const [roomExpanded, setRoomExpanded] = useState<Record<string, boolean>>({});
-  // A shared device is used by everyone, so its Today list automatically shows
-  // the whole household's tasks instead of only the signed-in account's.
-  const showAllTasks = sharedDeviceMode || todoView === "all";
+  const showAllTasks = todoView === "all";
 
   const weekStart = useMemo(() => startOfWeek(), []);
 
@@ -536,46 +537,38 @@ export function RoomsHome({
             </div>
           </div>
 
-          {sharedDeviceMode ? (
-            <p className="mt-4 inline-flex items-center rounded-xl border border-secondary/25 bg-paper/70 px-3 py-2 text-[11px] font-semibold text-secondary-ink">
-              Shared device mode · showing all household tasks
-            </p>
-          ) : (
-            <div
-              className="mt-4 inline-flex rounded-xl border border-secondary/25 bg-paper/70 p-0.5"
-              role="tablist"
-              aria-label="Today’s list visibility"
+          <div
+            className="mt-4 inline-flex rounded-xl border border-secondary/25 bg-paper/70 p-0.5"
+            role="tablist"
+            aria-label="Today’s list visibility"
+          >
+            <Link
+              href="/app?view=mine"
+              role="tab"
+              aria-selected={todoView === "mine"}
+              className={cn(
+                "inline-flex min-h-11 items-center rounded-[10px] px-3.5 text-[12px] font-semibold transition-colors sm:min-h-9",
+                todoView === "mine"
+                  ? "bg-secondary text-white shadow-sm"
+                  : "text-secondary-ink hover:text-deep",
+              )}
             >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={todoView === "mine"}
-                onClick={() => setTodoView("mine")}
-                className={cn(
-                  "min-h-11 rounded-[10px] px-3.5 text-[12px] font-semibold transition-colors sm:min-h-9",
-                  todoView === "mine"
-                    ? "bg-secondary text-white shadow-sm"
-                    : "text-secondary-ink hover:text-deep",
-                )}
-              >
-                My tasks
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={todoView === "all"}
-                onClick={() => setTodoView("all")}
-                className={cn(
-                  "min-h-11 rounded-[10px] px-3.5 text-[12px] font-semibold transition-colors sm:min-h-9",
-                  todoView === "all"
-                    ? "bg-secondary text-white shadow-sm"
-                    : "text-secondary-ink hover:text-deep",
-                )}
-              >
-                All tasks
-              </button>
-            </div>
-          )}
+              My tasks
+            </Link>
+            <Link
+              href="/app?view=all"
+              role="tab"
+              aria-selected={todoView === "all"}
+              className={cn(
+                "inline-flex min-h-11 items-center rounded-[10px] px-3.5 text-[12px] font-semibold transition-colors sm:min-h-9",
+                todoView === "all"
+                  ? "bg-secondary text-white shadow-sm"
+                  : "text-secondary-ink hover:text-deep",
+              )}
+            >
+              All tasks
+            </Link>
+          </div>
 
           <form
             action="/app/plan-window"
@@ -639,7 +632,8 @@ export function RoomsHome({
                 );
                 const dependencyTasks = taskDependencyTasks(task, tasks);
                 const canComplete =
-                  canCompleteTask(member, household, task) &&
+                  (canCompleteTask(member, household, task) ||
+                    (sharedDeviceMode && isAdult(member))) &&
                   blockingDependencies.length === 0;
                 const finishing = completion.finishing.includes(task.id);
                 const heat = taskHeat(task);
@@ -802,7 +796,8 @@ export function RoomsHome({
                     );
                     const dependencyTasks = taskDependencyTasks(task, tasks);
                     const canComplete =
-                      canCompleteTask(member, household, task) &&
+                      (canCompleteTask(member, household, task) ||
+                        (sharedDeviceMode && isAdult(member))) &&
                       blockingDependencies.length === 0;
                     const finishing = completion.finishing.includes(task.id);
                     return (

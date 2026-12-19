@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import Link from "next/link";
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -67,6 +68,7 @@ import { MemberStylePicker } from "@/components/member-style-picker";
 import { ThemeControl } from "@/components/theme-control";
 import { TimeAwayCard } from "@/components/time-away-card";
 import { SaveFeedback, useRefreshOnSave } from "@/components/settings-feedback";
+import type { ThemeChoice } from "@/lib/theme";
 
 function ProfileForm({ member }: { member: HouseholdMember }) {
   const [state, formAction, pending] = useActionState(updateProfileAction, null);
@@ -263,10 +265,6 @@ function DisplayPreferences({
     saveDisplayPreferencesAction,
     null,
   );
-  const [showKids, setShowKids] = useState(household.show_kids_corner ?? true);
-  const [fairnessEnabled, setFairnessEnabled] = useState(
-    household.fairness_enabled ?? true,
-  );
   useRefreshOnSave(state);
 
   if (!feedReady) {
@@ -310,64 +308,47 @@ function DisplayPreferences({
 
   return (
     <form action={formAction} className="space-y-3">
-      <div className="flex items-center justify-between gap-3 rounded-xl border border-line bg-wash/60 px-3 py-2">
-        <p className="text-[11.5px] font-semibold text-deep">
+      <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-line bg-wash/60 px-3 py-2">
+        <span className="text-[11.5px] font-semibold text-deep">
           Fairness &amp; points
-        </p>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={fairnessEnabled}
-          onClick={() => setFairnessEnabled((value) => !value)}
-          className={cn(
-            "tap-target relative h-6 w-11 shrink-0 rounded-full transition-colors",
-            fairnessEnabled ? "bg-teal" : "bg-seaglass/70",
-          )}
-          aria-label="Show fairness and points"
-        >
-          <span
-            className={cn(
-              "absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-all",
-              fairnessEnabled ? "left-[22px]" : "left-0.5",
-            )}
+        </span>
+        <span className="relative inline-flex shrink-0 items-center">
+          <input
+            type="checkbox"
+            name="fairness_enabled"
+            value="true"
+            defaultChecked={household.fairness_enabled ?? true}
+            className="peer sr-only"
+            aria-label="Show fairness and points"
           />
-        </button>
-      </div>
+          <span className="relative block h-6 w-11 rounded-full bg-seaglass/70 transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-teal/40 peer-focus-visible:ring-offset-1 peer-checked:bg-teal after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow-sm after:transition-all after:content-[''] peer-checked:after:left-[22px]" />
+        </span>
+      </label>
 
-      {hasKids && (
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-line bg-wash/60 px-3 py-2">
-          <p className="text-[11.5px] font-semibold text-deep">Kids’ corner</p>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={showKids}
-            onClick={() => setShowKids((value) => !value)}
-            className={cn(
-              "tap-target relative h-6 w-11 shrink-0 rounded-full transition-colors",
-              showKids ? "bg-teal" : "bg-seaglass/70",
-            )}
-            aria-label="Show kids’ corner"
-          >
-            <span
-              className={cn(
-                "absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-all",
-                showKids ? "left-[22px]" : "left-0.5",
-              )}
+      {hasKids ? (
+        <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-line bg-wash/60 px-3 py-2">
+          <span className="text-[11.5px] font-semibold text-deep">
+            Kids’ corner
+          </span>
+          <span className="relative inline-flex shrink-0 items-center">
+            <input
+              type="checkbox"
+              name="show_kids_corner"
+              value="true"
+              defaultChecked={household.show_kids_corner ?? true}
+              className="peer sr-only"
+              aria-label="Show kids’ corner"
             />
-          </button>
-        </div>
+            <span className="relative block h-6 w-11 rounded-full bg-seaglass/70 transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-teal/40 peer-focus-visible:ring-offset-1 peer-checked:bg-teal after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow-sm after:transition-all after:content-[''] peer-checked:after:left-[22px]" />
+          </span>
+        </label>
+      ) : (
+        <input
+          type="hidden"
+          name="show_kids_corner"
+          value={household.show_kids_corner ? "true" : "false"}
+        />
       )}
-
-      <input
-        type="hidden"
-        name="show_kids_corner"
-        value={showKids ? "true" : "false"}
-      />
-      <input
-        type="hidden"
-        name="fairness_enabled"
-        value={fairnessEnabled ? "true" : "false"}
-      />
 
       <SaveFeedback state={state} />
       <Button type="submit" size="sm" disabled={pending}>
@@ -944,40 +925,36 @@ function FeedSharingCard({ member }: { member: HouseholdMember }) {
               <span className="mt-0.5 block text-[11px] leading-5 text-muted">
                 One combined post of the tasks you finished, on your schedule.
               </span>
-              {mode === "summary" && (
-                <span className="mt-3 flex flex-wrap items-center gap-2">
-                  <select
-                    name="feed_summary_count"
-                    value={count}
-                    onChange={(event) => setCount(Number(event.target.value))}
-                    className={cn(selectClass, "h-9 w-20 text-[12px]")}
-                    aria-label="Summary frequency"
-                  >
-                    {SUMMARY_COUNTS.map((value) => (
-                      <option key={value} value={value}>
-                        {value}
-                      </option>
-                    ))}
-                  </select>
-                  <span className="text-[11.5px] text-muted">
-                    {count === 1 ? "time" : "times"} per
-                  </span>
-                  <select
-                    name="feed_summary_period"
-                    value={period}
-                    onChange={(event) =>
-                      setPeriod(
-                        event.target.value === "day" ? "day" : "week",
-                      )
-                    }
-                    className={cn(selectClass, "h-9 w-24 text-[12px]")}
-                    aria-label="Summary period"
-                  >
-                    <option value="day">day</option>
-                    <option value="week">week</option>
-                  </select>
+              <span className="mt-3 flex flex-wrap items-center gap-2">
+                <select
+                  name="feed_summary_count"
+                  value={count}
+                  onChange={(event) => setCount(Number(event.target.value))}
+                  className={cn(selectClass, "h-9 w-20 text-[12px]")}
+                  aria-label="Summary frequency"
+                >
+                  {SUMMARY_COUNTS.map((value) => (
+                    <option key={value} value={value}>
+                      {value}
+                    </option>
+                  ))}
+                </select>
+                <span className="text-[11.5px] text-muted">
+                  {count === 1 ? "time" : "times"} per
                 </span>
-              )}
+                <select
+                  name="feed_summary_period"
+                  value={period}
+                  onChange={(event) =>
+                    setPeriod(event.target.value === "day" ? "day" : "week")
+                  }
+                  className={cn(selectClass, "h-9 w-24 text-[12px]")}
+                  aria-label="Summary period"
+                >
+                  <option value="day">day</option>
+                  <option value="week">week</option>
+                </select>
+              </span>
             </span>
           </label>
 
@@ -1008,13 +985,6 @@ function FeedSharingCard({ member }: { member: HouseholdMember }) {
             </span>
           </label>
         </div>
-
-        {mode !== "summary" && (
-          <>
-            <input type="hidden" name="feed_summary_count" value={count} />
-            <input type="hidden" name="feed_summary_period" value={period} />
-          </>
-        )}
 
         <SaveFeedback state={state} />
         <Button type="submit" size="sm" disabled={pending}>
@@ -1143,6 +1113,8 @@ export function SettingsView({
   vacationsReady = false,
   fairnessReady = false,
   initialSharedDevice = false,
+  initialTheme = "system",
+  section = "you",
 }: {
   household: Household;
   member: HouseholdMember;
@@ -1153,11 +1125,12 @@ export function SettingsView({
   vacationsReady?: boolean;
   fairnessReady?: boolean;
   initialSharedDevice?: boolean;
+  initialTheme?: ThemeChoice;
+  section?: (typeof SETTINGS_SECTIONS)[number]["id"];
 }) {
   const admin = isAdmin(member);
   const kids = members.filter((person) => person.role === "child");
   const adults = members.filter((person) => person.role !== "child");
-  const [section, setSection] = useState<(typeof SETTINGS_SECTIONS)[number]["id"]>("you");
 
   return (
     <div className="space-y-4">
@@ -1167,21 +1140,20 @@ export function SettingsView({
         aria-label="Settings sections"
       >
         {SETTINGS_SECTIONS.map((tab) => (
-          <button
+          <Link
             key={tab.id}
-            type="button"
+            href={`/app/settings?section=${tab.id}`}
             role="tab"
             aria-selected={section === tab.id}
-            onClick={() => setSection(tab.id)}
             className={cn(
-              "min-h-11 rounded-[10px] px-3.5 text-[12px] font-semibold transition-colors sm:min-h-9",
+              "inline-flex min-h-11 items-center rounded-[10px] px-3.5 text-[12px] font-semibold transition-colors sm:min-h-9",
               section === tab.id
                 ? "bg-deep text-white shadow-sm"
                 : "text-muted hover:text-deep",
             )}
           >
             {tab.label}
-          </button>
+          </Link>
         ))}
       </div>
 
@@ -1278,7 +1250,7 @@ export function SettingsView({
               </p>
             </div>
           </div>
-          <ThemeControl />
+          <ThemeControl initialChoice={initialTheme} />
         </Card>
         </div>
 

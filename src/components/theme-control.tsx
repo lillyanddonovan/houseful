@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { Check, Monitor, Moon, Sun } from "lucide-react";
 import {
   THEME_CHOICES,
+  THEME_COOKIE_KEY,
   THEME_STORAGE_KEY,
   type ThemeChoice,
 } from "@/lib/theme";
@@ -41,7 +42,7 @@ function applyTheme(choice: ThemeChoice) {
   root.style.colorScheme = dark ? "dark" : "light";
 }
 
-function readChoice(): ThemeChoice {
+function readChoice(fallback: ThemeChoice = "system"): ThemeChoice {
   if (sessionChoice) return sessionChoice;
   try {
     const value = window.localStorage.getItem(THEME_STORAGE_KEY);
@@ -49,13 +50,9 @@ function readChoice(): ThemeChoice {
       return value;
     }
   } catch {
-    // Storage can be blocked; fall through to the in-memory choice.
+    // Storage can be blocked; fall through to the server/in-memory choice.
   }
-  return "system";
-}
-
-function serverChoice(): ThemeChoice {
-  return "system";
+  return fallback;
 }
 
 function subscribe(onChange: () => void) {
@@ -73,8 +70,21 @@ function subscribe(onChange: () => void) {
   };
 }
 
-export function ThemeControl() {
-  const choice = useSyncExternalStore(subscribe, readChoice, serverChoice);
+export function ThemeControl({
+  initialChoice = "system",
+}: {
+  initialChoice?: ThemeChoice;
+}) {
+  const getSnapshot = useCallback(
+    () => readChoice(initialChoice),
+    [initialChoice],
+  );
+  const getServerSnapshot = useCallback(() => initialChoice, [initialChoice]);
+  const choice = useSyncExternalStore(
+    subscribe,
+    getSnapshot,
+    getServerSnapshot,
+  );
 
   // Keep the document in sync with the stored choice (and the OS while on
   // "system"), while the choice itself stays the single source of truth.
@@ -97,13 +107,21 @@ export function ThemeControl() {
     } catch {
       // The in-memory choice still applies for the rest of this visit.
     }
+    try {
+      // eslint-disable-next-line react-hooks/immutability
+      document.cookie = `${THEME_COOKIE_KEY}=${next}; path=/; max-age=${400 * 24 * 60 * 60}; SameSite=Lax`;
+    } catch {
+      // The in-memory choice still applies for the rest of this visit.
+    }
     applyTheme(next);
     window.dispatchEvent(new Event(CHOICE_EVENT));
   };
 
   return (
     <div>
-      <div
+      <form
+        action="/app/theme"
+        method="post"
         role="radiogroup"
         aria-label="Colour theme"
         className="grid grid-cols-3 gap-1.5"
@@ -114,10 +132,15 @@ export function ThemeControl() {
           return (
             <button
               key={option}
-              type="button"
+              type="submit"
+              name="theme"
+              value={option}
               role="radio"
               aria-checked={active}
-              onClick={() => choose(option)}
+              onClick={(event) => {
+                event.preventDefault();
+                choose(option);
+              }}
               className={cn(
                 "relative flex flex-col items-center gap-1.5 rounded-xl border px-2 py-3 text-center transition-all",
                 active
@@ -149,7 +172,7 @@ export function ThemeControl() {
             </button>
           );
         })}
-      </div>
+      </form>
       <p className="mt-2 text-[11px] leading-4 text-muted">
         Saved on this device, so Houseful opens the same way next time.
       </p>

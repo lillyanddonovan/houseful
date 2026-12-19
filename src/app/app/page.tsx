@@ -16,8 +16,23 @@ import { greeting, startOfWeek } from "@/lib/utils";
 
 export const metadata = { title: "Home" };
 
-export default async function AppHomePage() {
-  const { supabase, household, member, members } = await requireHousehold();
+export default async function AppHomePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ view?: string }>;
+}) {
+  const [{ supabase, household, member, members }, params, cookieStore] =
+    await Promise.all([requireHousehold(), searchParams, cookies()]);
+  const sharedDevice =
+    cookieStore.get("houseful_shared_device_mode")?.value === "on";
+  const todoView: "mine" | "all" =
+    params.view === "mine"
+      ? "mine"
+      : params.view === "all"
+        ? "all"
+        : sharedDevice
+          ? "all"
+          : "mine";
   const adults = members.filter((person) => person.role !== "child");
   // "current" = one-time check-in (redoable in Insights), not a weekly prompt.
   const periodKey = "current";
@@ -58,9 +73,6 @@ export default async function AppHomePage() {
   const showCheckinPrompt =
     fairnessEnabled && adults.length >= 2 && member.role !== "child" && !myCheckin;
   const timeZone = headerList.get("x-vercel-ip-timezone");
-  const cookieStore = await cookies();
-  const sharedDevice =
-    cookieStore.get("houseful_shared_device_mode")?.value === "on";
 
   return (
     <div>
@@ -104,6 +116,8 @@ export default async function AppHomePage() {
         inviteCode={household.invite_code}
         earnedPoints={earnedPoints}
         members={members}
+        sharedDevice={sharedDevice}
+        todoView={todoView}
       />
     </div>
   );

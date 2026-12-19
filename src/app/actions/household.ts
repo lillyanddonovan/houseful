@@ -276,12 +276,19 @@ export async function saveDisplayPreferencesAction(
     return { error: "Only household admins can change these settings." };
   }
 
+  const showKidsValue = formData.get("show_kids_corner");
+  const fairnessValue = formData.get("fairness_enabled");
   const parsed = displayPreferencesSchema.safeParse({
-    show_kids_corner: formData.get("show_kids_corner") ?? "true",
+    show_kids_corner: showKidsValue === "true" ? "true" : "false",
     feed_frequency: formData.get("feed_frequency") ?? undefined,
     feed_autopost: formData.get("feed_autopost") ?? undefined,
     feed_autopost_hour: formData.get("feed_autopost_hour") ?? undefined,
-    fairness_enabled: formData.get("fairness_enabled") ?? undefined,
+    fairness_enabled:
+      fairnessValue === "true"
+        ? "true"
+        : fairnessValue === "false"
+          ? "false"
+          : "false",
   });
 
   if (!parsed.success) {

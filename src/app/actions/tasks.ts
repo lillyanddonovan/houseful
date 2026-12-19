@@ -610,7 +610,11 @@ export async function completeTaskAction(
   );
   if (!task) return { error: "That task could not be found." };
   if (task.status === "done") return { success: "Already done." };
-  if (!canCompleteTask(context.member, context.household, task)) {
+  const sharedDeviceAdult = sharedDevice && isAdult(context.member);
+  if (
+    !sharedDeviceAdult &&
+    !canCompleteTask(context.member, context.household, task)
+  ) {
     return { error: "You do not have permission to complete this task." };
   }
 

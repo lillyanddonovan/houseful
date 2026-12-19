@@ -1,6 +1,11 @@
 import type { Metadata, Viewport } from "next";
+import { cookies } from "next/headers";
 import { DM_Sans, Fraunces } from "next/font/google";
-import { themeInitScript } from "@/lib/theme";
+import {
+  isThemeChoice,
+  THEME_COOKIE_KEY,
+  themeInitScript,
+} from "@/lib/theme";
 import "./globals.css";
 
 const dmSans = DM_Sans({
@@ -50,17 +55,30 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
+  const cookieStore = await cookies();
+  const themeCookie = cookieStore.get(THEME_COOKIE_KEY)?.value;
+  const initialTheme = isThemeChoice(themeCookie) ? themeCookie : null;
+  const htmlTheme =
+    initialTheme === "dark"
+      ? "dark"
+      : initialTheme === "light"
+        ? "light"
+        : undefined;
+
   return (
     <html
       lang="en"
+      data-theme={htmlTheme}
       className={`${dmSans.variable} ${fraunces.variable} h-full`}
       suppressHydrationWarning
     >
       <body className="min-h-full bg-canvas text-deep">
-        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+        <script
+          dangerouslySetInnerHTML={{ __html: themeInitScript(initialTheme) }}
+        />
         {children}
       </body>
     </html>

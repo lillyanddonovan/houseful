@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import {
@@ -50,10 +51,10 @@ import {
   canCreateTask,
   canEditTask,
   isAdmin,
+  isAdult,
 } from "@/lib/permissions";
 import type { Household, HouseholdMember, Room, Task } from "@/lib/types";
 import {
-  DEFAULT_TASK_VIEW,
   blockingDependencyTasks,
   cn,
   effectiveDuration,
@@ -103,7 +104,9 @@ function RoomTaskCard({
   const isDone = task.status === "done";
   const heat = taskHeat(task);
   const tone = attentionTone(heat.score);
-  const canCompletePermission = canCompleteTask(currentMember, household, task);
+  const canCompletePermission =
+    canCompleteTask(currentMember, household, task) ||
+    (sharedDeviceMode && isAdult(currentMember));
   const blockingDependencies = blockingDependencyTasks(task, allTasks);
   const dependencyTasks = taskDependencyTasks(task, allTasks);
   const canComplete = canCompletePermission && blockingDependencies.length === 0;
@@ -342,6 +345,8 @@ export function RoomDetailView({
   members,
   household,
   currentMember,
+  sharedDevice = false,
+  todoView = "mine",
 }: {
   room: Room | null;
   tasks: Task[];
@@ -350,9 +355,11 @@ export function RoomDetailView({
   members: HouseholdMember[];
   household: Household;
   currentMember: HouseholdMember;
+  sharedDevice?: boolean;
+  todoView?: TaskVisibilityView;
 }) {
   const householdTasks = allTasks ?? tasks;
-  const { enabled: sharedDeviceMode } = useSharedDeviceMode();
+  const { enabled: sharedDeviceMode } = useSharedDeviceMode(sharedDevice);
   const [modalOpen, setModalOpen] = useState(false);
   const [areaModalOpen, setAreaModalOpen] = useState(false);
   const [editing, setEditing] = useState<Task | undefined>(undefined);
@@ -364,13 +371,7 @@ export function RoomDetailView({
   const [pickerRunning, startPicker] = useTransition();
   const router = useRouter();
   // My Tasks is the default; All Household Tasks is an explicit display filter.
-  const [view, setView] = useState<TaskVisibilityView>(DEFAULT_TASK_VIEW);
-  // On a shared device the area shows everyone's tasks automatically.
-  const visibleTasks = tasksForView(
-    tasks,
-    sharedDeviceMode ? "all" : view,
-    currentMember.id,
-  );
+  const visibleTasks = tasksForView(tasks, todoView, currentMember.id);
   const openTasks = sortByHeat(visibleTasks.filter((task) => task.status !== "done"));
   const doneTasks = visibleTasks.filter((task) => task.status === "done");
   const heat = roomHeat(tasks);
@@ -473,16 +474,24 @@ export function RoomDetailView({
           </ButtonLink>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {sharedDeviceMode ? (
-            <p className="inline-flex items-center rounded-xl border border-line bg-paper px-3 py-2 text-[11px] font-semibold text-secondary-ink">
-              Shared device mode · showing all household tasks
-            </p>
-          ) : (
-            <div className="inline-flex rounded-xl border border-line bg-paper p-0.5" role="tablist" aria-label="Task visibility">
-              <button type="button" role="tab" aria-selected={view === "mine"} onClick={() => setView("mine")} className={cn("min-h-11 rounded-[10px] px-3.5 text-[12px] font-semibold transition-colors sm:min-h-9", view === "mine" ? "bg-deep text-white shadow-sm" : "text-muted hover:text-deep")}>My Tasks</button>
-              <button type="button" role="tab" aria-selected={view === "all"} onClick={() => setView("all")} className={cn("min-h-11 rounded-[10px] px-3.5 text-[12px] font-semibold transition-colors sm:min-h-9", view === "all" ? "bg-deep text-white shadow-sm" : "text-muted hover:text-deep")}>All Household Tasks</button>
-            </div>
-          )}
+          <div className="inline-flex rounded-xl border border-line bg-paper p-0.5" role="tablist" aria-label="Task visibility">
+            <Link
+              href={`/app/areas/${room?.id ?? "whole-house"}?view=mine`}
+              role="tab"
+              aria-selected={todoView === "mine"}
+              className={cn("inline-flex min-h-11 items-center rounded-[10px] px-3.5 text-[12px] font-semibold transition-colors sm:min-h-9", todoView === "mine" ? "bg-deep text-white shadow-sm" : "text-muted hover:text-deep")}
+            >
+              My Tasks
+            </Link>
+            <Link
+              href={`/app/areas/${room?.id ?? "whole-house"}?view=all`}
+              role="tab"
+              aria-selected={todoView === "all"}
+              className={cn("inline-flex min-h-11 items-center rounded-[10px] px-3.5 text-[12px] font-semibold transition-colors sm:min-h-9", todoView === "all" ? "bg-deep text-white shadow-sm" : "text-muted hover:text-deep")}
+            >
+              All Household Tasks
+            </Link>
+          </div>
           {room ? (
             <Button
               type="button"
