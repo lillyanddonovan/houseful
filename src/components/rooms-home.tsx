@@ -84,52 +84,63 @@ function RoomRow({
   const tone = attentionTone(score);
   return (
     <div className="overflow-hidden rounded-2xl border border-line bg-paper shadow-soft transition-colors hover:border-seaglass">
-      <button
-        type="button"
-        onClick={onToggle}
-        aria-expanded={expanded}
-        className="flex w-full items-center justify-between gap-4 px-4 py-3.5 text-left"
-      >
-        <span className="flex min-w-0 flex-1 items-center gap-3">
-          <span
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-wash text-xl"
-            aria-hidden="true"
-          >
-            {emoji}
-          </span>
-          <span className="min-w-0">
-            <span className="block truncate text-[16.5px] font-semibold leading-tight text-deep">
-              {name}
-            </span>
-            <span className="mt-0.5 block truncate text-[11px] text-muted">
-              {openCount === 0
-                ? "Nothing waiting"
-                : `${openCount} ${openCount === 1 ? "task" : "tasks"} left`}
-            </span>
-          </span>
-        </span>
-
-        <span className="flex shrink-0 items-center gap-2">
-          <span className="block w-28 text-right sm:w-36">
-            <AttentionBar score={score} label={`${name} status`} />
+      <div className="flex items-center">
+        <Link
+          href={href}
+          className="flex min-w-0 flex-1 items-center justify-between gap-4 px-4 py-3.5 text-left transition-colors hover:bg-wash/40"
+          aria-label={`Open ${name}`}
+        >
+          <span className="flex min-w-0 flex-1 items-center gap-3">
             <span
-              className={cn(
-                "mt-1 block text-[10.5px] font-medium leading-tight",
-                tone.text,
-              )}
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-wash text-xl"
+              aria-hidden="true"
             >
-              {attentionLabel(score, openCount)}
+              {emoji}
+            </span>
+            <span className="min-w-0">
+              <span className="block truncate text-[16.5px] font-semibold leading-tight text-deep">
+                {name}
+              </span>
+              <span className="mt-0.5 block truncate text-[11px] text-muted">
+                {openCount === 0
+                  ? "Nothing waiting"
+                  : `${openCount} ${openCount === 1 ? "task" : "tasks"} left`}
+              </span>
             </span>
           </span>
+
+          <span className="flex shrink-0 items-center gap-2">
+            <span className="block w-28 text-right sm:w-36">
+              <AttentionBar score={score} label={`${name} status`} />
+              <span
+                className={cn(
+                  "mt-1 block text-[10.5px] font-medium leading-tight",
+                  tone.text,
+                )}
+              >
+                {attentionLabel(score, openCount)}
+              </span>
+            </span>
+          </span>
+        </Link>
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-expanded={expanded}
+          aria-label={
+            expanded ? `Hide tasks in ${name}` : `Show tasks in ${name}`
+          }
+          className="mr-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-muted transition-colors hover:bg-wash hover:text-deep"
+        >
           <ChevronDown
             className={cn(
-              "h-4 w-4 shrink-0 text-muted transition-transform",
+              "h-4 w-4 shrink-0 transition-transform",
               expanded && "rotate-180",
             )}
             aria-hidden="true"
           />
-        </span>
-      </button>
+        </button>
+      </div>
       {expanded && (
         <div className="border-t border-line/70 bg-wash/30 px-4 py-3">
           {tasks.length > 0 ? (

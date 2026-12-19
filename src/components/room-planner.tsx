@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import {
   CheckCircle2,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
   Clock,
   Copy,
@@ -94,7 +95,11 @@ function RoomCard({
   return (
     <Card className="flex flex-col p-4">
       <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-2.5">
+        <Link
+          href={`/app/areas/${room.id}`}
+          className="flex min-w-0 items-center gap-2.5 rounded-xl text-left transition-colors hover:text-teal"
+          aria-label={`Open ${room.name}`}
+        >
           <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-wash text-xl">
             {room.emoji}
           </span>
@@ -107,7 +112,7 @@ function RoomCard({
               {open.length > 0 && ` · ${open.reduce((sum, task) => sum + task.points, 0)} pts`}
             </p>
           </div>
-        </div>
+        </Link>
         <div className="flex shrink-0 items-center gap-2">
           <span className="inline-flex w-14 items-center" title={`Priority score: ${heat.score}/100`}>
             <AttentionBar
@@ -205,6 +210,14 @@ function RoomCard({
           </p>
         )}
       </div>
+
+      <Link
+        href={`/app/areas/${room.id}`}
+        className="mt-2 inline-flex min-h-11 items-center gap-1 text-[11.5px] font-semibold text-teal hover:underline sm:min-h-9"
+      >
+        Open {room.name} tasks
+        <ChevronRight className="h-3 w-3" aria-hidden="true" />
+      </Link>
 
       <div className="mt-3 border-t border-line pt-3">
         {suggestions.length === 0 ? (

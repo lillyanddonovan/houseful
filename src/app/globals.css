@@ -58,12 +58,12 @@
   --color-canvas: #16211f;
   --color-paper: #202c2a;
   --color-mist: #2b3936;
-  --color-seaglass: #4c706d;
+  --color-seaglass: #608b87;
   --color-teal: #8cc4c0;
   --color-deep: #edf4f1;
   --color-strong: #426667;
   --color-muted: #a9bcb8;
-  --color-line: #344744;
+  --color-line: #5f7e7a;
   --color-wash: #24322f;
   --color-clay: #e0a08a;
   --color-gold: #e7c78c;
@@ -84,7 +84,7 @@
  * solid versions used behind white text need a darker fill of their own.
  */
 [data-theme="dark"] .bg-teal {
-  background-color: #4a7478;
+  background-color: #4f7c80;
 }
 
 [data-theme="dark"] .bg-secondary {
@@ -100,11 +100,17 @@
   color: #223a3e;
 }
 
-/*
- * `seaglass` is a surface tint in light mode but a low-contrast text color on
- * the dark filled panels. Inside those panels it needs the lighter tint.
- */
-[data-theme="dark"] .bg-deep .text-seaglass {
+/* Readable seaglass text on light surfaces and dark filled panels. */
+.text-seaglass {
+  color: #4f7b7d;
+}
+
+[data-theme="dark"] .text-seaglass {
+  color: #9cc7c2;
+}
+
+.bg-deep .text-seaglass,
+.bg-strong .text-seaglass {
   color: #edf4f1;
 }
 
@@ -139,13 +145,26 @@
 }
 
 [data-theme="dark"] .bg-\[\#f5eae6\],
-[data-theme="dark"] .bg-\[\#efdcd5\] {
+[data-theme="dark"] .bg-\[\#efdcd5\],
+[data-theme="dark"] .hover\:bg-\[\#f5eae6\]:hover {
   background-color: #33221f;
+}
+
+[data-theme="dark"] .hover\:bg-\[\#efdcd5\]:hover {
+  background-color: #3f2923;
 }
 
 [data-theme="dark"] .bg-\[\#e7f0ef\],
 [data-theme="dark"] .bg-\[\#e5efee\] {
   background-color: #1f3335;
+}
+
+[data-theme="dark"] .bg-\[\#e7f0ef\]\/60 {
+  background-color: rgba(31, 51, 53, 0.6);
+}
+
+[data-theme="dark"] .bg-\[\#fbf7ee\] {
+  background-color: #2a2720;
 }
 
 [data-theme="dark"] .bg-\[\#eef4f3\],
@@ -195,6 +214,18 @@
 [data-theme="dark"] .bg-\[\#f0d29a\],
 [data-theme="dark"] .bg-\[\#d3a35d\] {
   background-color: #8a6a38;
+}
+
+[data-theme="dark"] .bg-\[\#d97845\] {
+  background-color: #9c5734;
+}
+
+[data-theme="dark"] .bg-\[\#7fb08a\] {
+  background-color: #4d8062;
+}
+
+[data-theme="dark"] .bg-\[\#5cc7a3\] {
+  background-color: #3f8e76;
 }
 
 [data-theme="dark"] .bg-\[\#c97e4c\] {
@@ -294,7 +325,8 @@
   border-color: #2f4a4d;
 }
 
-[data-theme="dark"] .border-\[\#d3a35d\] {
+[data-theme="dark"] .border-\[\#d3a35d\],
+[data-theme="dark"] .hover\:border-\[\#d3a35d\]:hover {
   border-color: #6a5530;
 }
 

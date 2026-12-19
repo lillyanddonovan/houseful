@@ -433,10 +433,10 @@ export function Field({
 }
 
 export const inputClass =
-  "h-11 w-full rounded-control border border-line bg-paper px-3.5 text-sm text-deep placeholder:text-muted transition-colors hover:border-seaglass focus:border-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal/40 focus-visible:ring-offset-1";
+  "h-11 w-full rounded-control border border-line bg-paper px-3.5 text-sm text-deep placeholder:text-muted transition-colors hover:border-seaglass focus:border-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal focus-visible:ring-offset-2 focus-visible:ring-offset-paper";
 
 export const textareaClass =
-  "min-h-24 w-full resize-y rounded-control border border-line bg-paper px-3.5 py-3 text-sm leading-6 text-deep placeholder:text-muted transition-colors hover:border-seaglass focus:border-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal/40 focus-visible:ring-offset-1";
+  "min-h-24 w-full resize-y rounded-control border border-line bg-paper px-3.5 py-3 text-sm leading-6 text-deep placeholder:text-muted transition-colors hover:border-seaglass focus:border-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal focus-visible:ring-offset-2 focus-visible:ring-offset-paper";
 
 export const selectClass =
-  "h-11 w-full appearance-none rounded-control border border-line bg-paper px-3.5 text-sm text-deep transition-colors hover:border-seaglass focus:border-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal/40 focus-visible:ring-offset-1";
+  "h-11 w-full appearance-none rounded-control border border-line bg-paper px-3.5 text-sm text-deep transition-colors hover:border-seaglass focus:border-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal focus-visible:ring-offset-2 focus-visible:ring-offset-paper";

@@ -321,7 +321,7 @@ function DisplayPreferences({
             className="peer sr-only"
             aria-label="Show fairness and points"
           />
-          <span className="relative block h-6 w-11 rounded-full bg-seaglass/70 transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-teal/40 peer-focus-visible:ring-offset-1 peer-checked:bg-teal after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow-sm after:transition-all after:content-[''] peer-checked:after:left-[22px]" />
+          <span className="relative block h-6 w-11 rounded-full bg-seaglass/70 transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-teal peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-paper peer-checked:bg-teal after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow-sm after:transition-all after:content-[''] peer-checked:after:left-[22px]" />
         </span>
       </label>
 
@@ -339,7 +339,7 @@ function DisplayPreferences({
               className="peer sr-only"
               aria-label="Show kids’ corner"
             />
-            <span className="relative block h-6 w-11 rounded-full bg-seaglass/70 transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-teal/40 peer-focus-visible:ring-offset-1 peer-checked:bg-teal after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow-sm after:transition-all after:content-[''] peer-checked:after:left-[22px]" />
+            <span className="relative block h-6 w-11 rounded-full bg-seaglass/70 transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-teal peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-paper peer-checked:bg-teal after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow-sm after:transition-all after:content-[''] peer-checked:after:left-[22px]" />
           </span>
         </label>
       ) : (
@@ -1037,7 +1037,7 @@ function SharedDeviceCard({ enabled }: { enabled: boolean }) {
             type="submit"
             role="switch"
             aria-checked={enabled}
-            className="inline-flex min-h-11 min-w-16 shrink-0 items-center justify-center rounded-full px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal/40 focus-visible:ring-offset-1"
+            className="inline-flex min-h-11 min-w-16 shrink-0 items-center justify-center rounded-full px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal focus-visible:ring-offset-2 focus-visible:ring-offset-paper"
             aria-label={
               enabled
                 ? "Turn off shared device mode"
