@@ -13,7 +13,6 @@ import {
   Star,
   X,
 } from "lucide-react";
-import { savePlanWindowAction } from "@/app/actions/household";
 import { rescheduleTaskAction } from "@/app/actions/tasks";
 import { CompletionPicker } from "@/components/completion-picker";
 import { InvitePrompt } from "@/components/invite-prompt";
@@ -213,17 +212,10 @@ export function RoomsHome({
   const [searchOpen, setSearchOpen] = useState(false);
   const [sort, setSort] = useState<SortMode>("attention");
   const [message, setMessage] = useState<string | null>(null);
-  const [savingWindow, startWindowSave] = useTransition();
-  // Show the chosen budget immediately, then let the household record catch up.
-  const [optimisticWindow, setOptimisticWindow] = useState<number | undefined>(
-    undefined,
-  );
   // A stored `null` means "not chosen yet"; the list always needs a concrete
   // window, so fall back to the default rather than an uncapped day.
   const windowMinutes =
-    optimisticWindow ??
-    normalizePlanMinutes(household.plan_minutes) ??
-    DEFAULT_PLAN_MINUTES;
+    normalizePlanMinutes(household.plan_minutes) ?? DEFAULT_PLAN_MINUTES;
   const completion = useTaskCompletion(setMessage);
   const { enabled: sharedDeviceMode } = useSharedDeviceMode();
   const [completingTask, setCompletingTask] = useState<Task | null>(null);
@@ -237,20 +229,6 @@ export function RoomsHome({
   // A shared device is used by everyone, so its Today list automatically shows
   // the whole household's tasks instead of only the signed-in account's.
   const showAllTasks = sharedDeviceMode || todoView === "all";
-
-  const chooseWindow = (minutes: number) => {
-    setMessage(null);
-    setOptimisticWindow(minutes);
-    startWindowSave(async () => {
-      const result = await savePlanWindowAction(minutes);
-      if (result?.error) {
-        setOptimisticWindow(undefined);
-        setMessage(result.error);
-        return;
-      }
-      router.refresh();
-    });
-  };
 
   const weekStart = useMemo(() => startOfWeek(), []);
 
@@ -599,18 +577,22 @@ export function RoomsHome({
             </div>
           )}
 
-          <div className="mt-3 flex flex-wrap items-center gap-1.5">
+          <form
+            action="/app/plan-window"
+            method="post"
+            className="mt-3 flex flex-wrap items-center gap-1.5"
+          >
             <span className="mr-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-secondary-ink">
               Time you have
             </span>
             {PLAN_WINDOW_OPTIONS.map((minutes) => (
               <button
                 key={minutes}
-                type="button"
-                onClick={() => chooseWindow(minutes)}
-                disabled={savingWindow}
+                type="submit"
+                name="minutes"
+                value={minutes}
                 className={cn(
-                  "inline-flex h-11 items-center justify-center rounded-full px-3.5 text-[12px] font-semibold transition-colors disabled:opacity-60 sm:h-9 sm:px-3",
+                  "inline-flex h-11 items-center justify-center rounded-full px-3.5 text-[12px] font-semibold transition-colors sm:h-9 sm:px-3",
                   windowMinutes === minutes
                     ? "bg-secondary text-white"
                     : "border border-secondary/25 bg-paper/70 text-secondary-ink hover:bg-paper",
@@ -620,7 +602,7 @@ export function RoomsHome({
                 I have {minutes}m
               </button>
             ))}
-          </div>
+          </form>
           <p className="mt-1.5 text-[11px] text-secondary-ink">
             The whole house plans {windowMinutes} min a day.
           </p>

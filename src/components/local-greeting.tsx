@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useSharedDeviceMode } from "@/lib/use-shared-device";
 import { firstName } from "@/lib/utils";
 
 function timeOfDayGreeting() {
@@ -18,11 +19,15 @@ function timeOfDayGreeting() {
 export function LocalGreeting({
   name,
   fallback,
+  sharedDevice = false,
 }: {
   name: string;
   fallback: string;
+  sharedDevice?: boolean;
 }) {
   const [value, setValue] = useState(fallback);
+  const { enabled: sharedDeviceMode } = useSharedDeviceMode(sharedDevice);
+  const hideName = sharedDevice || sharedDeviceMode;
 
   useEffect(() => {
     const update = () => setValue(timeOfDayGreeting());
@@ -31,9 +36,5 @@ export function LocalGreeting({
     return () => window.clearInterval(timer);
   }, []);
 
-  return (
-    <>
-      {value}, {firstName(name)}.
-    </>
-  );
+  return <>{hideName ? `${value}.` : `${value}, ${firstName(name)}.`}</>;
 }

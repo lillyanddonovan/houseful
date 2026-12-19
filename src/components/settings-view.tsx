@@ -28,6 +28,7 @@ import {
   removeMemberAction,
   resetHouseholdAction,
   saveDisplayPreferencesAction,
+  saveFeedPreferencesAction,
   saveHouseholdSettingsAction,
   updateMemberRoleAction,
   updateProfileAction,
@@ -37,22 +38,18 @@ import {
   COMPLETE_POLICY_LABELS,
   CREATE_POLICY_LABELS,
   EDIT_POLICY_LABELS,
-  FEED_AUTOPOST_HOURS,
-  FEED_AUTOPOST_LABELS,
-  FEED_FREQUENCY_LABELS,
   KID_EMOJIS,
   ROLE_META,
 } from "@/lib/constants";
-import { feedAutopostLabel } from "@/lib/feed";
 import type {
   CompletePolicy,
   CreatePolicy,
   EditPolicy,
-  FeedAutopost,
-  FeedFrequency,
   Household,
   HouseholdMember,
   HouseholdVacation,
+  MemberFeedShareMode,
+  MemberFeedSummaryPeriod,
 } from "@/lib/types";
 import { hasChildMember, isAdmin } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
@@ -256,31 +253,17 @@ function DisplayPreferences({
   canManage,
   hasKids,
   feedReady,
-  displayReady,
 }: {
   household: Household;
   canManage: boolean;
   hasKids: boolean;
   feedReady: boolean;
-  displayReady: boolean;
 }) {
   const [state, formAction, pending] = useActionState(
     saveDisplayPreferencesAction,
     null,
   );
   const [showKids, setShowKids] = useState(household.show_kids_corner ?? true);
-  const [feedFrequency, setFeedFrequency] = useState<FeedFrequency>(
-    household.feed_frequency ?? "weekly",
-  );
-  const [feedAutopost, setFeedAutopost] = useState<FeedAutopost>(
-    household.feed_autopost ?? "instant",
-  );
-  const [feedHour, setFeedHour] = useState(() => {
-    const hour = household.feed_autopost_hour;
-    return Number.isFinite(hour) && FEED_AUTOPOST_HOURS.includes(hour)
-      ? hour
-      : 18;
-  });
   const [fairnessEnabled, setFairnessEnabled] = useState(
     household.fairness_enabled ?? true,
   );
@@ -293,9 +276,9 @@ function DisplayPreferences({
           Display settings need one more database step.
         </p>
         <p className="mt-1 text-[10.5px] leading-4 text-muted">
-          Recaps and the kids’ corner switch are stored in the feed migration,
-          which has not been applied to this project yet. Everything else keeps
-          working in the meantime.
+          The kids’ corner switch is stored in the feed migration, which has not
+          been applied to this project yet. Everything else keeps working in the
+          meantime.
         </p>
         <ButtonLink href="/setup" variant="secondary" size="sm" className="mt-3">
           Open the setup guide
@@ -307,23 +290,6 @@ function DisplayPreferences({
   if (!canManage) {
     return (
       <div className="space-y-3 text-[12px]">
-        <div className="flex items-center justify-between gap-3 rounded-xl bg-wash px-3.5 py-2.5">
-          <dt className="text-muted">House feed</dt>
-          <dd className="font-medium text-deep">
-            {FEED_FREQUENCY_LABELS[household.feed_frequency] ?? "Not set up yet"}
-          </dd>
-        </div>
-        <div className="flex items-center justify-between gap-3 rounded-xl bg-wash px-3.5 py-2.5">
-          <dt className="text-muted">Finished tasks</dt>
-          <dd className="text-right font-medium text-deep">
-            {displayReady
-              ? feedAutopostLabel(
-                  household.feed_autopost ?? "instant",
-                  household.feed_autopost_hour ?? 18,
-                )
-              : "Needs the latest database update"}
-          </dd>
-        </div>
         <div className="flex items-center justify-between gap-3 rounded-xl bg-wash px-3.5 py-2.5">
           <dt className="text-muted">Fairness &amp; points</dt>
           <dd className="font-medium text-deep">
@@ -344,56 +310,10 @@ function DisplayPreferences({
 
   return (
     <form action={formAction} className="space-y-3">
-      <div className="space-y-2">
-        <InlinePolicySelect
-          name="feed_frequency"
-          label="House feed recaps"
-          value={feedFrequency}
-          onChange={setFeedFrequency}
-          labels={FEED_FREQUENCY_LABELS}
-          options={["daily", "weekly", "off"]}
-        />
-
-        {displayReady ? (
-          <InlinePolicySelect
-            name="feed_autopost"
-            label="Finished tasks on the feed"
-            value={feedAutopost}
-            onChange={setFeedAutopost}
-            labels={FEED_AUTOPOST_LABELS}
-            options={["instant", "daily", "off"]}
-          />
-        ) : (
-          <p className="rounded-xl border border-dashed border-line bg-wash px-3 py-2 text-[10.5px] leading-4 text-muted">
-            Finished-task posts need the newest database migration.
-          </p>
-        )}
-        <input type="hidden" name="feed_autopost_hour" value={feedHour} />
-      </div>
-
-      {displayReady && feedAutopost === "daily" && (
-        <label
-          htmlFor="feed-autopost-hour"
-          className="flex items-center justify-between gap-3 rounded-xl border border-line bg-wash/60 px-3 py-2 text-[11.5px] font-medium text-deep"
-        >
-          Daily update time
-          <select
-            id="feed-autopost-hour"
-            value={feedHour}
-            onChange={(event) => setFeedHour(Number(event.target.value))}
-            className="h-9 rounded-lg border border-line bg-paper px-2 text-[11.5px] font-medium text-deep focus:border-teal focus:outline-none"
-          >
-            {FEED_AUTOPOST_HOURS.map((hour) => (
-              <option key={hour} value={hour}>
-                {String(hour).padStart(2, "0")}:00
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-
       <div className="flex items-center justify-between gap-3 rounded-xl border border-line bg-wash/60 px-3 py-2">
-        <p className="text-[11.5px] font-semibold text-deep">Fairness &amp; points</p>
+        <p className="text-[11.5px] font-semibold text-deep">
+          Fairness &amp; points
+        </p>
         <button
           type="button"
           role="switch"
@@ -925,6 +845,191 @@ function AgreedSplitCard({
   );
 }
 
+const SUMMARY_COUNTS = Array.from({ length: 12 }, (_, index) => index + 1);
+
+function FeedSharingCard({ member }: { member: HouseholdMember }) {
+  const [state, formAction, pending] = useActionState(
+    saveFeedPreferencesAction,
+    null,
+  );
+  const [mode, setMode] = useState<MemberFeedShareMode>(
+    member.feed_share_mode === "summary"
+      ? "summary"
+      : member.feed_share_mode === "off"
+        ? "off"
+        : "items",
+  );
+  const [count, setCount] = useState(() => {
+    const value = member.feed_summary_count ?? 1;
+    return Number.isFinite(value) && value >= 1 && value <= 24
+      ? Math.round(value)
+      : 1;
+  });
+  const [period, setPeriod] = useState<MemberFeedSummaryPeriod>(
+    member.feed_summary_period === "day" ? "day" : "week",
+  );
+  useRefreshOnSave(state);
+
+  return (
+    <Card className="p-5">
+      <div className="mb-4 flex items-center gap-2">
+        <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-mist text-teal">
+          <Rss className="h-4 w-4" />
+        </span>
+        <div>
+          <h2 className="font-display text-xl font-medium tracking-[-0.02em] text-deep">
+            Your feed sharing
+          </h2>
+          <p className="text-[10.5px] text-muted">
+            Choose how your finished tasks show up for the household.
+          </p>
+        </div>
+      </div>
+
+      {member.feed_share_mode === undefined && (
+        <p className="mb-3 rounded-xl border border-dashed border-seaglass bg-wash/70 px-3.5 py-2.5 text-[11px] leading-5 text-muted">
+          Saving per-person feed sharing needs the latest database update. Run
+          the newest Supabase migration to switch it on.
+        </p>
+      )}
+
+      <form action={formAction} className="space-y-3">
+        <div className="space-y-2">
+          <label
+            className={cn(
+              "flex cursor-pointer items-start gap-3 rounded-2xl border p-3 transition-colors",
+              mode === "items"
+                ? "border-teal bg-wash/70"
+                : "border-line bg-paper hover:border-seaglass",
+            )}
+          >
+            <input
+              type="radio"
+              name="feed_share_mode"
+              value="items"
+              checked={mode === "items"}
+              onChange={() => setMode("items")}
+              className="mt-0.5 h-4 w-4 accent-teal"
+            />
+            <span className="min-w-0">
+              <span className="block text-[12.5px] font-semibold text-deep">
+                Share each finished task
+              </span>
+              <span className="mt-0.5 block text-[11px] leading-5 text-muted">
+                Every task credited to you posts to the feed as it happens.
+              </span>
+            </span>
+          </label>
+
+          <label
+            className={cn(
+              "flex cursor-pointer items-start gap-3 rounded-2xl border p-3 transition-colors",
+              mode === "summary"
+                ? "border-teal bg-wash/70"
+                : "border-line bg-paper hover:border-seaglass",
+            )}
+          >
+            <input
+              type="radio"
+              name="feed_share_mode"
+              value="summary"
+              checked={mode === "summary"}
+              onChange={() => setMode("summary")}
+              className="mt-0.5 h-4 w-4 accent-teal"
+            />
+            <span className="min-w-0 flex-1">
+              <span className="block text-[12.5px] font-semibold text-deep">
+                Post a summary of my tasks
+              </span>
+              <span className="mt-0.5 block text-[11px] leading-5 text-muted">
+                One combined post of the tasks you finished, on your schedule.
+              </span>
+              {mode === "summary" && (
+                <span className="mt-3 flex flex-wrap items-center gap-2">
+                  <select
+                    name="feed_summary_count"
+                    value={count}
+                    onChange={(event) => setCount(Number(event.target.value))}
+                    className={cn(selectClass, "h-9 w-20 text-[12px]")}
+                    aria-label="Summary frequency"
+                  >
+                    {SUMMARY_COUNTS.map((value) => (
+                      <option key={value} value={value}>
+                        {value}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="text-[11.5px] text-muted">
+                    {count === 1 ? "time" : "times"} per
+                  </span>
+                  <select
+                    name="feed_summary_period"
+                    value={period}
+                    onChange={(event) =>
+                      setPeriod(
+                        event.target.value === "day" ? "day" : "week",
+                      )
+                    }
+                    className={cn(selectClass, "h-9 w-24 text-[12px]")}
+                    aria-label="Summary period"
+                  >
+                    <option value="day">day</option>
+                    <option value="week">week</option>
+                  </select>
+                </span>
+              )}
+            </span>
+          </label>
+
+          <label
+            className={cn(
+              "flex cursor-pointer items-start gap-3 rounded-2xl border p-3 transition-colors",
+              mode === "off"
+                ? "border-teal bg-wash/70"
+                : "border-line bg-paper hover:border-seaglass",
+            )}
+          >
+            <input
+              type="radio"
+              name="feed_share_mode"
+              value="off"
+              checked={mode === "off"}
+              onChange={() => setMode("off")}
+              className="mt-0.5 h-4 w-4 accent-teal"
+            />
+            <span className="min-w-0">
+              <span className="block text-[12.5px] font-semibold text-deep">
+                Only when I tap Share
+              </span>
+              <span className="mt-0.5 block text-[11px] leading-5 text-muted">
+                Nothing posts automatically. You can still share a finished task
+                from the Feed.
+              </span>
+            </span>
+          </label>
+        </div>
+
+        {mode !== "summary" && (
+          <>
+            <input type="hidden" name="feed_summary_count" value={count} />
+            <input type="hidden" name="feed_summary_period" value={period} />
+          </>
+        )}
+
+        <SaveFeedback state={state} />
+        <Button type="submit" size="sm" disabled={pending}>
+          {pending ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : (
+            <Check className="h-4 w-4" />
+          )}
+          Save feed sharing
+        </Button>
+      </form>
+    </Card>
+  );
+}
+
 function SharedDeviceCard({ enabled }: { enabled: boolean }) {
   const nextValue = enabled ? "off" : "on";
   return (
@@ -1034,7 +1139,6 @@ export function SettingsView({
   members,
   origin,
   feedReady,
-  displayReady,
   vacations = [],
   vacationsReady = false,
   fairnessReady = false,
@@ -1045,7 +1149,6 @@ export function SettingsView({
   members: HouseholdMember[];
   origin: string;
   feedReady: boolean;
-  displayReady: boolean;
   vacations?: HouseholdVacation[];
   vacationsReady?: boolean;
   fairnessReady?: boolean;
@@ -1180,6 +1283,10 @@ export function SettingsView({
         </div>
 
         <div className={section === "you" ? "contents" : "hidden"}>
+          <FeedSharingCard member={member} />
+        </div>
+
+        <div className={section === "you" ? "contents" : "hidden"}>
           <SharedDeviceCard enabled={initialSharedDevice} />
         </div>
 
@@ -1214,10 +1321,10 @@ export function SettingsView({
             </span>
             <div>
               <h2 className="font-display text-xl font-medium tracking-[-0.02em] text-deep">
-                Feed & display
+                Household display
               </h2>
               <p className="text-[10.5px] text-muted">
-                Recaps, and what shows up around the app.
+                Fairness, points, and what shows around the app.
               </p>
             </div>
           </div>
@@ -1226,7 +1333,6 @@ export function SettingsView({
             canManage={admin}
             hasKids={hasChildMember(members)}
             feedReady={feedReady}
-            displayReady={displayReady}
           />
         </Card>
         </div>

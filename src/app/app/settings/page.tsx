@@ -5,7 +5,6 @@ import { PageHeader } from "@/components/ui";
 import { requireHousehold } from "@/lib/auth";
 import { requestOriginFrom } from "@/lib/request-origin";
 import {
-  displayPreferencesReady,
   fairnessSchemaReady,
   feedSchemaReady,
   getHouseholdVacations,
@@ -69,10 +68,9 @@ async function SettingsContent({
         : [],
     }),
   );
-  const [feedReady, displayReady, fairnessReady, headerList, vacationsState] =
+  const [feedReady, fairnessReady, headerList, vacationsState] =
     await Promise.all([
       feedSchemaReady(supabase, household.id),
-      displayPreferencesReady(supabase, household.id),
       fairnessSchemaReady(supabase, household.id),
       headers(),
       vacationsLookup,
@@ -91,7 +89,6 @@ async function SettingsContent({
       members={members}
       origin={origin}
       feedReady={feedReady}
-      displayReady={displayReady}
       vacations={vacations}
       vacationsReady={vacationsReady}
       fairnessReady={fairnessReady}

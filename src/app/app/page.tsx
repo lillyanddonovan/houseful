@@ -1,4 +1,4 @@
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { LocalGreeting } from "@/components/local-greeting";
 import { RoomsHome } from "@/components/rooms-home";
 import { FairnessCheckinCard } from "@/components/fairness-checkin";
@@ -58,6 +58,9 @@ export default async function AppHomePage() {
   const showCheckinPrompt =
     fairnessEnabled && adults.length >= 2 && member.role !== "child" && !myCheckin;
   const timeZone = headerList.get("x-vercel-ip-timezone");
+  const cookieStore = await cookies();
+  const sharedDevice =
+    cookieStore.get("houseful_shared_device_mode")?.value === "on";
 
   return (
     <div>
@@ -67,6 +70,7 @@ export default async function AppHomePage() {
           <LocalGreeting
             name={member.display_name}
             fallback={greeting(timeZone)}
+            sharedDevice={sharedDevice}
           />
         }
       />

@@ -6,6 +6,7 @@ import { z } from "zod";
 import { getActionContext, friendlySupabaseError } from "@/lib/action-context";
 import { recordEvent } from "@/lib/analytics";
 import { getHouseholdTask } from "@/lib/data";
+import { memberFeedMode } from "@/lib/feed";
 import { createClient } from "@/lib/supabase/server";
 import {
   canCompleteForMember,
@@ -753,9 +754,9 @@ export async function completeTaskAction(
   // Feed posting and activation analytics are nice-to-have follow-ups, so
   // they run after the response is sent and never hold up the check-off.
   after(async () => {
-    const feedAutopost = context.household.feed_autopost ?? "instant";
+    const feedMode = memberFeedMode(target, context.household);
     const feedTask =
-      feedAutopost === "instant" && shareToFeed(task.notes)
+      feedMode === "items" && shareToFeed(task.notes)
         ? (async () => {
             try {
               const { data: existing } = await context.supabase

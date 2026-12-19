@@ -23,6 +23,10 @@ export type FeedAutopost = "instant" | "daily" | "off";
 
 export type FeedPostKind = "summary" | "share";
 
+export type MemberFeedShareMode = "items" | "summary" | "off";
+
+export type MemberFeedSummaryPeriod = "day" | "week";
+
 export type FeedHeart = {
   member_id: string;
 };
@@ -111,6 +115,11 @@ export type HouseholdMember = {
   color: string;
   /** Household-defined expected share of responsibility (adults). null = not set. */
   agreed_share_pct?: number | null;
+  /** Per-member feed sharing choice: each finished task, summary, or manual only. */
+  feed_share_mode?: MemberFeedShareMode | null;
+  feed_summary_count?: number | null;
+  feed_summary_period?: MemberFeedSummaryPeriod | null;
+  feed_last_summary_at?: string | null;
   created_at: string;
 };
 

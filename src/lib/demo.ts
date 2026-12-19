@@ -114,6 +114,10 @@ export const DEMO_MEMBERS: HouseholdMember[] = [
     role: "admin",
     emoji: "🌿",
     color: "#628B8D",
+    feed_share_mode: "items",
+    feed_summary_count: 1,
+    feed_summary_period: "week",
+    feed_last_summary_at: null,
     created_at: isoDaysAgo(120),
   },
   {
@@ -124,6 +128,10 @@ export const DEMO_MEMBERS: HouseholdMember[] = [
     role: "adult",
     emoji: "🌞",
     color: "#C49552",
+    feed_share_mode: "summary",
+    feed_summary_count: 2,
+    feed_summary_period: "week",
+    feed_last_summary_at: isoDaysAgo(2, 18),
     created_at: isoDaysAgo(118),
   },
   {
@@ -134,6 +142,10 @@ export const DEMO_MEMBERS: HouseholdMember[] = [
     role: "child",
     emoji: "🍋",
     color: "#B86B55",
+    feed_share_mode: "items",
+    feed_summary_count: 1,
+    feed_summary_period: "week",
+    feed_last_summary_at: null,
     created_at: isoDaysAgo(90),
   },
   {
@@ -144,6 +156,10 @@ export const DEMO_MEMBERS: HouseholdMember[] = [
     role: "child",
     emoji: "🐾",
     color: "#7E9277",
+    feed_share_mode: "items",
+    feed_summary_count: 1,
+    feed_summary_period: "week",
+    feed_last_summary_at: null,
     created_at: isoDaysAgo(90),
   },
 ];

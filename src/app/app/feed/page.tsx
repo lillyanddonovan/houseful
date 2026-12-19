@@ -20,6 +20,9 @@ import {
   ensureFeedAutopost,
   ensureFeedShares,
   ensureFeedSummary,
+  ensureMemberFeedSummaries,
+  memberFeedPreferencesReady,
+  memberFeedShareLabel,
 } from "@/lib/feed";
 
 export const metadata = { title: "Feed" };
@@ -57,9 +60,15 @@ function FeedLoading() {
 
 async function FeedContent() {
   const { supabase, household, member, members } = await requireHousehold();
+  const weekStart = startOfWeek();
+  const feedSince = new Date(
+    weekStart.getTime() - 7 * 86_400_000,
+  ).toISOString();
   const [tasks, rooms, feedReady, headerList, pointTotals] = await Promise.all([
     getHouseholdTasks(supabase, household.id, {
-      doneSince: startOfWeek().toISOString(),
+      // Personal summaries can look back a full week between runs; weekly
+      // leaderboard/split figures still filter to the current week below.
+      doneSince: feedSince,
     }),
     getHouseholdRooms(supabase, household.id),
     feedSchemaReady(supabase, household.id),
@@ -126,12 +135,17 @@ async function FeedContent() {
   }
 
   const timeZone = headerList.get("x-vercel-ip-timezone");
-  // Recaps and backfill run after the response so opening the Feed is quick.
+  const perMemberFeedReady = memberFeedPreferencesReady(members);
+  // Sharing and summaries run after the response so opening the Feed is quick.
   after(async () => {
     await Promise.all([
-      ensureFeedAutopost(supabase, household, members, tasks, timeZone),
-      ensureFeedSummary(supabase, household, members, tasks),
       ensureFeedShares(supabase, household, tasks, members),
+      ...(perMemberFeedReady
+        ? [ensureMemberFeedSummaries(supabase, household, members, tasks)]
+        : [
+            ensureFeedAutopost(supabase, household, members, tasks, timeZone),
+            ensureFeedSummary(supabase, household, members, tasks),
+          ]),
     ]);
   });
 
@@ -159,7 +173,7 @@ async function FeedContent() {
         tasks={tasks}
         rooms={rooms}
         shareable={shareable}
-        feedFrequency={household.feed_frequency}
+        feedShareLabel={memberFeedShareLabel(member, household)}
         allTimeTotals={allTimeTotals}
       />
     </div>

@@ -30,9 +30,9 @@ function Panel({
   children: React.ReactNode;
 }) {
   return embedded ? (
-    <div>{children}</div>
+    <div className="min-w-0">{children}</div>
   ) : (
-    <Card className="p-4">{children}</Card>
+    <Card className="min-w-0 p-4">{children}</Card>
   );
 }
 
@@ -119,8 +119,8 @@ export function Leaderboard({
 
   return (
     <Panel embedded={embedded}>
-      <div className="flex items-center justify-between gap-2">
-        <div>
+      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+        <div className="min-w-[8.5rem] flex-1">
           <h2 className="font-display text-lg font-medium tracking-[-0.02em] text-deep">
             Contribution
           </h2>
@@ -128,7 +128,7 @@ export function Leaderboard({
             Points go to whoever finishes the task.
           </p>
         </div>
-        <div className="flex rounded-full bg-wash p-0.5">
+        <div className="flex max-w-full shrink-0 items-center rounded-full bg-wash p-0.5">
           {(
             [
               ["week", "This week"],
@@ -140,7 +140,7 @@ export function Leaderboard({
               type="button"
               onClick={() => setPeriod(value)}
               className={cn(
-                "inline-flex min-h-11 items-center rounded-full px-3.5 text-[11.5px] font-semibold transition-colors sm:min-h-9",
+                "inline-flex min-h-11 shrink-0 items-center justify-center whitespace-nowrap rounded-full px-3 text-[11.5px] font-semibold transition-colors sm:min-h-9 sm:px-3.5",
                 period === value
                   ? "bg-paper text-deep shadow-sm"
                   : "text-muted hover:text-deep",
@@ -250,13 +250,13 @@ export function FairShareSummary({
 
   return (
     <Panel embedded={embedded}>
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="font-display text-lg font-medium tracking-[-0.02em] text-deep">
+      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
+        <h2 className="min-w-[10rem] flex-1 font-display text-lg font-medium tracking-[-0.02em] text-deep">
           This week at a glance
         </h2>
         <Link
           href="/app/insights"
-          className="inline-flex min-h-11 items-center gap-1 text-[11.5px] font-semibold text-teal hover:underline sm:min-h-8"
+          className="inline-flex min-h-11 shrink-0 items-center gap-1 whitespace-nowrap text-[11.5px] font-semibold text-teal hover:underline sm:min-h-8"
         >
           Full picture
           <ArrowUpRight className="h-3 w-3" />

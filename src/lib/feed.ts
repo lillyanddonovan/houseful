@@ -1,9 +1,84 @@
-import type { Household, HouseholdMember, Task } from "@/lib/types";
+import type {
+  Household,
+  HouseholdMember,
+  MemberFeedShareMode,
+  Task,
+} from "@/lib/types";
 import type { HouseholdContext } from "@/lib/auth";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { shareToFeed, sortByHeat } from "@/lib/utils";
 
 const DAY_MS = 86_400_000;
+
+/**
+ * Resolve a member's feed sharing choice, falling back to the old household
+ * settings before the per-member preference migration has been applied.
+ */
+export function memberFeedMode(
+  member:
+    | Partial<Pick<HouseholdMember, "feed_share_mode">>
+    | null
+    | undefined,
+  household?: Pick<Household, "feed_autopost"> | null,
+): MemberFeedShareMode {
+  const explicit = member?.feed_share_mode;
+  if (explicit === "items" || explicit === "summary" || explicit === "off") {
+    return explicit;
+  }
+  const legacy = household?.feed_autopost ?? "instant";
+  if (legacy === "instant") return "items";
+  if (legacy === "off") return "off";
+  // Legacy daily household digests are handled by ensureFeedAutopost until the
+  // per-member preferences migration is applied.
+  return "off";
+}
+
+export function memberFeedPreferencesReady(members: HouseholdMember[]) {
+  return members.some(
+    (member) => member.feed_share_mode !== undefined,
+  );
+}
+
+export function memberFeedShareLabel(
+  member: HouseholdMember,
+  household?: Pick<Household, "feed_autopost"> | null,
+) {
+  const mode = memberFeedMode(member, household);
+  if (mode === "items") {
+    return "Sharing each finished task to the feed";
+  }
+  if (mode === "summary") {
+    const count = Math.min(
+      24,
+      Math.max(1, Math.round(member.feed_summary_count ?? 1)),
+    );
+    const period = member.feed_summary_period === "day" ? "day" : "week";
+    return `Posting a summary ${count} ${count === 1 ? "time" : "times"} a ${period}`;
+  }
+  return "Only sharing when you tap Share on a finished task";
+}
+
+export function memberSummaryIntervalMs(member: HouseholdMember) {
+  const count = Math.min(
+    24,
+    Math.max(1, Math.round(member.feed_summary_count ?? 1)),
+  );
+  const base = member.feed_summary_period === "day" ? DAY_MS : 7 * DAY_MS;
+  return base / count;
+}
+
+export function memberSummaryIsDue(
+  member: HouseholdMember,
+  household: Pick<Household, "feed_autopost"> | null | undefined,
+  now = new Date(),
+) {
+  if (memberFeedMode(member, household) !== "summary") return false;
+  if (!member.feed_last_summary_at) return true;
+  return (
+    now.getTime() - new Date(member.feed_last_summary_at).getTime() >=
+    memberSummaryIntervalMs(member)
+  );
+}
 
 export function feedIntervalMs(frequency: Household["feed_frequency"]) {
   return frequency === "daily" ? DAY_MS : frequency === "weekly" ? 7 * DAY_MS : 0;
@@ -309,6 +384,120 @@ export async function ensureFeedAutopost(
   await supabase.rpc("mark_feed_autoposted");
 }
 
+type MemberSummaryInput = {
+  household: Household;
+  member: HouseholdMember;
+  tasks: Task[];
+  since: string | null;
+};
+
+export function buildMemberFeedSummary({
+  household,
+  member,
+  tasks,
+  since,
+}: MemberSummaryInput) {
+  const sinceTime = since ? new Date(since).getTime() : 0;
+  const done = tasks
+    .filter(
+      (task) =>
+        task.status === "done" &&
+        task.completed_by === member.id &&
+        task.completed_at &&
+        new Date(task.completed_at).getTime() >= sinceTime,
+    )
+    .sort((a, b) =>
+      (b.completed_at ?? "").localeCompare(a.completed_at ?? ""),
+    );
+
+  if (done.length === 0) return null;
+
+  const name = member.display_name;
+  const points = done.reduce((sum, task) => sum + task.points, 0);
+  const titles = done.map((task) => task.title);
+  const shownTitles =
+    titles.length > 5
+      ? `${titles.slice(0, 5).join(", ")} and ${titles.length - 5} more`
+      : titles.join(", ");
+  const lines = [
+    `${name} finished ${done.length} task${done.length === 1 ? "" : "s"} (${points} pts): ${shownTitles}.`,
+  ];
+
+  const openAssigned = sortByHeat(
+    tasks.filter(
+      (task) =>
+        task.status !== "done" &&
+        task.assignees.some((assignee) => assignee.id === member.id),
+    ),
+  ).slice(0, 3);
+  if (openAssigned.length > 0) {
+    lines.push(
+      `Still on ${name}'s list: ${openAssigned
+        .map((task) => `${task.title}${task.room ? ` (${task.room.name})` : ""}`)
+        .join("; ")}.`,
+    );
+  } else {
+    lines.push(`Nothing else is open on ${name}'s list right now.`);
+  }
+
+  const period =
+    member.feed_summary_period === "day" ? "Today" : "This week";
+  return {
+    title: `${period} for ${name} at ${household.name}`,
+    body: lines.join("\n"),
+  };
+}
+
+/**
+ * Writes each member's personal summary once their chosen interval has passed.
+ * Members who chose individual sharing or manual sharing are left alone, and
+ * an empty period is skipped (but marked) so an inactive list doesn't post
+ * noise to the feed.
+ */
+export async function ensureMemberFeedSummaries(
+  supabase: HouseholdContext["supabase"],
+  household: Household,
+  members: HouseholdMember[],
+  tasks: Task[],
+) {
+  if (!isSupabaseConfigured() || !supabase) return;
+  if (!memberFeedPreferencesReady(members)) return;
+
+  const now = new Date();
+  for (const member of members) {
+    if (memberFeedMode(member, household) !== "summary") continue;
+    if (!memberSummaryIsDue(member, household, now)) continue;
+
+    const interval = memberSummaryIntervalMs(member);
+    const since =
+      member.feed_last_summary_at ??
+      new Date(now.getTime() - interval).toISOString();
+    const summary = buildMemberFeedSummary({
+      household,
+      member,
+      tasks,
+      since,
+    });
+
+    if (summary) {
+      const { error } = await supabase.from("feed_posts").insert({
+        household_id: household.id,
+        member_id: member.id,
+        kind: "summary",
+        title: summary.title,
+        body: summary.body,
+        task_id: null,
+        created_by: null,
+      });
+      if (error) continue;
+    }
+
+    await supabase.rpc("mark_feed_member_summary", {
+      p_member_id: member.id,
+    });
+  }
+}
+
 /**
  * Makes sure finished jobs show up on the feed. The completion action writes a
  * share post immediately, but older completions (and jobs finished while the
@@ -323,10 +512,13 @@ export async function ensureFeedShares(
   members: HouseholdMember[],
 ) {
   if (!isSupabaseConfigured() || !supabase) return;
-  // Instant posting is the only mode that creates one post per finished job.
-  // Missing values come from a database that has not run the auto-post
-  // migration yet; behave like the original instant default there.
-  if ((household.feed_autopost ?? "instant") !== "instant") return;
+  const perMemberReady = memberFeedPreferencesReady(members);
+  // Before per-member preferences, instant posting was the only mode that
+  // created one post per finished job. Keep that fallback until the migration
+  // is applied.
+  if (!perMemberReady && (household.feed_autopost ?? "instant") !== "instant") {
+    return;
+  }
 
   const householdId = household.id;
   const done = tasks
@@ -382,6 +574,8 @@ export async function ensureFeedShares(
     if (!creditedId) continue;
 
     const credited = membersById.get(creditedId);
+    if (perMemberReady && !credited) continue;
+    if (memberFeedMode(credited, household) !== "items") continue;
     const name = credited?.display_name ?? "Someone";
     rows.push({
       household_id: householdId,

@@ -48,13 +48,21 @@ const displayPreferencesSchema = z.object({
   show_kids_corner: z
     .enum(["true", "false"])
     .transform((value) => value === "true"),
-  feed_frequency: z.enum(["daily", "weekly", "off"]),
+  // Feed sharing is now per member; these remain optional so older payloads
+  // still save without breaking.
+  feed_frequency: z.enum(["daily", "weekly", "off"]).optional(),
   feed_autopost: z.enum(["instant", "daily", "off"]).optional(),
   feed_autopost_hour: z.coerce.number().int().min(0).max(23).optional(),
   fairness_enabled: z
     .enum(["true", "false"])
     .optional()
     .transform((value) => (value === undefined ? undefined : value === "true")),
+});
+
+const feedPreferencesSchema = z.object({
+  feed_share_mode: z.enum(["items", "summary", "off"]),
+  feed_summary_count: z.coerce.number().int().min(1).max(24).default(1),
+  feed_summary_period: z.enum(["day", "week"]).default("week"),
 });
 
 const planMinutesSchema = z.union([
@@ -270,7 +278,7 @@ export async function saveDisplayPreferencesAction(
 
   const parsed = displayPreferencesSchema.safeParse({
     show_kids_corner: formData.get("show_kids_corner") ?? "true",
-    feed_frequency: formData.get("feed_frequency") ?? "weekly",
+    feed_frequency: formData.get("feed_frequency") ?? undefined,
     feed_autopost: formData.get("feed_autopost") ?? undefined,
     feed_autopost_hour: formData.get("feed_autopost_hour") ?? undefined,
     fairness_enabled: formData.get("fairness_enabled") ?? undefined,
@@ -284,7 +292,9 @@ export async function saveDisplayPreferencesAction(
   // only include those fields when the form actually sent them.
   const update = {
     show_kids_corner: parsed.data.show_kids_corner,
-    feed_frequency: parsed.data.feed_frequency,
+    ...(parsed.data.feed_frequency
+      ? { feed_frequency: parsed.data.feed_frequency }
+      : {}),
     ...(parsed.data.feed_autopost
       ? {
           feed_autopost: parsed.data.feed_autopost,
@@ -311,7 +321,9 @@ export async function saveDisplayPreferencesAction(
         .from("households")
         .update({
           show_kids_corner: parsed.data.show_kids_corner,
-          feed_frequency: parsed.data.feed_frequency,
+          ...(parsed.data.feed_frequency
+            ? { feed_frequency: parsed.data.feed_frequency }
+            : {}),
         })
         .eq("id", context.household.id)
         .select("id")
@@ -341,6 +353,41 @@ export async function saveDisplayPreferencesAction(
 
   revalidatePath("/app", "layout");
   return { success: "Display settings saved." };
+}
+
+export async function saveFeedPreferencesAction(
+  _previousState: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const context = await getActionContext();
+  if ("error" in context) return { error: context.error };
+
+  const parsed = feedPreferencesSchema.safeParse({
+    feed_share_mode: formData.get("feed_share_mode"),
+    feed_summary_count: formData.get("feed_summary_count") ?? 1,
+    feed_summary_period: formData.get("feed_summary_period") ?? "week",
+  });
+  if (!parsed.success) {
+    return { error: "Check your feed sharing settings." };
+  }
+
+  const { error } = await context.supabase.rpc("update_my_feed_preferences", {
+    p_share_mode: parsed.data.feed_share_mode,
+    p_summary_count: parsed.data.feed_summary_count,
+    p_summary_period: parsed.data.feed_summary_period,
+  });
+  if (error) {
+    if (isMissingSchemaError(error) || error.code === "42883") {
+      return {
+        error:
+          "Feed sharing preferences need the latest database update. Run the newest Supabase migration in the SQL editor, then try again.",
+      };
+    }
+    return { error: friendlySupabaseError(error.message) };
+  }
+
+  revalidatePath("/app", "layout");
+  return { success: "Feed sharing preferences saved." };
 }
 
 /**

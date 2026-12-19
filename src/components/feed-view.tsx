@@ -5,9 +5,7 @@ import { Heart, Loader2, Rss, Share2, Sparkles } from "lucide-react";
 import { shareTaskAction, toggleHeartAction } from "@/app/actions/feed";
 import { FairShareSummary, Leaderboard } from "@/components/leaderboard";
 import { Avatar, Badge, Button, Card, EmptyState } from "@/components/ui";
-import { feedFrequencyLabel } from "@/lib/feed";
 import type {
-  FeedFrequency,
   FeedPost,
   HouseholdMember,
   Room,
@@ -76,7 +74,7 @@ function FeedPostCard({
             {post.kind === "summary" && (
               <Badge className="bg-mist text-[10.5px] text-teal">
                 <Sparkles className="h-2.5 w-2.5" />
-                Houseful recap
+                {post.member ? "Task summary" : "Houseful recap"}
               </Badge>
             )}
             <span className="text-[11px] text-muted">
@@ -159,7 +157,7 @@ export function FeedView({
   tasks,
   rooms,
   shareable,
-  feedFrequency,
+  feedShareLabel,
   allTimeTotals,
 }: {
   posts: FeedPost[];
@@ -168,12 +166,12 @@ export function FeedView({
   tasks: Task[];
   rooms: Room[];
   shareable: Task[];
-  feedFrequency: FeedFrequency;
+  feedShareLabel: string;
   allTimeTotals?: Record<string, { points: number; count: number }>;
 }) {
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,0.65fr)]">
-      <div className="space-y-3">
+      <div className="min-w-0 space-y-3">
         {posts.length === 0 ? (
           <Card className="p-5">
             <EmptyState
@@ -188,8 +186,8 @@ export function FeedView({
         )}
       </div>
 
-      <div className="space-y-4">
-        <Card className="space-y-4 p-4">
+      <div className="min-w-0 space-y-4">
+        <Card className="min-w-0 space-y-4 p-4">
           <Leaderboard
             members={members}
             tasks={tasks}
@@ -207,7 +205,7 @@ export function FeedView({
           />
         </Card>
 
-        <Card className="p-4">
+        <Card className="min-w-0 p-4">
           <div className="flex items-center gap-2">
             <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-mist text-teal">
               <Share2 className="h-4 w-4" />
@@ -232,8 +230,8 @@ export function FeedView({
             )}
           </div>
           <p className="mt-3 border-t border-line pt-3 text-[10.5px] leading-4 text-muted">
-            {feedFrequencyLabel(feedFrequency)}. Recaps appear here when due;
-            admins can change this in Settings.
+            Your feed sharing: {feedShareLabel.toLowerCase()}. Change this in
+            Settings → You &amp; people.
           </p>
         </Card>
       </div>
