@@ -1155,261 +1155,255 @@ export function SettingsView({
         ))}
       </nav>
 
-      <div className="grid items-start gap-5 lg:grid-cols-2">
-      <div className="contents">
-        <div className={section === "you" ? "contents" : "hidden"}>
-        <Card className="p-5">
-          <div className="mb-4 flex items-center gap-2">
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-mist text-teal">
-              <Sparkles className="h-4 w-4" />
-            </span>
-            <div>
-              <h2 className="font-display text-xl font-medium tracking-[-0.02em] text-deep">
-                Your profile
-              </h2>
-              <p className="text-[10.5px] text-muted">
-                How you show up around the house.
-              </p>
-            </div>
-          </div>
-          <ProfileForm member={member} />
-        </Card>
-        </div>
-
-        <div className={section === "you" ? "contents" : "hidden"}>
-        <Card className="p-5">
-          <div className="mb-4 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-mist text-teal">
-                <Users className="h-4 w-4" />
-              </span>
-              <div>
-                <h2 className="font-display text-xl font-medium tracking-[-0.02em] text-deep">
-                  People
-                </h2>
-                <p className="text-[10.5px] text-muted">
-                  {adults.length} grown-ups · {kids.length}{" "}
-                  {kids.length === 1 ? "kid" : "kids"}
-                </p>
-              </div>
-            </div>
-            {!admin && (
-              <Badge className="bg-mist text-muted">
-                <Lock className="h-3 w-3" /> view only
-              </Badge>
-            )}
-          </div>
-
-          <div className="space-y-2">
-            {members.map((person) => (
-              <MemberRow
-                key={person.id}
-                member={person}
-                viewer={member}
-                isYou={person.id === member.id}
-              />
-            ))}
-          </div>
-
-          {admin && (
-            <div className="mt-5 rounded-2xl border border-dashed border-seaglass bg-wash/70 p-4">
-              <div className="mb-3 flex items-center gap-2">
-                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-paper text-[#7c6744]">
-                  <Sparkles className="h-3.5 w-3.5" />
+      {section === "you" && (
+        <div className="grid items-start gap-5 lg:grid-cols-2">
+          <div className="min-w-0 space-y-5">
+            <Card className="p-5">
+              <div className="mb-4 flex items-center gap-2">
+                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-mist text-teal">
+                  <Sparkles className="h-4 w-4" />
                 </span>
                 <div>
-                  <p className="text-[12.5px] font-semibold text-deep">
-                    Add a kid profile
-                  </p>
-                  <p className="text-[10px] text-muted">
-                    No separate login needed.
+                  <h2 className="font-display text-xl font-medium tracking-[-0.02em] text-deep">
+                    Your profile
+                  </h2>
+                  <p className="text-[10.5px] text-muted">
+                    How you show up around the house.
                   </p>
                 </div>
               </div>
-              <AddChildForm />
-            </div>
-          )}
-        </Card>
+              <ProfileForm member={member} />
+            </Card>
+
+            <Card className="p-5">
+              <div className="mb-4 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-mist text-teal">
+                    <Users className="h-4 w-4" />
+                  </span>
+                  <div>
+                    <h2 className="font-display text-xl font-medium tracking-[-0.02em] text-deep">
+                      People
+                    </h2>
+                    <p className="text-[10.5px] text-muted">
+                      {adults.length} grown-ups · {kids.length}{" "}
+                      {kids.length === 1 ? "kid" : "kids"}
+                    </p>
+                  </div>
+                </div>
+                {!admin && (
+                  <Badge className="bg-mist text-muted">
+                    <Lock className="h-3 w-3" /> view only
+                  </Badge>
+                )}
+              </div>
+
+              <div className="space-y-2">
+                {members.map((person) => (
+                  <MemberRow
+                    key={person.id}
+                    member={person}
+                    viewer={member}
+                    isYou={person.id === member.id}
+                  />
+                ))}
+              </div>
+
+              {admin && (
+                <div className="mt-5 rounded-2xl border border-dashed border-seaglass bg-wash/70 p-4">
+                  <div className="mb-3 flex items-center gap-2">
+                    <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-paper text-[#7c6744]">
+                      <Sparkles className="h-3.5 w-3.5" />
+                    </span>
+                    <div>
+                      <p className="text-[12.5px] font-semibold text-deep">
+                        Add a kid profile
+                      </p>
+                      <p className="text-[10px] text-muted">
+                        No separate login needed.
+                      </p>
+                    </div>
+                  </div>
+                  <AddChildForm />
+                </div>
+              )}
+            </Card>
+          </div>
+
+          <div className="min-w-0 space-y-5">
+            <Card className="p-5">
+              <div className="mb-4 flex items-center gap-2">
+                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-mist text-teal">
+                  <Palette className="h-4 w-4" />
+                </span>
+                <div>
+                  <h2 className="font-display text-xl font-medium tracking-[-0.02em] text-deep">
+                    Appearance
+                  </h2>
+                  <p className="text-[10.5px] text-muted">
+                    Light, dark, or whatever this device is doing.
+                  </p>
+                </div>
+              </div>
+              <ThemeControl initialChoice={initialTheme} />
+            </Card>
+
+            <FeedSharingCard member={member} />
+            <SharedDeviceCard enabled={initialSharedDevice} />
+            <DeviceAccountCard member={member} />
+          </div>
         </div>
+      )}
 
+      {section === "household" && (
+        <div className="grid items-start gap-5 lg:grid-cols-2">
+          <div className="min-w-0 space-y-5">
+            <Card className="p-5">
+              <div className="mb-4 flex items-center gap-2">
+                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-mist text-teal">
+                  <Settings2 className="h-4 w-4" />
+                </span>
+                <div>
+                  <h2 className="font-display text-xl font-medium tracking-[-0.02em] text-deep">
+                    Household rules
+                  </h2>
+                  <p className="text-[10.5px] text-muted">
+                    Who can add, change and finish tasks.
+                  </p>
+                </div>
+              </div>
+              <HouseholdRules household={household} canManage={admin} />
+            </Card>
 
-        <div className={section === "you" ? "contents" : "hidden"}>
-        <Card className="p-5">
-          <div className="mb-4 flex items-center gap-2">
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-mist text-teal">
-              <Palette className="h-4 w-4" />
-            </span>
-            <div>
-              <h2 className="font-display text-xl font-medium tracking-[-0.02em] text-deep">
-                Appearance
-              </h2>
-              <p className="text-[10.5px] text-muted">
-                Light, dark, or whatever this device is doing.
+            <Card className="p-5">
+              <div className="mb-4 flex items-center gap-2">
+                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-mist text-teal">
+                  <Rss className="h-4 w-4" />
+                </span>
+                <div>
+                  <h2 className="font-display text-xl font-medium tracking-[-0.02em] text-deep">
+                    Household display
+                  </h2>
+                  <p className="text-[10.5px] text-muted">
+                    Fairness, points, and what shows around the app.
+                  </p>
+                </div>
+              </div>
+              <DisplayPreferences
+                household={household}
+                canManage={admin}
+                hasKids={hasChildMember(members)}
+                feedReady={feedReady}
+              />
+            </Card>
+          </div>
+
+          <div className="min-w-0 space-y-5">
+            <Card className="p-5">
+              <div className="mb-4 flex items-center gap-2">
+                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-mist text-teal">
+                  <CalendarDays className="h-4 w-4" />
+                </span>
+                <div>
+                  <h2 className="font-display text-xl font-medium tracking-[-0.02em] text-deep">
+                    Time away
+                  </h2>
+                  <p className="text-[10.5px] text-muted">
+                    Pause the rhythm for a trip or a quiet week.
+                  </p>
+                </div>
+              </div>
+              <TimeAwayCard
+                vacations={vacations}
+                members={members}
+                canManage={admin}
+                ready={vacationsReady}
+              />
+            </Card>
+
+            <Card className="p-5">
+              <div className="mb-3 flex items-center gap-2">
+                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-mist text-teal">
+                  <LayoutGrid className="h-4 w-4" />
+                </span>
+                <div>
+                  <h2 className="font-display text-xl font-medium tracking-[-0.02em] text-deep">
+                    Areas setup
+                  </h2>
+                  <p className="text-[10.5px] text-muted">
+                    Add areas and layer in more tasks.
+                  </p>
+                </div>
+              </div>
+              <p className="text-[11.5px] leading-5 text-muted">
+                The setup wizard stays available after onboarding. Use it to map
+                new areas, rename areas, and pull in the next wave of suggested
+                tasks.
               </p>
-            </div>
+              <ButtonLink
+                href="/app/setup"
+                variant="secondary"
+                size="sm"
+                className="mt-3"
+              >
+                Open area setup
+                <ArrowUpRight className="h-3.5 w-3.5" />
+              </ButtonLink>
+            </Card>
           </div>
-          <ThemeControl initialChoice={initialTheme} />
-        </Card>
         </div>
+      )}
 
-        <div className={section === "you" ? "contents" : "hidden"}>
-          <FeedSharingCard member={member} />
-        </div>
-
-        <div className={section === "you" ? "contents" : "hidden"}>
-          <SharedDeviceCard enabled={initialSharedDevice} />
-        </div>
-
-        <div className={section === "you" ? "contents" : "hidden"}>
-          <DeviceAccountCard member={member} />
-        </div>
-
-        <div className={section === "household" ? "contents" : "hidden"}>
-        <Card className="p-5">
-          <div className="mb-4 flex items-center gap-2">
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-mist text-teal">
-              <Settings2 className="h-4 w-4" />
-            </span>
-            <div>
-              <h2 className="font-display text-xl font-medium tracking-[-0.02em] text-deep">
-                Household rules
-              </h2>
-              <p className="text-[10.5px] text-muted">
-                Who can add, change and finish tasks.
-              </p>
-            </div>
+      {section === "fairness" && (
+        <div className="grid items-start gap-5 lg:grid-cols-2">
+          <div className="min-w-0 space-y-5">
+            <Card className="p-5">
+              <div className="mb-4 flex items-center gap-2">
+                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-mist text-teal">
+                  <Scale className="h-4 w-4" />
+                </span>
+                <div>
+                  <h2 className="font-display text-xl font-medium tracking-[-0.02em] text-deep">
+                    Agreed split
+                  </h2>
+                  <p className="text-[10.5px] text-muted">
+                    What feels fair for your household, in your own words (and
+                    numbers).
+                  </p>
+                </div>
+              </div>
+              <AgreedSplitCard
+                members={members}
+                canManage={admin}
+                fairnessReady={fairnessReady}
+              />
+            </Card>
           </div>
-          <HouseholdRules household={household} canManage={admin} />
-        </Card>
-        </div>
 
-        <div className={section === "household" ? "contents" : "hidden"}>
-        <Card className="p-5">
-          <div className="mb-4 flex items-center gap-2">
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-mist text-teal">
-              <Rss className="h-4 w-4" />
-            </span>
-            <div>
-              <h2 className="font-display text-xl font-medium tracking-[-0.02em] text-deep">
-                Household display
-              </h2>
-              <p className="text-[10.5px] text-muted">
-                Fairness, points, and what shows around the app.
-              </p>
-            </div>
+          <div className="min-w-0 space-y-5">
+            <Card className="overflow-hidden border-0 bg-deep p-5 text-white">
+              <div className="mb-3 flex items-center gap-2">
+                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/10 text-seaglass">
+                  <UserPlus className="h-4 w-4" />
+                </span>
+                <div>
+                  <h2 className="font-display text-xl font-medium tracking-[-0.02em]">
+                    Invite someone
+                  </h2>
+                  <p className="text-[10.5px] text-white/80">
+                    Grow the household when you are ready.
+                  </p>
+                </div>
+              </div>
+              <div className="[&_p]:text-white [&_.font-mono]:text-white [&_.rounded-xl]:border-white/10 [&_.rounded-xl]:bg-black/20 [&_button]:bg-white [&_button]:text-[#223a3e] [&_button:hover]:bg-[#eaf0f0]">
+                <InviteCard household={household} origin={origin} />
+              </div>
+            </Card>
+
+            {isAdmin(member) && <DangerZone household={household} />}
           </div>
-          <DisplayPreferences
-            household={household}
-            canManage={admin}
-            hasKids={hasChildMember(members)}
-            feedReady={feedReady}
-          />
-        </Card>
         </div>
-      </div>
-
-      <div className="contents">
-        <div className={section === "fairness" ? "contents" : "hidden"}>
-        <Card className="p-5">
-          <div className="mb-4 flex items-center gap-2">
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-mist text-teal">
-              <Scale className="h-4 w-4" />
-            </span>
-            <div>
-              <h2 className="font-display text-xl font-medium tracking-[-0.02em] text-deep">
-                Agreed split
-              </h2>
-              <p className="text-[10.5px] text-muted">
-                What feels fair for your household, in your own words (and numbers).
-              </p>
-            </div>
-          </div>
-          <AgreedSplitCard members={members} canManage={admin} fairnessReady={fairnessReady} />
-        </Card>
-        </div>
-
-        <div className={section === "household" ? "contents" : "hidden"}>
-        <Card className="p-5">
-          <div className="mb-4 flex items-center gap-2">
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-mist text-teal">
-              <CalendarDays className="h-4 w-4" />
-            </span>
-            <div>
-              <h2 className="font-display text-xl font-medium tracking-[-0.02em] text-deep">
-                Time away
-              </h2>
-              <p className="text-[10.5px] text-muted">
-                Pause the rhythm for a trip or a quiet week.
-              </p>
-            </div>
-          </div>
-          <TimeAwayCard
-            vacations={vacations}
-            members={members}
-            canManage={admin}
-            ready={vacationsReady}
-          />
-        </Card>
-        </div>
-
-        <div className={section === "household" ? "contents" : "hidden"}>
-        <Card className="p-5">
-          <div className="mb-3 flex items-center gap-2">
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-mist text-teal">
-              <LayoutGrid className="h-4 w-4" />
-            </span>
-            <div>
-              <h2 className="font-display text-xl font-medium tracking-[-0.02em] text-deep">
-                Areas setup
-              </h2>
-              <p className="text-[10.5px] text-muted">
-                Add areas and layer in more tasks.
-              </p>
-            </div>
-          </div>
-          <p className="text-[11.5px] leading-5 text-muted">
-            The setup wizard stays available after onboarding. Use it to map new
-            areas, rename areas, and pull in the next wave of suggested tasks.
-          </p>
-          <ButtonLink
-            href="/app/setup"
-            variant="secondary"
-            size="sm"
-            className="mt-3"
-          >
-            Open area setup
-            <ArrowUpRight className="h-3.5 w-3.5" />
-          </ButtonLink>
-        </Card>
-        </div>
-
-        <div className={section === "fairness" ? "contents" : "hidden"}>
-        <Card className="overflow-hidden border-0 bg-deep p-5 text-white">
-          <div className="mb-3 flex items-center gap-2">
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/10 text-seaglass">
-              <UserPlus className="h-4 w-4" />
-            </span>
-            <div>
-              <h2 className="font-display text-xl font-medium tracking-[-0.02em]">
-                Invite someone
-              </h2>
-              <p className="text-[10.5px] text-white/80">
-                Grow the household when you are ready.
-              </p>
-            </div>
-          </div>
-          <div className="[&_p]:text-white [&_.font-mono]:text-white [&_.rounded-xl]:border-white/10 [&_.rounded-xl]:bg-black/20 [&_button]:bg-white [&_button]:text-[#223a3e] [&_button:hover]:bg-[#eaf0f0]">
-            <InviteCard household={household} origin={origin} />
-          </div>
-        </Card>
-        </div>
-
-
-        <div className={section === "fairness" ? "contents" : "hidden"}>
-          {isAdmin(member) && <DangerZone household={household} />}
-        </div>
-      </div>
-      </div>
+      )}
     </div>
   );
 }
