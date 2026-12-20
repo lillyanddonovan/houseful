@@ -94,32 +94,35 @@ export const requireHousehold = cache(async (): Promise<HouseholdContext> => {
   if (!user) redirect("/login");
 
   const supabase = await getSupabase();
-  // One request fetches the signed-in member and their household together;
-  // then the household roster loads in parallel with nothing else blocking.
+  // One request fetches the signed-in member, their household and the whole
+  // roster together instead of waiting for two sequential database round trips.
   const { data: row } = await supabase
     .from("household_members")
-    .select("*, household:households(*)")
+    .select("*, household:households(*, members:household_members(*))")
     .eq("user_id", user.id)
     .maybeSingle();
   const memberRow = row as
-    | (HouseholdMember & { household: Household | null })
+    | (HouseholdMember & {
+        household:
+          | (Household & { members?: HouseholdMember[] | null })
+          | null;
+      })
     | null;
 
   if (!memberRow?.household) redirect("/onboarding");
 
-  const { household, ...member } = memberRow;
-  const { data: members } = await supabase
-    .from("household_members")
-    .select("*")
-    .eq("household_id", household.id)
-    .order("created_at", { ascending: true });
+  const { members: memberRows, ...household } = memberRow.household;
+  const member = { ...memberRow } as HouseholdMember;
+  delete (member as { household?: unknown }).household;
 
   return {
     supabase,
     user,
-    member: normalizeMemberRole(member as HouseholdMember),
+    member: normalizeMemberRole(member),
     household,
-    members: ((members ?? []) as HouseholdMember[]).map(normalizeMemberRole),
+    members: ((memberRows ?? []) as HouseholdMember[])
+      .sort((a, b) => a.created_at.localeCompare(b.created_at))
+      .map(normalizeMemberRole),
   };
 });
 

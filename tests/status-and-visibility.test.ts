@@ -15,6 +15,7 @@ import {
   pointShare,
   roomHeat,
   taskHeat,
+  taskStatusGroup,
   tasksForView,
   toDateKey,
 } from "@/lib/utils";
@@ -285,6 +286,34 @@ describe("universal status scale", () => {
     assert.equal(room.label, attentionLabel(room.score));
     assert.equal(room.tone, heat.tone);
     assert.equal(roomHeat([], REF).label, "Looking Good");
+  });
+});
+
+describe("area status groups follow rhythm-aware status", () => {
+  it("moves a rescheduled task into the group that matches its current status", () => {
+    const weekly = makeTask({
+      frequency_interval: 1,
+      frequency_unit: "week",
+      last_completed_at: daysAgoIso(6),
+      due_date: dateOffset(1),
+    });
+    assert.equal(taskHeat(weekly, REF).label, "Coming Up");
+    assert.equal(taskStatusGroup(weekly, REF), "soon");
+
+    const dueToday = { ...weekly, due_date: dateOffset(0) };
+    assert.equal(taskHeat(dueToday, REF).label, "Worth a Look");
+    assert.equal(taskStatusGroup(dueToday, REF), "now");
+
+    const movedLater = { ...weekly, due_date: dateOffset(5) };
+    assert.equal(taskHeat(movedLater, REF).label, "Looking Good");
+    assert.equal(taskStatusGroup(movedLater, REF), "later");
+
+    const snoozed = makeTask({
+      ...weekly,
+      due_date: dateOffset(0),
+      notes: "[[snooze:2099-01-01]]",
+    });
+    assert.equal(taskStatusGroup(snoozed, REF), "later");
   });
 });
 

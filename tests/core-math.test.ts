@@ -236,7 +236,7 @@ describe("buildShortlist", () => {
 });
 
 describe("taskAnchorKey", () => {
-  it("uses the earlier of a scheduled due date and a missed recurrence rhythm", () => {
+  it("follows the moved scheduled date while keeping its rhythm for status", () => {
     const key = taskAnchorKey(
       makeTask({
         due_date: "2026-05-15",
@@ -245,7 +245,7 @@ describe("taskAnchorKey", () => {
         last_completed_at: "2026-05-01T09:00:00.000Z",
       }),
     );
-    assert.equal(key, "2026-05-08");
+    assert.equal(key, "2026-05-15");
   });
 
   it("projects the next rhythm occurrence from the last completion", () => {

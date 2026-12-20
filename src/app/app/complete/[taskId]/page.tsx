@@ -4,6 +4,7 @@ import { ArrowLeft } from "lucide-react";
 import { completeTaskFormAction } from "@/app/actions/tasks";
 import { Avatar, ButtonLink, Card } from "@/components/ui";
 import { requireHousehold } from "@/lib/auth";
+import { isAdult } from "@/lib/permissions";
 import { getHouseholdTask } from "@/lib/data";
 
 export const metadata = { title: "Who completed this task?" };
@@ -24,7 +25,8 @@ export default async function CompleteTaskPage({
   const [{ taskId }, query] = await Promise.all([params, searchParams]);
   const returnTo = safeReturnTo(query.returnTo);
   const error = query.error?.slice(0, 260);
-  const { supabase, household, members } = await requireHousehold();
+  const { supabase, household, member, members } = await requireHousehold();
+  const creditMembers = isAdult(member) ? members : [member];
   const task = await getHouseholdTask(supabase, household.id, taskId);
   if (!task) notFound();
   if (task.status === "done") redirect(returnTo);
@@ -53,7 +55,7 @@ export default async function CompleteTaskPage({
           </p>
         )}
         <div className="mt-4 space-y-2">
-          {members.map((member) => (
+          {creditMembers.map((member) => (
             <form key={member.id} action={completeTaskFormAction}>
               <input type="hidden" name="taskId" value={task.id} />
               <input type="hidden" name="memberId" value={member.id} />

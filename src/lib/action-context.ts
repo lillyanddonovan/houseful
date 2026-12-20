@@ -1,11 +1,10 @@
-import { createClient } from "@/lib/supabase/server";
-import { normalizeMemberRole, verifyUser } from "@/lib/auth";
+import { getOptionalUser, getSupabase, normalizeMemberRole } from "@/lib/auth";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import type { Household, HouseholdMember } from "@/lib/types";
 import type { User } from "@supabase/supabase-js";
 
 type ActionContext = {
-  supabase: Awaited<ReturnType<typeof createClient>>;
+  supabase: NonNullable<Awaited<ReturnType<typeof getSupabase>>>;
   user: User;
   member: HouseholdMember;
   household: Household;
@@ -21,8 +20,8 @@ export async function getActionContext(): Promise<
     };
   }
 
-  const supabase = await createClient();
-  const user = await verifyUser(supabase);
+  const supabase = await getSupabase();
+  const user = await getOptionalUser();
 
   if (!user) {
     return { error: "Your session has expired. Please sign in again." };

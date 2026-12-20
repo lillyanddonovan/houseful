@@ -59,6 +59,7 @@ import {
   toDateKey,
   WEEKDAY_OPTIONS,
 } from "@/lib/utils";
+import { DatePicker } from "@/components/date-picker";
 import { suggestTaskTemplate } from "@/lib/room-catalog";
 import {
   Avatar,
@@ -616,17 +617,12 @@ export function TaskForm({
         </Field>
 
         <Field label="Due date" htmlFor="task-due" hint="Optional">
-          <div className="relative">
-            <CalendarDays className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-            <input
-              id="task-due"
-              type="date"
-              name="due_date"
-              value={dueDate}
-              onChange={(event) => setDueDate(event.target.value)}
-              className={cn(inputClass, "pl-9")}
-            />
-          </div>
+          <DatePicker
+            id="task-due"
+            name="due_date"
+            value={dueDate}
+            onChange={setDueDate}
+          />
           <div className="mt-2 flex flex-wrap gap-1.5">
             <button
               type="button"

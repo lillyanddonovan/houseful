@@ -209,6 +209,7 @@ export function RoomsHome({
   sharedDevice = false,
   todoView = "mine",
   completionError,
+  addedTaskId,
 }: {
   rooms: Room[];
   tasks: Task[];
@@ -224,6 +225,7 @@ export function RoomsHome({
   sharedDevice?: boolean;
   todoView?: "mine" | "all";
   completionError?: string;
+  addedTaskId?: string;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -240,12 +242,17 @@ export function RoomsHome({
     normalizePlanMinutes(household.plan_minutes) ?? DEFAULT_PLAN_MINUTES;
   const completion = useTaskCompletion(setMessage);
   const { enabled: sharedDeviceMode } = useSharedDeviceMode(sharedDevice);
+  const creditMembers = useMemo(
+    () => (isAdult(member) ? members : [member]),
+    [member, members],
+  );
   const [completingTask, setCompletingTask] = useState<Task | null>(null);
   const [addingAnother, startAddAnother] = useTransition();
   // "Add another today" is an explicit opt-in: it raises the first-week cap by
   // one so the extra job appears, instead of the list quietly refilling.
-  const [extraTaskIds, setExtraTaskIds] = useState<string[]>([]);
-  const [showMoreWork, setShowMoreWork] = useState(false);
+  const [extraTaskIds, setExtraTaskIds] = useState<string[]>(() =>
+    addedTaskId ? [addedTaskId] : [],
+  );
   const [roomExpanded, setRoomExpanded] = useState<Record<string, boolean>>({});
   const showAllTasks = todoView === "all";
 
@@ -628,15 +635,39 @@ export function RoomsHome({
                       : "Nothing open right now."}
               </p>
               {addAnotherCandidate && (
-                <button
-                  type="button"
-                  onClick={addAnotherToToday}
-                  disabled={addingAnother}
-                  className="mt-2 inline-flex h-11 items-center gap-1.5 rounded-xl bg-secondary px-3.5 text-[12px] font-semibold text-white transition-colors hover:bg-secondary-ink disabled:opacity-60 sm:h-9 sm:px-3"
+                <form
+                  action="/app/add-another"
+                  method="post"
+                  className="mt-2 inline-flex"
                 >
-                  <Plus className="h-3.5 w-3.5" />
-                  {addingAnother ? "Adding…" : "Add another today"}
-                </button>
+                  <input
+                    type="hidden"
+                    name="addedTaskId"
+                    value={addAnotherCandidate.id}
+                  />
+                  <input
+                    type="hidden"
+                    name="rescheduleTaskId"
+                    value={
+                      isFixedDayTask(addAnotherCandidate)
+                        ? ""
+                        : addAnotherCandidate.id
+                    }
+                  />
+                  <input type="hidden" name="returnTo" value={returnTo} />
+                  <button
+                    type="submit"
+                    onClick={(event) => {
+                      event.preventDefault();
+                      addAnotherToToday();
+                    }}
+                    disabled={addingAnother}
+                    className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-secondary px-3.5 text-[12px] font-semibold text-white transition-colors hover:bg-secondary-ink disabled:opacity-60 sm:h-9 sm:px-3"
+                  >
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                    {addingAnother ? "Adding…" : "Add another today"}
+                  </button>
+                </form>
               )}
             </div>
           ) : (
@@ -751,7 +782,7 @@ export function RoomsHome({
                     {sharedDeviceMode && canComplete && !finishing ? (
                       <SharedCompletionControl
                         taskId={task.id}
-                        members={members}
+                        members={creditMembers}
                         returnTo={returnTo}
                         align="right"
                         label={`Complete ${task.title}`}
@@ -796,34 +827,24 @@ export function RoomsHome({
           )}
 
           {waitingTasks.length > 0 && (
-            <div className="mt-3 rounded-2xl border border-secondary/20 bg-paper/60 px-3 py-2.5">
-              <button
-                type="button"
-                onClick={() => setShowMoreWork((value) => !value)}
-                aria-expanded={showMoreWork}
-                className="flex w-full items-center justify-between gap-2 text-left"
-              >
+            <details className="group mt-3 rounded-2xl border border-secondary/20 bg-paper/60 px-3 py-2.5">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-left [&::-webkit-details-marker]:hidden">
                 <span className="min-w-0">
                   <span className="block text-[11px] font-semibold text-secondary-ink">
                     More work needing attention ({waitingTasks.length}) — beyond
                     today’s {windowMinutes} min plan
                   </span>
                   <span className="mt-0.5 block text-[10.5px] text-secondary">
-                    {showMoreWork
-                      ? "Tap to hide extra urgent tasks"
-                      : "Tap to see urgent tasks that don’t fit the time window"}
+                    Tap to show or hide urgent tasks that don’t fit the time
+                    window
                   </span>
                 </span>
                 <ChevronDown
-                  className={cn(
-                    "h-4 w-4 shrink-0 text-secondary transition-transform",
-                    showMoreWork && "rotate-180",
-                  )}
+                  className="h-4 w-4 shrink-0 text-secondary transition-transform group-open:rotate-180"
                   aria-hidden="true"
                 />
-              </button>
-              {showMoreWork && (
-                <ul className="mt-2 space-y-1 border-t border-secondary/15 pt-2">
+              </summary>
+              <ul className="mt-2 space-y-1 border-t border-secondary/15 pt-2">
                   {waitingTasks.map((task) => {
                     const heat = taskHeat(task);
                     const fixedStatus = fixedDayStatusLabel(task);
@@ -899,7 +920,7 @@ export function RoomsHome({
                         {sharedDeviceMode && canComplete && !finishing ? (
                           <SharedCompletionControl
                             taskId={task.id}
-                            members={members}
+                            members={creditMembers}
                             returnTo={returnTo}
                             align="right"
                             label={`Complete ${task.title}`}
@@ -948,9 +969,8 @@ export function RoomsHome({
                       </li>
                     );
                   })}
-                </ul>
-              )}
-            </div>
+              </ul>
+            </details>
           )}
 
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
@@ -962,15 +982,35 @@ export function RoomsHome({
             </p>
             <div className="flex flex-wrap items-center gap-2">
               {focusTasks.length > 0 && addAnotherCandidate && (
-                <button
-                  type="button"
-                  onClick={addAnotherToToday}
-                  disabled={addingAnother}
-                  className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-secondary/30 bg-paper px-3 text-[11.5px] font-semibold text-secondary-ink transition-colors hover:bg-paper/80 disabled:opacity-60 sm:min-h-8"
-                >
-                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                  {addingAnother ? "Adding…" : "Add another today"}
-                </button>
+                <form action="/app/add-another" method="post">
+                  <input
+                    type="hidden"
+                    name="addedTaskId"
+                    value={addAnotherCandidate.id}
+                  />
+                  <input
+                    type="hidden"
+                    name="rescheduleTaskId"
+                    value={
+                      isFixedDayTask(addAnotherCandidate)
+                        ? ""
+                        : addAnotherCandidate.id
+                    }
+                  />
+                  <input type="hidden" name="returnTo" value={returnTo} />
+                  <button
+                    type="submit"
+                    onClick={(event) => {
+                      event.preventDefault();
+                      addAnotherToToday();
+                    }}
+                    disabled={addingAnother}
+                    className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-secondary/30 bg-paper px-3 text-[11.5px] font-semibold text-secondary-ink transition-colors hover:bg-paper/80 disabled:opacity-60 sm:min-h-8"
+                  >
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                    {addingAnother ? "Adding…" : "Add another today"}
+                  </button>
+                </form>
               )}
             </div>
           </div>
@@ -1279,7 +1319,7 @@ export function RoomsHome({
       <CompletionPicker
         open={Boolean(completingTask)}
         taskTitle={completingTask?.title ?? ""}
-        members={members}
+        members={creditMembers}
         onClose={() => setCompletingTask(null)}
         onSelect={(selected) => {
           const task = completingTask;

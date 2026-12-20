@@ -5,10 +5,7 @@ import { HouseholdNudges } from "@/components/household-nudges";
 import { OfflineBanner } from "@/components/offline-banner";
 import { PageTracker } from "@/components/page-tracker";
 import { requireHousehold } from "@/lib/auth";
-import {
-  getHouseholdVacations,
-  vacationsSchemaReady,
-} from "@/lib/data";
+import { getHouseholdVacations } from "@/lib/data";
 import { showKidsCorner } from "@/lib/permissions";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { firstName, formatDate, routineReviewDue } from "@/lib/utils";
@@ -32,9 +29,7 @@ export default async function AppLayout({
           .eq("household_id", household.id)
           .then(({ count }) => (count ?? 0) > 0)
       : Promise.resolve(true),
-    vacationsSchemaReady(supabase, household.id).then((ready) =>
-      ready ? getHouseholdVacations(supabase, household.id) : [],
-    ),
+    getHouseholdVacations(supabase, household.id),
   ]);
   const awayNow = activeVacations(vacations);
   const wholeHouseAway = awayNow.find((vacation) => !vacation.member_id);

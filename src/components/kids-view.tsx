@@ -66,7 +66,6 @@ function KidChoreCard({
   onDone: () => void;
   onError: (message: string) => void;
 }) {
-  const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [celebrated, setCelebrated] = useState(false);
   const category = CATEGORY_META[task.category];
@@ -85,7 +84,6 @@ function KidChoreCard({
         return;
       }
       setCelebrated(true);
-      router.refresh();
       window.setTimeout(onDone, 650);
     });
   };

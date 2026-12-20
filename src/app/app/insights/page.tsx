@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { Flame, Users } from "lucide-react";
 import { FairnessCheckinCard } from "@/components/fairness-checkin";
+import { MonthlyReportCard } from "@/components/monthly-report-card";
 import {
   InsightMetrics,
   type InsightBreakdownGroup,
@@ -21,6 +22,7 @@ import { requireHousehold } from "@/lib/auth";
 import {
   fairnessSchemaReady,
   getFairnessCheckins,
+  getHouseholdCompletions,
   getHouseholdMemberPoints,
   getHouseholdRooms,
   getHouseholdTasks,
@@ -44,6 +46,11 @@ import {
   taskHeat,
   toDateKey,
 } from "@/lib/utils";
+import {
+  buildMonthlyReport,
+  resolveMonthRange,
+  weeksRangeForMonth,
+} from "@/lib/period-report";
 import type { HouseholdMember, MemberStats, Task } from "@/lib/types";
 
 function ContributionRow({
@@ -101,7 +108,12 @@ function ContributionRow({
 
 export const metadata = { title: "Insights" };
 
-export default function InsightsPage() {
+export default async function InsightsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ month?: string; week?: string }>;
+}) {
+  const query = await searchParams;
   return (
     <div>
       <PageHeader
@@ -116,7 +128,10 @@ export default function InsightsPage() {
         }
       />
       <Suspense fallback={<InsightsLoading />}>
-        <InsightsContent />
+        <InsightsContent
+          monthParam={query.month}
+          weekParam={query.week}
+        />
       </Suspense>
     </div>
   );
@@ -139,9 +154,20 @@ function InsightsLoading() {
   );
 }
 
-async function InsightsContent() {
+async function InsightsContent({
+  monthParam,
+  weekParam,
+}: {
+  monthParam?: string;
+  weekParam?: string;
+}) {
   const { supabase, household, member, members } = await requireHousehold();
   const weekStart = startOfWeek();
+  const reportMonth = resolveMonthRange(monthParam);
+  const reportRange = weeksRangeForMonth(
+    reportMonth.year,
+    reportMonth.monthIndex,
+  );
   // "current" = one-time check-in (redoable), not a weekly prompt.
   const periodKey = "current";
   const fairnessLookup = fairnessSchemaReady(supabase, household.id).then(
@@ -155,14 +181,21 @@ async function InsightsContent() {
   // Only the last seven days of completed jobs are needed for the chart,
   // week metrics and tiles. All-time totals come from one aggregate RPC.
   const seriesStart = addDays(startOfToday(), -6);
-  const [tasks, rooms, fairnessState, memberPointTotals] = await Promise.all([
-    getHouseholdTasks(supabase, household.id, {
-      doneSince: seriesStart.toISOString(),
-    }),
-    getHouseholdRooms(supabase, household.id),
-    fairnessLookup,
-    getHouseholdMemberPoints(supabase, household.id),
-  ]);
+  const [tasks, rooms, fairnessState, memberPointTotals, reportCompletions] =
+    await Promise.all([
+      getHouseholdTasks(supabase, household.id, {
+        doneSince: seriesStart.toISOString(),
+      }),
+      getHouseholdRooms(supabase, household.id),
+      fairnessLookup,
+      getHouseholdMemberPoints(supabase, household.id),
+      getHouseholdCompletions(
+        supabase,
+        household.id,
+        reportRange.start,
+        reportRange.end,
+      ),
+    ]);
   const fairnessReady = fairnessState.ready;
   const checkins = fairnessState.checkins;
 
@@ -233,6 +266,13 @@ async function InsightsContent() {
   // Saved household shares (e.g. 60/40) win; only estimate from assigned
   // responsibility points when no agreed split has been saved.
   const agreedSplit = agreedSplitFor(members, tasks);
+  const monthlyReport = buildMonthlyReport({
+    month: reportMonth,
+    completions: reportCompletions,
+    adults,
+    agreedSplit,
+    selectedWeekKey: weekParam ?? null,
+  });
   const allTimePointsByAdult = new Map<string, number>(
     adults.map((adult) => [
       adult.id,
@@ -551,29 +591,67 @@ async function InsightsContent() {
                     const agreed = agreedSplit
                       ? (agreedSplit.get(adult.id) ?? 0)
                       : null;
+                    const agreedWidth = Math.max(0, Math.min(100, agreed ?? 0));
+                    const trackedWidth = Math.max(
+                      0,
+                      Math.min(100, tracked ?? 0),
+                    );
+                    const label =
+                      adult.id === member.id
+                        ? "You"
+                        : adult.display_name;
                     return (
                       <div key={adult.id}>
                         <div className="flex items-center justify-between gap-2 text-[11px]">
-                          <span className="font-medium text-deep">{adult.id === member.id ? "You" : adult.display_name}</span>
+                          <span className="font-medium text-deep">{label}</span>
                           <span className="text-[10px] text-muted">
                             {agreed !== null ? `Agreed ${agreed}%` : "Agreed —"} · {tracked !== null ? `All time ${tracked}%` : "All time —"}
                           </span>
                         </div>
-                        <div className="mt-1.5 flex gap-1">
-                          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-wash">
-                            <div className="h-full rounded-full bg-deep/25" style={{ width: `${agreed ?? 0}%` }} />
-                          </div>
-                          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-wash">
-                            <div className="h-full rounded-full bg-teal" style={{ width: `${tracked ?? 0}%` }} />
-                          </div>
+                        <div
+                          className="relative mt-1.5 h-3 w-full overflow-hidden rounded-full bg-wash"
+                          role="img"
+                          aria-label={`${label}: agreed target ${
+                            agreed !== null ? `${agreed}%` : "not set"
+                          }, all-time actual ${
+                            tracked !== null ? `${tracked}%` : "not recorded"
+                          }`}
+                        >
+                          {agreed !== null && (
+                            <div
+                              className="absolute left-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-deep/25"
+                              style={{ width: `${agreedWidth}%` }}
+                            />
+                          )}
+                          {tracked !== null && (
+                            <div
+                              className="absolute inset-y-0 left-0 rounded-full bg-teal"
+                              style={{ width: `${trackedWidth}%` }}
+                            />
+                          )}
+                          {agreed !== null &&
+                            tracked !== null &&
+                            trackedWidth > agreedWidth && (
+                              <span
+                                className="absolute inset-y-0 z-10 w-0.5 -translate-x-1/2 rounded-full bg-deep/50"
+                                style={{ left: `${agreedWidth}%` }}
+                                aria-hidden="true"
+                              />
+                            )}
                         </div>
                       </div>
                     );
                   })}
                 </div>
-                <p className="mt-2 text-[10.5px] text-muted">
-                  <span className="inline-block h-2 w-2 rounded-full bg-deep/25 align-middle" /> agreed{" "}
-                  <span className="ml-2 inline-block h-2 w-2 rounded-full bg-teal align-middle" /> all time
+                <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[10.5px] text-muted">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="inline-block h-1.5 w-4 rounded-full bg-deep/25" />
+                    agreed target (thin)
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="inline-block h-3 w-4 rounded-full bg-teal" />
+                    all time actual (thick)
+                  </span>
                 </p>
 
                 {!agreedSplit && (
@@ -584,6 +662,13 @@ async function InsightsContent() {
               </div>
             </Card>
           </div>
+
+          <MonthlyReportCard
+            report={monthlyReport}
+            members={members}
+            rooms={rooms}
+            currentMemberId={member.id}
+          />
 
           {fairnessReady && adults.length >= 2 && (
             <div className="mt-5">

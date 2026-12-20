@@ -1,5 +1,6 @@
 import { cache } from "react";
 import type {
+  CompletionRecord,
   FairnessCheckin,
   FeedPost,
   HouseholdVacation,
@@ -336,6 +337,57 @@ export async function getFairnessCheckins(
 
   if (error) return [];
   return (data ?? []) as FairnessCheckin[];
+}
+
+export async function getTaskById(
+  supabase: HouseholdContext["supabase"],
+  taskId: string,
+): Promise<Task | null> {
+  if (!isSupabaseConfigured()) {
+    return DEMO_TASKS.find((task) => task.id === taskId) ?? null;
+  }
+  const { data, error } = await supabase
+    .from("tasks")
+    .select(taskSelect)
+    .eq("id", taskId)
+    .maybeSingle();
+  if (error) return null;
+  return data ? normalizeTask(data as RawTask) : null;
+}
+
+export async function getHouseholdCompletions(
+  supabase: HouseholdContext["supabase"],
+  householdId: string,
+  start: Date,
+  end: Date,
+): Promise<CompletionRecord[]> {
+  if (!isSupabaseConfigured()) {
+    return DEMO_TASKS.filter(
+      (task) =>
+        task.status === "done" &&
+        task.completed_at &&
+        new Date(task.completed_at).getTime() >= start.getTime() &&
+        new Date(task.completed_at).getTime() < end.getTime(),
+    ).map((task) => ({
+      id: task.id,
+      title: task.title,
+      points: task.points,
+      completed_at: task.completed_at,
+      completed_by: task.completed_by,
+      room_id: task.room_id,
+    }));
+  }
+  const { data, error } = await supabase
+    .from("tasks")
+    .select("id, title, points, completed_at, completed_by, room_id")
+    .eq("household_id", householdId)
+    .eq("status", "done")
+    .gte("completed_at", start.toISOString())
+    .lt("completed_at", end.toISOString())
+    .order("completed_at", { ascending: false })
+    .limit(1000);
+  if (error) return [];
+  return (data ?? []) as CompletionRecord[];
 }
 
 export async function getHouseholdTask(

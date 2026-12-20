@@ -7,7 +7,8 @@ import { after } from "next/server";
 import { z } from "zod";
 import { getActionContext, friendlySupabaseError } from "@/lib/action-context";
 import { recordEvent } from "@/lib/analytics";
-import { getHouseholdTask } from "@/lib/data";
+import { getOptionalUser, getSupabase, normalizeMemberRole } from "@/lib/auth";
+import { getHouseholdTask, getTaskById } from "@/lib/data";
 import { memberFeedMode } from "@/lib/feed";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -17,7 +18,11 @@ import {
   canEditTask,
   isAdult,
 } from "@/lib/permissions";
-import type { ActionState } from "@/lib/types";
+import type {
+  ActionState,
+  Household,
+  HouseholdMember,
+} from "@/lib/types";
 import { isMissingScheduleColumn } from "@/lib/schema";
 import {
   addDays,
@@ -641,21 +646,43 @@ export async function completeTaskAction(
   targetMemberId?: string,
   sharedDevice = false,
 ): Promise<ActionState> {
-  const context = await getActionContext();
-  if ("error" in context) return { error: context.error };
+  const user = await getOptionalUser();
+  if (!user) {
+    return { error: "Your session has expired. Please sign in again." };
+  }
+  const supabase = await getSupabase();
 
-  const task = await getHouseholdTask(
-    context.supabase,
-    context.household.id,
-    taskId,
-  );
-  if (!task) return { error: "That task could not be found." };
+  const [memberResult, task, targetResult] = await Promise.all([
+    supabase
+      .from("household_members")
+      .select("*, household:households(*)")
+      .eq("user_id", user.id)
+      .maybeSingle(),
+    getTaskById(supabase, taskId),
+    targetMemberId
+      ? supabase
+          .from("household_members")
+          .select("*")
+          .eq("id", targetMemberId)
+          .maybeSingle()
+      : Promise.resolve({ data: null }),
+  ]);
+
+  const memberRow = memberResult.data as
+    | (HouseholdMember & { household: Household | null })
+    | null;
+  if (!memberRow?.household) {
+    return { error: "We could not find your household." };
+  }
+  const { household, ...memberRowData } = memberRow;
+  const member = normalizeMemberRole(memberRowData as HouseholdMember);
+
+  if (!task || task.household_id !== household.id) {
+    return { error: "That task could not be found." };
+  }
   if (task.status === "done") return { success: "Already done." };
-  const sharedDeviceAdult = sharedDevice && isAdult(context.member);
-  if (
-    !sharedDeviceAdult &&
-    !canCompleteTask(context.member, context.household, task)
-  ) {
+  const sharedDeviceAdult = sharedDevice && isAdult(member);
+  if (!sharedDeviceAdult && !canCompleteTask(member, household, task)) {
     return { error: "You do not have permission to complete this task." };
   }
 
@@ -663,10 +690,10 @@ export async function completeTaskAction(
     (id) => z.string().uuid().safeParse(id).success,
   );
   if (dependencyTaskIds.length > 0) {
-    const { data: dependencyRows } = await context.supabase
+    const { data: dependencyRows } = await supabase
       .from("tasks")
       .select("id, title, status")
-      .eq("household_id", context.household.id)
+      .eq("household_id", household.id)
       .in("id", dependencyTaskIds);
     const blocking = (
       (dependencyRows ?? []) as { id: string; title: string; status: string }[]
@@ -681,17 +708,13 @@ export async function completeTaskAction(
   // someone else's responsibility from All Household Tasks. `targetMemberId`
   // is for the Kids' corner on-behalf-of-child flow, or any household member
   // when shared device mode is enabled on this device.
-  let target = context.member;
-  if (targetMemberId && targetMemberId !== context.member.id) {
-    const { data } = await context.supabase
-      .from("household_members")
-      .select("*")
-      .eq("id", targetMemberId)
-      .eq("household_id", context.household.id)
-      .maybeSingle();
-
-    if (!data) return { error: "That person is not in this household." };
-    if (!isAdult(context.member)) {
+  let target = member;
+  if (targetMemberId && targetMemberId !== member.id) {
+    const data = targetResult.data as HouseholdMember | null;
+    if (!data || data.household_id !== household.id) {
+      return { error: "That person is not in this household." };
+    }
+    if (!isAdult(member)) {
       return {
         error: sharedDevice
           ? "Only adults can choose who completed a task on this device."
@@ -702,15 +725,15 @@ export async function completeTaskAction(
       if (data.role !== "child") {
         return { error: "You can only complete chores on behalf of a child." };
       }
-      if (!canCompleteForMember(context.member, data, task)) {
+      if (!canCompleteForMember(member, data, task)) {
         return { error: "That chore is not assigned to them." };
       }
     }
-    target = data;
+    target = normalizeMemberRole(data);
   }
 
   const now = new Date().toISOString();
-  const { error } = await context.supabase
+  const { error } = await supabase
     .from("tasks")
     .update({
       status: "done",
@@ -719,101 +742,103 @@ export async function completeTaskAction(
       last_completed_at: now,
     })
     .eq("id", taskId)
-    .eq("household_id", context.household.id);
+    .eq("household_id", household.id);
 
   if (error) return { error: friendlySupabaseError(error.message) };
 
-  // Recurring jobs keep their history: this row stays done, and the next
-  // occurrence starts a fresh run so it warms up again on its own rhythm. The
-  // database trigger normally deals the next card; this is a safety net for a
-  // database without it, and it checks first so a win is never duplicated.
   const cycle = frequencyDays(task.frequency_interval, task.frequency_unit);
   const recurring =
     Boolean(cycle) ||
     task.frequency_weekday !== null ||
     task.frequency_monthday !== null;
-  if (recurring) {
-    const { data: recent } = await context.supabase
-      .from("tasks")
-      .select("id")
-      .eq("household_id", context.household.id)
-      .eq("title", task.title)
-      .eq("status", "todo")
-      .gte(
-        "created_at",
-        new Date(Date.now() - 60_000).toISOString(),
-      )
-      .limit(1);
 
-    if (!recent || recent.length === 0) {
-      const nextDue = nextTaskDueKey(task, new Date());
-      const spawnPayload = {
-        household_id: context.household.id,
-        room_id: task.room_id,
-        title: task.title,
-        notes: composeTaskNotes(task.notes, {
-          seasonMonths: seasonMonths(task.notes),
-          shareToFeed: shareToFeed(task.notes),
-          dependsOn: dependencyIds(task.notes),
-        }),
-        category: task.category,
-        priority: task.priority,
-        points: task.points,
-        duration_minutes: task.duration_minutes,
-        frequency_interval: task.frequency_interval,
-        frequency_unit: task.frequency_unit,
-        frequency_weekday: task.frequency_weekday ?? null,
-        frequency_monthday: task.frequency_monthday ?? null,
-        due_date: nextDue,
-        status: "todo",
-        created_by: context.user.id,
-        last_completed_at: now,
-      };
-
-      let { data: next, error: spawnError } = await context.supabase
-        .from("tasks")
-        .insert(spawnPayload)
-        .select("id")
-        .single();
-
-      if (spawnError && isMissingScheduleColumn(spawnError)) {
-        const fallback = withoutSetDays(spawnPayload);
-        ({ data: next, error: spawnError } = await context.supabase
-          .from("tasks")
-          .insert(fallback)
-          .select("id")
-          .single());
-      }
-
-      if (!spawnError && next) {
-        await replaceAssignees(
-          context.supabase,
-          next.id,
-          context.household.id,
-          task.assignees.map((assignee) => assignee.id),
-        );
-      }
-    }
-  }
-
-  // Feed posting and activation analytics are nice-to-have follow-ups, so
-  // they run after the response is sent and never hold up the check-off.
+  // Recurring safety net, feed posting and activation analytics all run after
+  // the response is sent so none of them hold up the check-off.
   after(async () => {
-    const feedMode = memberFeedMode(target, context.household);
+    const nextOccurrenceTask = (async () => {
+      if (!recurring) return;
+      try {
+        const { data: recent } = await supabase
+          .from("tasks")
+          .select("id")
+          .eq("household_id", household.id)
+          .eq("title", task.title)
+          .eq("status", "todo")
+          .gte(
+            "created_at",
+            new Date(Date.now() - 60_000).toISOString(),
+          )
+          .limit(1);
+
+        if (!recent || recent.length === 0) {
+          const nextDue = nextTaskDueKey(task, new Date());
+          const spawnPayload = {
+            household_id: household.id,
+            room_id: task.room_id,
+            title: task.title,
+            notes: composeTaskNotes(task.notes, {
+              seasonMonths: seasonMonths(task.notes),
+              shareToFeed: shareToFeed(task.notes),
+              dependsOn: dependencyIds(task.notes),
+            }),
+            category: task.category,
+            priority: task.priority,
+            points: task.points,
+            duration_minutes: task.duration_minutes,
+            frequency_interval: task.frequency_interval,
+            frequency_unit: task.frequency_unit,
+            frequency_weekday: task.frequency_weekday ?? null,
+            frequency_monthday: task.frequency_monthday ?? null,
+            due_date: nextDue,
+            status: "todo",
+            created_by: user.id,
+            last_completed_at: now,
+          };
+
+          let { data: next, error: spawnError } = await supabase
+            .from("tasks")
+            .insert(spawnPayload)
+            .select("id")
+            .single();
+
+          if (spawnError && isMissingScheduleColumn(spawnError)) {
+            const fallback = withoutSetDays(spawnPayload);
+            ({ data: next, error: spawnError } = await supabase
+              .from("tasks")
+              .insert(fallback)
+              .select("id")
+              .single());
+          }
+
+          if (!spawnError && next) {
+            await replaceAssignees(
+              supabase,
+              next.id,
+              household.id,
+              task.assignees.map((assignee) => assignee.id),
+            );
+          }
+        }
+      } catch {
+        // The database trigger normally spawns the next occurrence.
+      }
+    })();
+
+    const feedMode = memberFeedMode(target, household);
     const feedTask =
       feedMode === "items" && shareToFeed(task.notes)
         ? (async () => {
             try {
-              const { data: existing } = await context.supabase
+              const { data: existing } = await supabase
                 .from("feed_posts")
                 .select("id")
-                .eq("household_id", context.household.id)
+                .eq("household_id", household.id)
                 .eq("task_id", taskId)
                 .eq("kind", "share")
                 .maybeSingle();
               if (!existing) {
-                await context.supabase.from("feed_posts").insert({
-                  household_id: context.household.id,
+                await supabase.from("feed_posts").insert({
+                  household_id: household.id,
                   member_id: target.id,
                   kind: "share",
                   title: `${target.display_name} finished ${task.title}`,
@@ -821,7 +846,7 @@ export async function completeTaskAction(
                     ? `${task.room.emoji} ${task.room.name} · ${task.points} pts`
                     : `${task.points} pts`,
                   task_id: task.id,
-                  created_by: context.user.id,
+                  created_by: user.id,
                 });
               }
             } catch {
@@ -832,29 +857,26 @@ export async function completeTaskAction(
 
     const analyticsTask = (async () => {
       try {
-        // Activation is measured in completed jobs, not opened screens.
-        // Recurring jobs leave their finished row in history, so this lifetime
-        // count stays stable enough for the first/third-job milestones.
-        const { count: doneCount } = await context.supabase
+        const { count: doneCount } = await supabase
           .from("tasks")
           .select("id", { count: "exact", head: true })
-          .eq("household_id", context.household.id)
+          .eq("household_id", household.id)
           .eq("status", "done");
 
-        await recordEvent(context, "task_completed", {
+        await recordEvent({ supabase, household, member }, "task_completed", {
           task_id: task.id,
           room_id: task.room_id,
           points: task.points,
           recurring,
-          on_behalf: target.id !== context.member.id,
+          on_behalf: target.id !== member.id,
         });
         if ((doneCount ?? 0) === 1) {
-          await recordEvent(context, "first_task_completed", {
+          await recordEvent({ supabase, household, member }, "first_task_completed", {
             task_id: task.id,
           });
         }
         if ((doneCount ?? 0) === 3) {
-          await recordEvent(context, "third_task_completed", {
+          await recordEvent({ supabase, household, member }, "third_task_completed", {
             task_id: task.id,
           });
         }
@@ -863,13 +885,13 @@ export async function completeTaskAction(
       }
     })();
 
-    await Promise.all([feedTask, analyticsTask]);
+    await Promise.all([nextOccurrenceTask, feedTask, analyticsTask]);
   });
 
   refreshApp();
   return {
     success:
-      target.id === context.member.id
+      target.id === member.id
         ? "Nicely done."
         : `${target.display_name}'s points are in.`,
   };

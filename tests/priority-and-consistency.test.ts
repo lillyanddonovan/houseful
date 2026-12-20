@@ -173,47 +173,58 @@ describe("dynamic prioritization, recurrence, and status", () => {
     );
   });
 
-  it("keeps a missed rhythm overdue even when the scheduled day was moved later", () => {
+  it("updates status from the moved date while keeping its rhythm window", () => {
     const delayedVacuum = makeTask({
       id: "vacuum-delayed",
       title: "Vacuum",
       frequency_interval: 3,
       frequency_unit: "day",
-      last_completed_at: daysAgoIso(6), // rhythm due 3 days ago
-      due_date: dateOffset(1), // moved to tomorrow
+      last_completed_at: daysAgoIso(6),
+      due_date: dateOffset(1), // explicitly moved to tomorrow
     });
 
     const heat = taskHeat(delayedVacuum, REF);
     const meta = dueMeta(delayedVacuum, REF);
 
-    assert.equal(expectedDueDateKey(delayedVacuum), dateOffset(-3));
-    assert.equal(heat.daysOverdue, 3);
-    assert.equal(meta.overdue, true);
-    assert.ok(heat.score >= 65);
-    assert.ok(heat.label !== "Looking Good" && heat.label !== "Coming Up");
+    assert.equal(expectedDueDateKey(delayedVacuum), dateOffset(1));
+    assert.equal(heat.daysOverdue, 0);
+    assert.equal(meta.overdue, false);
+    // One day before a 3-day rhythm is warming up, not overdue.
+    assert.equal(heat.label, "Coming Up");
+    assert.ok(heat.score >= 20 && heat.score < 40);
   });
 
-  it("shows a rhythm-overdue task on Today and in the calendar even with a future scheduled date", () => {
-    const behindMirror = makeTask({
-      id: "mirror",
+  it("hides a moved future task from Today until inside its rhythm window", () => {
+    const mirrorTooEarly = makeTask({
+      id: "mirror-early",
       title: "Clean bathroom mirror",
       frequency_interval: 1,
       frequency_unit: "week",
-      last_completed_at: daysAgoIso(8), // rhythm due yesterday
-      due_date: dateOffset(2), // rolled forward in the schedule
+      last_completed_at: daysAgoIso(8),
+      due_date: dateOffset(2), // weekly window opens 1 day before due
       duration_minutes: 10,
     });
+    const mirrorReady = makeTask({
+      ...mirrorTooEarly,
+      id: "mirror-ready",
+      due_date: dateOffset(1),
+    });
 
-    assert.equal(expectedDueDateKey(behindMirror), dateOffset(-1));
-    assert.equal(taskHeat(behindMirror, REF).daysOverdue, 1);
-    assert.ok(taskHeat(behindMirror, REF).score >= 65);
+    assert.equal(expectedDueDateKey(mirrorTooEarly), dateOffset(2));
+    assert.equal(taskHeat(mirrorTooEarly, REF).daysOverdue, 0);
 
-    const shortlist = buildShortlist([behindMirror], undefined, 60, REF);
-    assert.deepEqual(shortlist.selected.map((task) => task.id), ["mirror"]);
+    const earlyShortlist = buildShortlist([mirrorTooEarly], undefined, 60, REF);
+    assert.deepEqual(earlyShortlist.selected, []);
 
-    const plan = buildWeekPlan([behindMirror], WEEK_START, 60, REF);
+    const readyShortlist = buildShortlist([mirrorReady], undefined, 60, REF);
+    assert.deepEqual(
+      readyShortlist.selected.map((task) => task.id),
+      ["mirror-ready"],
+    );
+
+    const plan = buildWeekPlan([mirrorTooEarly], WEEK_START, 60, REF);
     const today = plan.days.find((day) => day.isToday);
-    assert.ok(today?.planned.some((entry) => entry.task.id === "mirror"));
+    assert.ok(!today?.planned.some((entry) => entry.task.id === "mirror-early"));
   });
 
   it("uses the due date instead of a stored delayed note marker", () => {

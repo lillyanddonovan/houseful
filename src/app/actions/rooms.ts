@@ -6,6 +6,7 @@ import { z } from "zod";
 import { friendlySupabaseError, getActionContext } from "@/lib/action-context";
 import { recordEventAfter } from "@/lib/analytics-after";
 import { canCreateTask, isAdmin } from "@/lib/permissions";
+import { isMissingSchemaError } from "@/lib/schema";
 import { toDateKey } from "@/lib/utils";
 import { rolloutDueDates } from "@/lib/rollout";
 import type { RolloutCandidate } from "@/lib/rollout";
@@ -64,8 +65,21 @@ const setupRoomSchema = z.object({
   roomId: z.string().uuid().optional(),
   name: roomNameSchema,
   emoji: emojiSchema,
+  suggestionKey: z
+    .string()
+    .trim()
+    .max(80)
+    .nullish()
+    .transform((value) => (value ? value : null)),
   tasks: z.array(setupTaskSchema).max(80),
 });
+
+function isMissingSuggestionKeyColumn(error: { code?: string; message: string }) {
+  return (
+    isMissingSchemaError(error) &&
+    /suggestion_key|column/i.test(error.message)
+  );
+}
 
 const setupPayloadSchema = z.object({
   rooms: z.array(setupRoomSchema).min(1, "Choose at least one area.").max(30),
@@ -237,26 +251,47 @@ export async function saveRoomSetupAction(
           room.roomId ?? roomIdByName.get(room.name.trim().toLowerCase());
 
         if (roomId) {
-          // Existing area: update name/emoji (idempotent, preserves room id/data).
-          const { error: updateRoomError } = await context.supabase
+          // Existing area: update name/emoji and preserve its picklist source.
+          let updateQuery = context.supabase
             .from("rooms")
-            .update({ name: room.name, emoji: room.emoji })
+            .update({
+              name: room.name,
+              emoji: room.emoji,
+              suggestion_key: room.suggestionKey ?? null,
+            })
             .eq("id", roomId)
             .eq("household_id", context.household.id);
+          let { error: updateRoomError } = await updateQuery;
+          if (updateRoomError && isMissingSuggestionKeyColumn(updateRoomError)) {
+            updateQuery = context.supabase
+              .from("rooms")
+              .update({ name: room.name, emoji: room.emoji })
+              .eq("id", roomId)
+              .eq("household_id", context.household.id);
+            ({ error: updateRoomError } = await updateQuery);
+          }
           if (updateRoomError) {
             return { error: friendlySupabaseError(updateRoomError.message) };
           }
         } else {
-          const { data, error } = await context.supabase
+          const baseRoom = {
+            household_id: context.household.id,
+            name: room.name,
+            emoji: room.emoji,
+            sort_order: (existingRooms?.length ?? 0) + index,
+          };
+          let { data, error } = await context.supabase
             .from("rooms")
-            .insert({
-              household_id: context.household.id,
-              name: room.name,
-              emoji: room.emoji,
-              sort_order: (existingRooms?.length ?? 0) + index,
-            })
+            .insert({ ...baseRoom, suggestion_key: room.suggestionKey ?? null })
             .select("id")
             .single();
+          if (error && isMissingSuggestionKeyColumn(error)) {
+            ({ data, error } = await context.supabase
+              .from("rooms")
+              .insert(baseRoom)
+              .select("id")
+              .single());
+          }
 
           if (error) {
             // Another admin may have added the same room a moment ago.
@@ -271,6 +306,9 @@ export async function saveRoomSetupAction(
             }
             roomId = raced.id as string;
           } else {
+            if (!data) {
+              return { error: "The area could not be saved just now." };
+            }
             roomId = data.id as string;
           }
         }

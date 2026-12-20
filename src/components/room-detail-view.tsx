@@ -3,7 +3,6 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import dynamic from "next/dynamic";
 import {
   ArrowLeft,
   CalendarDays,
@@ -26,20 +25,6 @@ import { CompletionPicker } from "@/components/completion-picker";
 import { SharedCompletionControl } from "@/components/shared-completion-control";
 import { Modal } from "@/components/modal";
 
-// Load the full task form only when the editor modal is opened.
-const TaskForm = dynamic(
-  () => import("@/components/task-form").then((mod) => mod.TaskForm),
-  {
-    loading: () => (
-      <div className="space-y-3 py-2" role="status" aria-live="polite">
-        <div className="h-4 w-28 animate-pulse rounded-full bg-mist" />
-        <div className="h-11 w-full animate-pulse rounded-xl bg-mist/70" />
-        <div className="h-11 w-full animate-pulse rounded-xl bg-mist/70" />
-        <span className="sr-only">Loading task form…</span>
-      </div>
-    ),
-  },
-);
 import {
   AttentionBar,
   AvatarStack,
@@ -62,7 +47,6 @@ import {
   blockingDependencyTasks,
   cn,
   effectiveDuration,
-  expectedDueDateKey,
   fixedDayCommitmentLabel,
   fixedDayStatusLabel,
   formatDateTime,
@@ -76,11 +60,12 @@ import {
   taskDependencyTasks,
   taskFrequencyLabel,
   taskHeat,
+  taskStatusGroup,
   tasksForView,
-  todayKey,
   type TaskVisibilityView,
 } from "@/lib/utils";
-import { suggestionForRoomName } from "@/lib/room-catalog";
+import { suggestionForKey, suggestionForRoomName } from "@/lib/room-catalog";
+import { withQuery } from "@/lib/return-to";
 import { useSharedDeviceMode } from "@/lib/use-shared-device";
 
 function RoomTaskCard({
@@ -91,7 +76,6 @@ function RoomTaskCard({
   members,
   sharedDeviceMode,
   returnTo,
-  onEdit,
 }: {
   task: Task;
   allTasks: Task[];
@@ -100,9 +84,7 @@ function RoomTaskCard({
   members: HouseholdMember[];
   sharedDeviceMode: boolean;
   returnTo: string;
-  onEdit: () => void;
 }) {
-  const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [chooserOpen, setChooserOpen] = useState(false);
@@ -123,6 +105,11 @@ function RoomTaskCard({
   const completedBy = task.completed_by
     ? members.find((member) => member.id === task.completed_by)
     : undefined;
+  // An adult on a shared device can credit anyone in the house; a child only
+  // completes and credits themselves.
+  const creditMembers = isAdult(currentMember) ? members : [currentMember];
+  const editHref = withQuery(`/app/tasks/${task.id}/edit`, { returnTo });
+  const moveHref = withQuery(`/app/tasks/${task.id}/move`, { returnTo });
 
   const complete = (
     targetMemberId = currentMember.id,
@@ -138,7 +125,6 @@ function RoomTaskCard({
         sharedDevice,
       );
       if (result?.error) setError(result.error);
-      else router.refresh();
     });
   };
 
@@ -148,7 +134,7 @@ function RoomTaskCard({
         {sharedDeviceMode && canComplete && !isDone && !pending ? (
           <SharedCompletionControl
             taskId={task.id}
-            members={members}
+            members={creditMembers}
             returnTo={returnTo}
             align="left"
             label={`Complete ${task.title}`}
@@ -304,14 +290,13 @@ function RoomTaskCard({
                 <AvatarStack members={task.assignees} max={3} />
               )}
               {canEdit && (
-                <button
-                  type="button"
-                  onClick={onEdit}
-                  className="tap-target flex h-8 w-8 items-center justify-center rounded-xl text-muted transition-colors hover:bg-wash hover:text-deep"
+                <Link
+                  href={editHref}
+                  className="tap-target flex h-8 w-8 items-center justify-center rounded-xl text-muted transition-colors hover:bg-wash hover:text-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal"
                   aria-label={`Edit ${task.title}`}
                 >
-                  <Pencil className="h-3.5 w-3.5" />
-                </button>
+                  <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                </Link>
               )}
             </div>
           </div>
@@ -327,16 +312,14 @@ function RoomTaskCard({
                 {heat.label}
               </span>
               {canEdit && !isFixedDayTask(task) && (
-                <button
-                  type="button"
-                  onClick={onEdit}
-                  disabled={pending}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-line bg-paper px-2 py-1 text-[10.5px] font-semibold text-muted transition-colors hover:border-seaglass hover:text-deep disabled:opacity-50"
+                <Link
+                  href={moveHref}
+                  className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-full border border-line bg-paper px-2.5 py-1 text-[10.5px] font-semibold text-muted transition-colors hover:border-seaglass hover:text-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal"
                   title="Move this task to a specific date"
                 >
-                  <Clock className="h-3 w-3" />
+                  <Clock className="h-3 w-3" aria-hidden="true" />
                   Move
-                </button>
+                </Link>
               )}
             </div>
           )}
@@ -351,7 +334,7 @@ function RoomTaskCard({
       <CompletionPicker
         open={chooserOpen}
         taskTitle={task.title}
-        members={members}
+        members={creditMembers}
         onClose={() => setChooserOpen(false)}
         onSelect={(selected) => {
           setChooserOpen(false);
@@ -366,31 +349,28 @@ export function RoomDetailView({
   room,
   tasks,
   allTasks,
-  rooms,
   members,
   household,
   currentMember,
   sharedDevice = false,
   todoView = "all",
   completionError,
+  showCompleted = false,
 }: {
   room: Room | null;
   tasks: Task[];
   allTasks?: Task[];
-  rooms: Room[];
   members: HouseholdMember[];
   household: Household;
   currentMember: HouseholdMember;
   sharedDevice?: boolean;
   todoView?: TaskVisibilityView;
   completionError?: string;
+  showCompleted?: boolean;
 }) {
   const householdTasks = allTasks ?? tasks;
   const { enabled: sharedDeviceMode } = useSharedDeviceMode(sharedDevice);
-  const [modalOpen, setModalOpen] = useState(false);
   const [areaModalOpen, setAreaModalOpen] = useState(false);
-  const [editing, setEditing] = useState<Task | undefined>(undefined);
-  const [showCompleted, setShowCompleted] = useState(false);
   const [notice, setNotice] = useState<string | null>(
     completionError ?? null,
   );
@@ -407,8 +387,15 @@ export function RoomDetailView({
   const doneTasks = visibleTasks.filter((task) => task.status === "done");
   const heat = roomHeat(tasks);
   const allowCreate = canCreateTask(currentMember, household);
+  const createHref =
+    withQuery("/app/tasks/new", {
+      area: room?.id,
+      returnTo,
+    });
 
-  const suggestion = room ? suggestionForRoomName(room.name) : null;
+  const suggestion = room
+    ? suggestionForKey(room.suggestion_key) ?? suggestionForRoomName(room.name)
+    : null;
   const existingTitles = new Set(
     tasks.map((task) => task.title.trim().toLowerCase()),
   );
@@ -418,44 +405,28 @@ export function RoomDetailView({
 
   const groups = [
     {
-      key: "now",
+      key: "now" as const,
       label: "Needs doing now",
       hint: "Past its rhythm, missed its fixed day, or due today.",
-      tasks: openTasks.filter((task) => {
-        const item = taskHeat(task);
-        return (
-          item.tone === "critical" ||
-          item.daysOverdue > 0 ||
-          (isFixedDayTask(task) && expectedDueDateKey(task) === todayKey())
-        );
-      }),
+      tasks: openTasks.filter(
+        (task) => taskStatusGroup(task) === "now",
+      ),
     },
     {
-      key: "soon",
+      key: "soon" as const,
       label: "Coming up",
       hint: "Warming up, but not urgent yet.",
-      tasks: openTasks.filter((task) => {
-        const item = taskHeat(task);
-        return (
-          item.tone !== "critical" &&
-          item.daysOverdue === 0 &&
-          (item.tone === "hot" || item.tone === "warm")
-        );
-      }),
+      tasks: openTasks.filter(
+        (task) => taskStatusGroup(task) === "soon",
+      ),
     },
     {
-      key: "later",
+      key: "later" as const,
       label: "On the rhythm",
       hint: "Doing fine for now.",
-      tasks: openTasks.filter((task) => {
-        const item = taskHeat(task);
-        return (
-          item.tone !== "critical" &&
-          item.daysOverdue === 0 &&
-          item.tone !== "hot" &&
-          item.tone !== "warm"
-        );
-      }),
+      tasks: openTasks.filter(
+        (task) => taskStatusGroup(task) === "later",
+      ),
     },
   ].filter((group) => group.tasks.length > 0);
 
@@ -551,17 +522,10 @@ export function RoomDetailView({
             </ButtonLink>
           )}
           {allowCreate && (
-            <Button
-              type="button"
-              size="sm"
-              onClick={() => {
-                setEditing(undefined);
-                setModalOpen(true);
-              }}
-            >
+            <ButtonLink href={createHref} size="sm">
               <Plus className="h-3.5 w-3.5" />
               Add task
-            </Button>
+            </ButtonLink>
           )}
         </div>
       </div>
@@ -649,10 +613,6 @@ export function RoomDetailView({
                     members={members}
                     sharedDeviceMode={sharedDeviceMode}
                     returnTo={returnTo}
-                    onEdit={() => {
-                      setEditing(task);
-                      setModalOpen(true);
-                    }}
                   />
                 ))}
               </div>
@@ -663,15 +623,17 @@ export function RoomDetailView({
 
       {doneTasks.length > 0 && (
         <div className="pt-2">
-          <button
-            type="button"
-            onClick={() => setShowCompleted((value) => !value)}
-            className="inline-flex min-h-11 items-center text-[12px] font-semibold text-teal hover:text-deep sm:min-h-8"
+          <Link
+            href={withQuery(pathname, {
+              view: todoView,
+              completed: showCompleted ? null : "1",
+            })}
+            className="inline-flex min-h-11 items-center text-[12px] font-semibold text-teal hover:text-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal sm:min-h-8"
           >
             {showCompleted
               ? `Hide completed (${doneTasks.length})`
               : `Show completed (${doneTasks.length})`}
-          </button>
+          </Link>
           {showCompleted && (
             <div className="mt-3 space-y-2">
               {doneTasks.map((task) => (
@@ -684,10 +646,6 @@ export function RoomDetailView({
                   members={members}
                   sharedDeviceMode={sharedDeviceMode}
                   returnTo={returnTo}
-                  onEdit={() => {
-                    setEditing(task);
-                    setModalOpen(true);
-                  }}
                 />
               ))}
             </div>
@@ -779,41 +737,15 @@ export function RoomDetailView({
         />
       )}
 
-      <Modal
-        open={modalOpen}
-        onClose={() => setModalOpen(false)}
-        title={editing ? "Edit task" : `Add task to ${room?.name ?? "Whole house"}`}
-      >
-        <TaskForm
-          task={editing}
-          members={members}
-          rooms={rooms}
-          currentMember={currentMember}
-          defaultRoomId={room?.id}
-          dependencyOptions={householdTasks}
-          onDone={(message) => {
-            setModalOpen(false);
-            if (message) {
-              setNotice(message);
-              window.setTimeout(() => setNotice(null), 2800);
-            }
-          }}
-        />
-      </Modal>
-
-      {allowCreate && !modalOpen && (
-        <button
-          type="button"
-          onClick={() => {
-            setEditing(undefined);
-            setModalOpen(true);
-          }}
-          className="fixed bottom-[calc(6rem+env(safe-area-inset-bottom))] right-5 z-20 flex h-14 w-14 items-center justify-center rounded-full bg-teal text-white shadow-[0_18px_40px_-14px_rgba(48,75,80,0.65)] transition-transform active:scale-95 sm:bottom-8"
+      {allowCreate && (
+        <Link
+          href={createHref}
+          className="fixed bottom-[calc(6rem+env(safe-area-inset-bottom))] right-5 z-20 flex h-14 w-14 items-center justify-center rounded-full bg-teal text-white shadow-[0_18px_40px_-14px_rgba(48,75,80,0.65)] transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal sm:bottom-8"
           aria-label="Add a task"
           title="Add a task"
         >
-          <Plus className="h-6 w-6" />
-        </button>
+          <Plus className="h-6 w-6" aria-hidden="true" />
+        </Link>
       )}
     </div>
   );

@@ -918,25 +918,25 @@ function rhythmDueDateKey(task: Task): string | null {
 /**
  * Intended due date for a responsibility.
  *
- * A responsibility can be behind either because its scheduled due date has
- * passed or because its own maintenance rhythm (last completion + frequency)
- * has passed. We use the earlier of those two dates so neither a delayed due
- * date nor a stale completion can make overdue work look on track. Status,
- * the area screen and the Today list all read this same value.
+ * A saved due date is the plan of record, including after it has been moved to
+ * a new day. The task's rhythm (frequency/interval) still determines how
+ * quickly its status warms up toward that day, its visibility window and how
+ * overdue it becomes if the moved day passes. When no day is scheduled, the
+ * rhythm itself supplies the next expected date from completion history.
  */
 export function expectedDueDateKey(task: Task): string | null {
   const scheduled = task.due_date || null;
   const rhythm = rhythmDueDateKey(task);
-  if (scheduled && rhythm) {
+  if (scheduled) {
     const lastKey = task.last_completed_at
       ? toDateKey(new Date(task.last_completed_at))
       : null;
     // A completion on/after the scheduled day satisfies that occurrence; the
     // next deadline is the following rhythm occurrence.
-    if (lastKey && lastKey >= scheduled) return rhythm;
-    return scheduled <= rhythm ? scheduled : rhythm;
+    if (lastKey && lastKey >= scheduled) return rhythm ?? scheduled;
+    return scheduled;
   }
-  return scheduled ?? rhythm;
+  return rhythm;
 }
 
 export type TaskUrgency = {
@@ -1091,6 +1091,34 @@ export function taskHeat(task: Task, reference = new Date()): TaskHeat {
     missedFixedDay: task.status !== "done" && urgency.missedFixedDay,
     onFixedDay: task.status !== "done" && urgency.onFixedDay,
   };
+}
+
+export type TaskStatusGroup = "now" | "soon" | "later";
+
+/**
+ * Which visual group a task belongs in on an area screen. The groups follow
+ * the same rhythm-aware status as the card: anything due today, overdue or
+ * past its fixed day needs doing now; anything already warming up (Coming Up,
+ * Worth a Look, A Little Behind) is coming up; calm work is on the rhythm.
+ * Snoozed jobs stay calmly under On the rhythm.
+ */
+export function taskStatusGroup(
+  task: Task,
+  reference = new Date(),
+): TaskStatusGroup {
+  if (isSnoozed(task, reference)) return "later";
+  const heat = taskHeat(task, reference);
+  const today = toDateKey(reference);
+  const expectedDue = expectedDueDateKey(task);
+  if (
+    heat.daysOverdue > 0 ||
+    heat.tone === "critical" ||
+    (expectedDue !== null && expectedDue <= today)
+  ) {
+    return "now";
+  }
+  if (heat.tone !== "cool") return "soon";
+  return "later";
 }
 
 /**

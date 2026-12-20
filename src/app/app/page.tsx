@@ -19,7 +19,11 @@ export const metadata = { title: "Home" };
 export default async function AppHomePage({
   searchParams,
 }: {
-  searchParams: Promise<{ view?: string; completionError?: string }>;
+  searchParams: Promise<{
+    view?: string;
+    completionError?: string;
+    added?: string;
+  }>;
 }) {
   const [{ supabase, household, member, members }, params, cookieStore] =
     await Promise.all([requireHousehold(), searchParams, cookies()]);
@@ -119,6 +123,7 @@ export default async function AppHomePage({
         sharedDevice={sharedDevice}
         todoView={todoView}
         completionError={params.completionError}
+        addedTaskId={params.added}
       />
     </div>
   );

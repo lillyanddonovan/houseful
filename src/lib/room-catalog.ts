@@ -441,6 +441,12 @@ export function suggestionForRoomName(name: string) {
   );
 }
 
+/** The ready-made picklist an area came from, even after a rename or copy. */
+export function suggestionForKey(key: string | null | undefined) {
+  if (!key) return undefined;
+  return ROOM_SUGGESTIONS.find((room) => room.key === key);
+}
+
 export type TaskTemplate = {
   title: string;
   category: TaskCategory;

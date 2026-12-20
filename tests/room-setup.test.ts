@@ -7,6 +7,8 @@ import {
   roomNameConflicts,
   type DraftTask,
 } from "@/lib/room-setup";
+import { suggestionForKey } from "@/lib/room-catalog";
+import { safeReturnTo, withQuery } from "@/lib/return-to";
 
 function draft(overrides: Partial<DraftTask> = {}): DraftTask {
   return {
@@ -159,5 +161,23 @@ describe("two areas of the same type", () => {
     assert.equal(original[0].points, 10);
     assert.equal(original[0].title, "Clean");
     assert.equal(first.tasks[0].roomKey, "bath-b");
+  });
+});
+
+describe("copied area metadata", () => {
+  it("keeps the original ready-made picklist key even after the copy is renamed", () => {
+    assert.equal(suggestionForKey("kitchen")?.name, "Kitchen");
+    assert.equal(suggestionForKey("not-a-real-key"), undefined);
+    assert.equal(suggestionForKey(null), undefined);
+  });
+
+  it("only accepts in-app return destinations", () => {
+    assert.equal(safeReturnTo("/app/areas/abc?view=all"), "/app/areas/abc?view=all");
+    assert.equal(safeReturnTo("https://evil.example"), "/app");
+    assert.equal(safeReturnTo("//evil.example"), "/app");
+    assert.equal(
+      withQuery("/app/tasks/abc/edit", { returnTo: "/app", area: null }),
+      "/app/tasks/abc/edit?returnTo=%2Fapp",
+    );
   });
 });

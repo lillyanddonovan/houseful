@@ -31,6 +31,15 @@ export type FeedHeart = {
   member_id: string;
 };
 
+export type CompletionRecord = {
+  id: string;
+  title: string;
+  points: number;
+  completed_at: string | null;
+  completed_by: string | null;
+  room_id: string | null;
+};
+
 export type FeedPost = {
   id: string;
   household_id: string;
@@ -75,6 +84,8 @@ export type Room = {
   household_id: string;
   name: string;
   emoji: string;
+  /** Which ready-made room picklist this area came from, if any. */
+  suggestion_key?: string | null;
   sort_order: number;
   created_at: string;
   updated_at: string;
@@ -204,6 +215,8 @@ export type RoomSetupRoomInput = {
   roomId?: string;
   name: string;
   emoji: string;
+  /** Picklist source copied from the original area when duplicating. */
+  suggestionKey?: string | null;
   tasks: RoomSetupTaskInput[];
 };
 

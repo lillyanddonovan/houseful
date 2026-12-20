@@ -21,7 +21,11 @@ import {
 import { saveRoomSetupAction } from "@/app/actions/rooms";
 import { Avatar, Badge, Button, inputClass, selectClass } from "@/components/ui";
 import { CATEGORY_META, CATEGORY_ORDER } from "@/lib/constants";
-import { ROOM_EMOJIS, ROOM_SUGGESTIONS } from "@/lib/room-catalog";
+import {
+  ROOM_EMOJIS,
+  ROOM_SUGGESTIONS,
+  suggestionForRoomName,
+} from "@/lib/room-catalog";
 import type {
   ActionState,
   FrequencyUnit,
@@ -79,6 +83,10 @@ function uniqueRoomName(name: string, takenNames: Set<string>) {
   let i = 2;
   while (takenNames.has(`${base} ${i}`.toLowerCase())) i += 1;
   return `${base} ${i}`;
+}
+
+function savedRoomSuggestionKey(room: Room): string | null {
+  return room.suggestion_key ?? suggestionForRoomName(room.name)?.key ?? null;
 }
 
 function suggestionRoom(suggestionKey: string, takenNames: Set<string>): WizardRoom | null {
@@ -266,6 +274,7 @@ function startingWizardState({
         key,
         name: copyName(source.name, taken),
         emoji: source.emoji,
+        suggestionKey: savedRoomSuggestionKey(source) ?? undefined,
         custom: true,
       },
     ];
@@ -755,6 +764,8 @@ export function RoomSetupWizard({
       key,
       name: copyName(room.name, takenNames),
       emoji: room.emoji,
+      suggestionKey:
+        room.suggestionKey ?? suggestionForRoomName(room.name)?.key ?? undefined,
       custom: true,
     };
     setSelectedRooms((current) => [...current, nextRoom]);
@@ -814,6 +825,7 @@ export function RoomSetupWizard({
         key,
         name: source.name,
         emoji: source.emoji,
+        suggestionKey: savedRoomSuggestionKey(source) ?? undefined,
         existingRoomId: source.id,
       },
     ]);
@@ -856,6 +868,7 @@ export function RoomSetupWizard({
         key,
         name,
         emoji: source.emoji,
+        suggestionKey: savedRoomSuggestionKey(source) ?? undefined,
         custom: true,
       },
     ]);
@@ -1122,6 +1135,8 @@ export function RoomSetupWizard({
         ...(room.existingRoomId ? { roomId: room.existingRoomId } : {}),
         name: room.name,
         emoji: room.emoji,
+        suggestionKey:
+          room.suggestionKey ?? suggestionForRoomName(room.name)?.key ?? null,
         tasks: selectedDraftTasks
           .filter((task) => task.roomKey === room.key)
           .map((task) => ({

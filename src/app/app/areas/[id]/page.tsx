@@ -12,7 +12,11 @@ export default async function RoomDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ view?: string; completionError?: string }>;
+  searchParams: Promise<{
+    view?: string;
+    completionError?: string;
+    completed?: string;
+  }>;
 }) {
   const [{ id }, query, cookieStore] = await Promise.all([
     params,
@@ -40,13 +44,13 @@ export default async function RoomDetailPage({
         room={null}
         tasks={roomTasks}
         allTasks={tasks}
-        rooms={rooms}
         members={members}
         household={household}
         currentMember={member}
         sharedDevice={sharedDevice}
         todoView={todoView}
         completionError={query.completionError}
+        showCompleted={query.completed === "1"}
       />
     );
   }
@@ -61,13 +65,13 @@ export default async function RoomDetailPage({
       room={room}
       tasks={roomTasks}
       allTasks={tasks}
-      rooms={rooms}
       members={members}
       household={household}
       currentMember={member}
       sharedDevice={sharedDevice}
       todoView={todoView}
       completionError={query.completionError}
+      showCompleted={query.completed === "1"}
     />
   );
 }
