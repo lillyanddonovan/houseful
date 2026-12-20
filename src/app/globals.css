@@ -446,6 +446,18 @@ button:not(:disabled),
   transform: translate(-50%, -50%);
 }
 
+/* Quiet hover-reveal controls on pointer devices; always visible on touch. */
+@media (hover: hover) {
+  .hover-reveal {
+    opacity: 0;
+  }
+
+  .group:hover .hover-reveal,
+  .hover-reveal:focus-visible {
+    opacity: 1;
+  }
+}
+
 .font-display {
   font-family: var(--font-display);
   font-optical-sizing: auto;

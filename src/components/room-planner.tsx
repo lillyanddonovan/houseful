@@ -93,7 +93,7 @@ function RoomCard({
     .filter((group) => group.items.length > 0);
 
   return (
-    <Card className="flex flex-col p-4">
+    <Card className="group flex flex-col p-4">
       <div className="flex items-start justify-between gap-3">
         <Link
           href={`/app/areas/${room.id}`}
@@ -126,11 +126,11 @@ function RoomCard({
               <button
                 type="button"
                 onClick={onEdit}
-                className="tap-target flex h-9 w-9 items-center justify-center rounded-lg text-muted transition-colors hover:bg-mist hover:text-deep"
+                className="hover-reveal tap-target flex h-9 w-9 items-center justify-center rounded-lg text-muted transition-opacity hover:bg-mist hover:text-deep"
                 aria-label={`Rename or edit ${room.name}`}
                 title="Rename or edit area"
               >
-                <Pencil className="h-3.5 w-3.5" />
+                <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
               <Link
                 href={duplicateHref}
