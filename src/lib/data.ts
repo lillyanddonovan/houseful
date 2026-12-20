@@ -343,6 +343,9 @@ export async function getHouseholdTask(
   householdId: string,
   taskId: string,
 ): Promise<Task | null> {
+  if (!isSupabaseConfigured()) {
+    return DEMO_TASKS.find((task) => task.id === taskId) ?? null;
+  }
   const { data, error } = await supabase
     .from("tasks")
     .select(taskSelect)

@@ -278,7 +278,7 @@ describe("dynamic prioritization, recurrence, and status", () => {
     }
   });
 
-  it("keeps every outstanding job eligible for today's shortlist ranked by urgency", () => {
+  it("hides future-rhythm jobs until their visibility window, then ranks by urgency", () => {
     const dailyOverdue = makeTask({
       id: "daily-overdue",
       title: "Dishes",
@@ -316,7 +316,11 @@ describe("dynamic prioritization, recurrence, and status", () => {
     const roomy = buildShortlist(all, undefined, 40, REF);
     assert.deepEqual(
       roomy.selected.map((task) => task.id),
-      ["daily-overdue", "weekly-overdue", "due-today", "future"],
+      ["daily-overdue", "weekly-overdue", "due-today"],
+    );
+    assert.ok(
+      !roomy.selected.some((task) => task.id === "future") &&
+        !roomy.waiting.some((task) => task.id === "future"),
     );
     // A due-today job is not automatically ahead of genuinely urgent overdue work.
     assert.ok(
@@ -324,10 +328,10 @@ describe("dynamic prioritization, recurrence, and status", () => {
         roomy.selected.findIndex((task) => task.id === "due-today"),
     );
 
-    // Tight time decides how many fit, but nothing is silently dropped.
+    // Tight time decides how many fit, but nothing visible is silently dropped.
     const tight = buildShortlist(all, undefined, 10, REF);
     assert.deepEqual(tight.selected.map((task) => task.id), ["daily-overdue"]);
-    assert.equal(tight.selected.length + tight.waiting.length, all.length);
+    assert.equal(tight.selected.length + tight.waiting.length, 3);
     assert.ok(tight.waiting.some((task) => task.id === "weekly-overdue"));
   });
 

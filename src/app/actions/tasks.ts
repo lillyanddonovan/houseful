@@ -1,6 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { z } from "zod";
 import { getActionContext, friendlySupabaseError } from "@/lib/action-context";
@@ -593,6 +595,45 @@ export async function unsnoozeTaskAction(
 
   refreshApp();
   return { success: "Back on the rhythm." };
+}
+
+function safeCompletionReturnTo(value: FormDataEntryValue | null) {
+  const raw = typeof value === "string" ? value : "/app";
+  return raw.startsWith("/app") && !raw.startsWith("//") ? raw : "/app";
+}
+
+/**
+ * Progressive-enhancement form action for checking a task off when client
+ * JavaScript isn't available. React posts to the current page and receives the
+ * freshly rendered page back in the same round trip, avoiding the old
+ * route-handler redirect + full reload.
+ */
+export async function completeTaskFormAction(formData: FormData) {
+  const taskId = String(formData.get("taskId") ?? "");
+  const memberId = String(formData.get("memberId") ?? "");
+  const returnTo = safeCompletionReturnTo(formData.get("returnTo"));
+  const cookieStore = await cookies();
+  const sharedDevice =
+    cookieStore.get("houseful_shared_device_mode")?.value === "on";
+
+  if (!taskId) redirect(returnTo);
+  if (!memberId && sharedDevice) {
+    redirect(
+      `/app/complete/${encodeURIComponent(taskId)}?returnTo=${encodeURIComponent(returnTo)}`,
+    );
+  }
+
+  const result = await completeTaskAction(
+    taskId,
+    memberId || undefined,
+    memberId ? sharedDevice : false,
+  );
+  if (result?.error) {
+    const separator = returnTo.includes("?") ? "&" : "?";
+    redirect(
+      `${returnTo}${separator}completionError=${encodeURIComponent(result.error)}`,
+    );
+  }
 }
 
 export async function completeTaskAction(

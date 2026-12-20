@@ -1234,6 +1234,42 @@ export function tasksForView(
   );
 }
 
+/**
+ * Days before its due date that a task starts appearing in the Today list.
+ * The window scales with the task's rhythm: a weekly task appears one day
+ * before it is due, a fortnightly task two days before, a monthly task about
+ * four days before, and a daily task on its due day.
+ */
+export function taskShowLeadDays(task: Task) {
+  const cycle = frequencyDays(task.frequency_interval, task.frequency_unit);
+  if (cycle !== null && cycle > 0) {
+    return Math.max(0, Math.round(cycle / 7));
+  }
+  if (
+    task.frequency_weekday !== null &&
+    task.frequency_weekday !== undefined
+  ) {
+    return 1;
+  }
+  if (
+    task.frequency_monthday !== null &&
+    task.frequency_monthday !== undefined
+  ) {
+    return 4;
+  }
+  // One-off tasks with a scheduled day start appearing the day before.
+  return task.due_date ? 1 : 0;
+}
+
+export function isTaskVisibleToday(task: Task, reference = new Date()) {
+  const dueKey = expectedDueDateKey(task);
+  if (!dueKey) return true;
+  const today = toDateKey(reference);
+  const dueIn = daysBetween(today, dueKey);
+  if (dueIn <= 0) return true;
+  return dueIn <= taskShowLeadDays(task);
+}
+
 export function buildShortlist(
   tasks: Task[],
   memberId: string | undefined,
@@ -1244,7 +1280,8 @@ export function buildShortlist(
     (task) =>
       task.status !== "done" &&
       !isSnoozed(task, reference) &&
-      inSeason(task, reference),
+      inSeason(task, reference) &&
+      isTaskVisibleToday(task, reference),
   );
   // My Tasks is strictly the member's own responsibilities; unassigned jobs
   // are included when viewing the whole household (memberId undefined).

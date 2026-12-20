@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
   ArrowUpDown,
@@ -13,8 +13,9 @@ import {
   Star,
   X,
 } from "lucide-react";
-import { rescheduleTaskAction } from "@/app/actions/tasks";
+import { completeTaskFormAction, rescheduleTaskAction } from "@/app/actions/tasks";
 import { CompletionPicker } from "@/components/completion-picker";
+import { SharedCompletionControl } from "@/components/shared-completion-control";
 import { InvitePrompt } from "@/components/invite-prompt";
 import { QuickStart } from "@/components/quick-start";
 import { UndoToast } from "@/components/undo-toast";
@@ -207,6 +208,7 @@ export function RoomsHome({
   members,
   sharedDevice = false,
   todoView = "mine",
+  completionError,
 }: {
   rooms: Room[];
   tasks: Task[];
@@ -221,12 +223,17 @@ export function RoomsHome({
   members: HouseholdMember[];
   sharedDevice?: boolean;
   todoView?: "mine" | "all";
+  completionError?: string;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
+  const returnTo = `${pathname}?view=${todoView}`;
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [sort, setSort] = useState<SortMode>("attention");
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(
+    completionError ?? null,
+  );
   // A stored `null` means "not chosen yet"; the list always needs a concrete
   // window, so fall back to the default rather than an uncapped day.
   const windowMinutes =
@@ -326,9 +333,10 @@ export function RoomsHome({
 
   // The Today card is the first to-do list people see, so completions are
   // optimistic: the row leaves the list after a short strike-through beat and
-  // an Undo toast appears. Every outstanding responsibility is eligible,
-  // regardless of its scheduled date; the priority ordering decides what
-  // appears first and the time window decides how many fit.
+  // an Undo toast appears. Tasks only appear once they are inside their
+  // rhythm-scaled visibility window (weekly one day before, fortnightly two
+  // days before, etc.); priority ordering decides what appears first and the
+  // time window decides how many fit.
   const focusTasks = useMemo(() => {
     const openById = new Map(
       [...shortlist.selected, ...shortlist.waiting].map((task) => [
@@ -740,26 +748,47 @@ export function RoomsHome({
                     <span className="shrink-0 text-[11px] tabular-nums text-muted">
                       {formatMinutes(effectiveDuration(task))} · {task.points}p
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => complete(task)}
-                      disabled={!canComplete || finishing}
-                      aria-label={
-                        canComplete
-                          ? `Complete ${task.title}`
-                          : blockingDependencies.length > 0
-                            ? `${task.title} is waiting for ${blockingDependencies
-                                .map((dependency) => dependency.title)
-                                .join(", ")}`
-                            : `${task.title} cannot be completed by you`
-                      }
-                      className={cn(
-                        "flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-secondary text-white shadow-soft transition-all hover:bg-secondary-ink disabled:opacity-40",
-                        finishing && "animate-star",
-                      )}
-                    >
-                      <Check className="h-3.5 w-3.5" strokeWidth={3} />
-                    </button>
+                    {sharedDeviceMode && canComplete && !finishing ? (
+                      <SharedCompletionControl
+                        taskId={task.id}
+                        members={members}
+                        returnTo={returnTo}
+                        align="right"
+                        label={`Complete ${task.title}`}
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-secondary text-white shadow-soft transition-all hover:bg-secondary-ink"
+                        onPick={() => complete(task)}
+                      >
+                        <Check className="h-3.5 w-3.5" strokeWidth={3} />
+                      </SharedCompletionControl>
+                    ) : (
+                      <form action={completeTaskFormAction} className="shrink-0">
+                        <input type="hidden" name="taskId" value={task.id} />
+                        <input type="hidden" name="returnTo" value={returnTo} />
+                        <button
+                          type="submit"
+                          onClick={(event) => {
+                            event.preventDefault();
+                            complete(task);
+                          }}
+                          disabled={!canComplete || finishing}
+                          aria-label={
+                            canComplete
+                              ? `Complete ${task.title}`
+                              : blockingDependencies.length > 0
+                                ? `${task.title} is waiting for ${blockingDependencies
+                                    .map((dependency) => dependency.title)
+                                    .join(", ")}`
+                                : `${task.title} cannot be completed by you`
+                          }
+                          className={cn(
+                            "flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-secondary text-white shadow-soft transition-all hover:bg-secondary-ink disabled:opacity-40",
+                            finishing && "animate-star",
+                          )}
+                        >
+                          <Check className="h-3.5 w-3.5" strokeWidth={3} />
+                        </button>
+                      </form>
+                    )}
                   </li>
                 );
               })}
@@ -867,30 +896,55 @@ export function RoomsHome({
                           {formatMinutes(effectiveDuration(task))} ·{" "}
                           {task.points}p
                         </span>
-                        <button
-                          type="button"
-                          onClick={() => complete(task)}
-                          disabled={!canComplete || finishing}
-                          aria-label={
-                            canComplete
-                              ? `Complete ${task.title}`
-                              : blockingDependencies.length > 0
-                                ? `${task.title} is waiting for ${blockingDependencies
-                                    .map((dependency) => dependency.title)
-                                    .join(", ")}`
-                                : `${task.title} cannot be completed by you`
-                          }
-                          className={cn(
-                            "flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-secondary text-white shadow-soft transition-all hover:bg-secondary-ink disabled:opacity-40",
-                            finishing && "animate-star",
-                          )}
-                        >
-                          <Check
-                            className="h-3 w-3"
-                            strokeWidth={3}
-                            aria-hidden="true"
-                          />
-                        </button>
+                        {sharedDeviceMode && canComplete && !finishing ? (
+                          <SharedCompletionControl
+                            taskId={task.id}
+                            members={members}
+                            returnTo={returnTo}
+                            align="right"
+                            label={`Complete ${task.title}`}
+                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-secondary text-white shadow-soft transition-all hover:bg-secondary-ink"
+                            onPick={() => complete(task)}
+                          >
+                            <Check
+                              className="h-3 w-3"
+                              strokeWidth={3}
+                              aria-hidden="true"
+                            />
+                          </SharedCompletionControl>
+                        ) : (
+                          <form action={completeTaskFormAction} className="shrink-0">
+                            <input type="hidden" name="taskId" value={task.id} />
+                            <input type="hidden" name="returnTo" value={returnTo} />
+                            <button
+                              type="submit"
+                              onClick={(event) => {
+                                event.preventDefault();
+                                complete(task);
+                              }}
+                              disabled={!canComplete || finishing}
+                              aria-label={
+                                canComplete
+                                  ? `Complete ${task.title}`
+                                  : blockingDependencies.length > 0
+                                    ? `${task.title} is waiting for ${blockingDependencies
+                                        .map((dependency) => dependency.title)
+                                        .join(", ")}`
+                                    : `${task.title} cannot be completed by you`
+                              }
+                              className={cn(
+                                "flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-secondary text-white shadow-soft transition-all hover:bg-secondary-ink disabled:opacity-40",
+                                finishing && "animate-star",
+                              )}
+                            >
+                              <Check
+                                className="h-3 w-3"
+                                strokeWidth={3}
+                                aria-hidden="true"
+                              />
+                            </button>
+                          </form>
+                        )}
                       </li>
                     );
                   })}

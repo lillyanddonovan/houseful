@@ -587,3 +587,80 @@ describe("completion attribution, points and fairness", () => {
     assert.equal(canCompleteTask(child, everyonePolicy, assignedToOther), true);
   });
 });
+
+describe("rhythm-scaled Today visibility", () => {
+  const me = person("me");
+  const at = (offset: number) => {
+    const d = new Date(REF);
+    d.setDate(d.getDate() + offset);
+    return toDateKey(d);
+  };
+  const rhythmTask = (
+    id: string,
+    interval: number,
+    unit: Task["frequency_unit"],
+    dueOffset: number,
+  ) => {
+    const cycleDays = interval * (unit === "week" ? 7 : unit === "day" ? 1 : 30);
+    return makeTask({
+      id,
+      assignees: [me],
+      frequency_interval: interval,
+      frequency_unit: unit,
+      due_date: at(dueOffset),
+      last_completed_at: new Date(
+        REF.getFullYear(),
+        REF.getMonth(),
+        REF.getDate() + dueOffset - cycleDays,
+        12,
+      ).toISOString(),
+    });
+  };
+
+  it("shows a 7-day task only once it is one day before due", () => {
+    const tooEarly = rhythmTask("early", 1, "week", 2);
+    const dayBefore = rhythmTask("ready", 1, "week", 1);
+    const result = buildShortlist([tooEarly, dayBefore], me.id, 120, REF);
+    assert.deepEqual(
+      result.selected.map((task) => task.id),
+      ["ready"],
+    );
+  });
+
+  it("scales the window for 14-day and monthly rhythms", () => {
+    const fortnightEarly = rhythmTask("fortnight-early", 2, "week", 3);
+    const fortnightReady = rhythmTask("fortnight-ready", 2, "week", 2);
+    const monthEarly = rhythmTask("month-early", 1, "month", 5);
+    const monthReady = rhythmTask("month-ready", 1, "month", 4);
+    const result = buildShortlist(
+      [fortnightEarly, fortnightReady, monthEarly, monthReady],
+      me.id,
+      500,
+      REF,
+    );
+    assert.deepEqual(
+      result.selected.map((task) => task.id).sort(),
+      ["fortnight-ready", "month-ready"],
+    );
+  });
+
+  it("keeps a daily task hidden until its due day and overdue tasks visible", () => {
+    const tomorrow = rhythmTask("tomorrow", 1, "day", 1);
+    const today = rhythmTask("today", 1, "day", 0);
+    const overdue = rhythmTask("overdue", 1, "day", -1);
+    const result = buildShortlist([tomorrow, today, overdue], me.id, 120, REF);
+    assert.deepEqual(
+      result.selected.map((task) => task.id).sort(),
+      ["overdue", "today"],
+    );
+  });
+
+  it("keeps unscheduled tasks visible regardless of rhythm", () => {
+    const unscheduled = makeTask({ id: "unscheduled", assignees: [me] });
+    const result = buildShortlist([unscheduled], me.id, 60, REF);
+    assert.deepEqual(
+      result.selected.map((task) => task.id),
+      ["unscheduled"],
+    );
+  });
+});

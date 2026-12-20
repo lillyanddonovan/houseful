@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import {
   ArrowLeft,
@@ -16,10 +16,14 @@ import {
   Repeat,
   Star,
 } from "lucide-react";
-import { completeTaskAction } from "@/app/actions/tasks";
+import {
+  completeTaskAction,
+  completeTaskFormAction,
+} from "@/app/actions/tasks";
 import { addSuggestedTaskAction } from "@/app/actions/rooms";
 import { AreaEditModal } from "@/components/area-edit-modal";
 import { CompletionPicker } from "@/components/completion-picker";
+import { SharedCompletionControl } from "@/components/shared-completion-control";
 import { Modal } from "@/components/modal";
 
 // Load the full task form only when the editor modal is opened.
@@ -86,6 +90,7 @@ function RoomTaskCard({
   currentMember,
   members,
   sharedDeviceMode,
+  returnTo,
   onEdit,
 }: {
   task: Task;
@@ -94,6 +99,7 @@ function RoomTaskCard({
   currentMember: HouseholdMember;
   members: HouseholdMember[];
   sharedDeviceMode: boolean;
+  returnTo: string;
   onEdit: () => void;
 }) {
   const router = useRouter();
@@ -139,39 +145,58 @@ function RoomTaskCard({
   return (
     <Card className={cn("p-4", isDone && "opacity-75")}>
       <div className="flex items-start gap-3">
-        <button
-          type="button"
-          onClick={() => {
-            if (sharedDeviceMode) setChooserOpen(true);
-            else complete();
-          }}
-          disabled={pending || isDone || !canComplete}
-          aria-label={
-            isDone
-              ? `${task.title} completed`
-              : canComplete
-                ? `Complete ${task.title}`
-                : blockingDependencies.length > 0
-                  ? `${task.title} is waiting for ${blockingDependencies
-                      .map((dependency) => dependency.title)
-                      .join(", ")}`
-                  : `Complete ${task.title}`
-          }
-          className={cn(
-            "tap-target mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 transition-colors",
-            isDone
-              ? "border-teal bg-teal text-white"
-              : canComplete
-                ? "border-seaglass bg-paper text-teal hover:border-teal hover:bg-teal hover:text-white"
-                : "cursor-not-allowed border-line bg-wash text-muted/50",
-          )}
-        >
-          {pending ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin text-teal" />
-          ) : (
+        {sharedDeviceMode && canComplete && !isDone && !pending ? (
+          <SharedCompletionControl
+            taskId={task.id}
+            members={members}
+            returnTo={returnTo}
+            align="left"
+            label={`Complete ${task.title}`}
+            className="tap-target mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 border-seaglass bg-paper text-teal transition-colors hover:border-teal hover:bg-teal hover:text-white"
+            onPick={() => setChooserOpen(true)}
+          >
             <Check className="h-3.5 w-3.5" strokeWidth={2.8} />
-          )}
-        </button>
+          </SharedCompletionControl>
+        ) : (
+          <form action={completeTaskFormAction} className="shrink-0">
+            <input type="hidden" name="taskId" value={task.id} />
+            <input type="hidden" name="returnTo" value={returnTo} />
+            <button
+              type="submit"
+              onClick={(event) => {
+                event.preventDefault();
+                if (sharedDeviceMode) setChooserOpen(true);
+                else complete();
+              }}
+              disabled={pending || isDone || !canComplete}
+              aria-label={
+                isDone
+                  ? `${task.title} completed`
+                  : canComplete
+                    ? `Complete ${task.title}`
+                    : blockingDependencies.length > 0
+                      ? `${task.title} is waiting for ${blockingDependencies
+                          .map((dependency) => dependency.title)
+                          .join(", ")}`
+                      : `Complete ${task.title}`
+              }
+              className={cn(
+                "tap-target mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 transition-colors",
+                isDone
+                  ? "border-teal bg-teal text-white"
+                  : canComplete
+                    ? "border-seaglass bg-paper text-teal hover:border-teal hover:bg-teal hover:text-white"
+                    : "cursor-not-allowed border-line bg-wash text-muted/50",
+              )}
+            >
+              {pending ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-teal" />
+              ) : (
+                <Check className="h-3.5 w-3.5" strokeWidth={2.8} />
+              )}
+            </button>
+          </form>
+        )}
 
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-start justify-between gap-2">
@@ -347,6 +372,7 @@ export function RoomDetailView({
   currentMember,
   sharedDevice = false,
   todoView = "all",
+  completionError,
 }: {
   room: Room | null;
   tasks: Task[];
@@ -357,6 +383,7 @@ export function RoomDetailView({
   currentMember: HouseholdMember;
   sharedDevice?: boolean;
   todoView?: TaskVisibilityView;
+  completionError?: string;
 }) {
   const householdTasks = allTasks ?? tasks;
   const { enabled: sharedDeviceMode } = useSharedDeviceMode(sharedDevice);
@@ -364,13 +391,17 @@ export function RoomDetailView({
   const [areaModalOpen, setAreaModalOpen] = useState(false);
   const [editing, setEditing] = useState<Task | undefined>(undefined);
   const [showCompleted, setShowCompleted] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(
+    completionError ?? null,
+  );
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerPending, setPickerPending] = useState<string | null>(null);
   const [pickerMessage, setPickerMessage] = useState<string | null>(null);
   const [pickerRunning, startPicker] = useTransition();
   const router = useRouter();
   // Areas show the whole household's tasks by default; My Tasks is optional.
+  const pathname = usePathname();
+  const returnTo = `${pathname}?view=${todoView}`;
   const visibleTasks = tasksForView(tasks, todoView, currentMember.id);
   const openTasks = sortByHeat(visibleTasks.filter((task) => task.status !== "done"));
   const doneTasks = visibleTasks.filter((task) => task.status === "done");
@@ -542,21 +573,20 @@ export function RoomDetailView({
               {room?.emoji ?? "🏠"}
             </span>
             <div>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="group flex flex-wrap items-center gap-2">
                 <h1 className="font-display text-2xl font-medium tracking-[-0.03em] text-deep">
                   {room?.name ?? "Whole house"}
                 </h1>
                 {room && isAdmin(currentMember) && (
-                  <Button
+                  <button
                     type="button"
-                    variant="secondary"
-                    size="sm"
-                    className="h-8 px-2.5"
+                    className="hover-reveal tap-target flex h-8 w-8 items-center justify-center rounded-lg text-muted transition-opacity hover:bg-mist hover:text-deep"
                     onClick={() => setAreaModalOpen(true)}
+                    aria-label="Rename area"
+                    title="Rename area"
                   >
-                    <Pencil className="h-3.5 w-3.5" />
-                    Rename area
-                  </Button>
+                    <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
                 )}
               </div>
               <p className="text-[11.5px] text-muted">
@@ -618,6 +648,7 @@ export function RoomDetailView({
                     currentMember={currentMember}
                     members={members}
                     sharedDeviceMode={sharedDeviceMode}
+                    returnTo={returnTo}
                     onEdit={() => {
                       setEditing(task);
                       setModalOpen(true);
@@ -652,6 +683,7 @@ export function RoomDetailView({
                   currentMember={currentMember}
                   members={members}
                   sharedDeviceMode={sharedDeviceMode}
+                  returnTo={returnTo}
                   onEdit={() => {
                     setEditing(task);
                     setModalOpen(true);
