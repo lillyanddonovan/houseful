@@ -222,6 +222,8 @@ export type RoomSetupRoomInput = {
 
 export type RoomSetupPayload = {
   rooms: RoomSetupRoomInput[];
+  /** Existing tasks explicitly retired during a rhythm check. */
+  removedTaskIds?: string[];
 };
 
 export type TaskMovement = {

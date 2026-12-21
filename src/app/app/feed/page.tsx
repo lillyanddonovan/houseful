@@ -148,7 +148,15 @@ async function FeedContent({ period }: { period: "week" | "all" }) {
     await Promise.all([
       ensureFeedShares(supabase, household, tasks, members),
       ...(perMemberFeedReady
-        ? [ensureMemberFeedSummaries(supabase, household, members, tasks)]
+        ? [
+            ensureMemberFeedSummaries(
+              supabase,
+              household,
+              members,
+              tasks,
+              timeZone,
+            ),
+          ]
         : [
             ensureFeedAutopost(supabase, household, members, tasks, timeZone),
             ensureFeedSummary(supabase, household, members, tasks),

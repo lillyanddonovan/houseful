@@ -21,7 +21,6 @@ import {
 } from "lucide-react";
 import {
   addSuggestedTaskAction,
-  completeRoutineReviewAction,
   deleteRoomAction,
 } from "@/app/actions/rooms";
 import { AreaEditModal } from "@/components/area-edit-modal";
@@ -456,25 +455,16 @@ export function RoomPlanner({
                   Time for a rhythm check.
                 </p>
                 <p className="mt-1 max-w-2xl text-[11px] leading-5 text-[#7c6744]">
-                  Walk the areas, retire what no longer fits, and layer in what
-                  is missing. Mark the review done when the rhythm feels right.
+                  Walk the areas room by room, retire what no longer fits,
+                  layer in what is missing, and deal any loose cards to the
+                  household. Finishing the check clears this reminder.
                 </p>
               </div>
             </div>
-            <Button
-              type="button"
-              size="sm"
-              variant="secondary"
-              disabled={pendingKey === "review"}
-              onClick={() => run("review", completeRoutineReviewAction)}
-            >
-              {pendingKey === "review" ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <CheckCircle2 className="h-3.5 w-3.5" />
-              )}
-              Mark the review done
-            </Button>
+            <ButtonLink href="/app/setup?review=1" size="sm" variant="secondary">
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              Start rhythm check
+            </ButtonLink>
           </div>
         </Card>
       )}

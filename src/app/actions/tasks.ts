@@ -839,14 +839,16 @@ export async function completeTaskAction(
               if (!existing) {
                 await supabase.from("feed_posts").insert({
                   household_id: household.id,
-                  member_id: target.id,
+                  // Automatic shares are Houseful updates, not posts written
+                  // in the member's own name.
+                  member_id: null,
                   kind: "share",
                   title: `${target.display_name} finished ${task.title}`,
                   body: task.room
                     ? `${task.room.emoji} ${task.room.name} · ${task.points} pts`
                     : `${task.points} pts`,
                   task_id: task.id,
-                  created_by: user.id,
+                  created_by: null,
                 });
               }
             } catch {

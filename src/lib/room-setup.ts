@@ -25,6 +25,8 @@ export type DraftTask = {
   selected: boolean;
   /** 0 = dirty, 100 = just cleaned. Drives the back-dated last completion. */
   state: number;
+  /** Ready-made suggestion stage: 1 start, 2 add next, 3 less often. */
+  stage?: 1 | 2 | 3;
   custom?: boolean;
 };
 

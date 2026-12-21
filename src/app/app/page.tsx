@@ -21,6 +21,7 @@ export default async function AppHomePage({
 }: {
   searchParams: Promise<{
     view?: string;
+    filter?: string;
     completionError?: string;
     added?: string;
   }>;
@@ -122,6 +123,7 @@ export default async function AppHomePage({
         members={members}
         sharedDevice={sharedDevice}
         todoView={todoView}
+        unassignedFilter={params.filter === "unassigned"}
         completionError={params.completionError}
         addedTaskId={params.added}
       />

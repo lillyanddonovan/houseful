@@ -83,6 +83,7 @@ function isMissingSuggestionKeyColumn(error: { code?: string; message: string })
 
 const setupPayloadSchema = z.object({
   rooms: z.array(setupRoomSchema).min(1, "Choose at least one area.").max(30),
+  removedTaskIds: z.array(z.string().uuid()).max(250).optional().default([]),
 });
 
 const suggestedTaskSchema = z.object({
@@ -479,11 +480,27 @@ export async function saveRoomSetupAction(
     }
   }
 
+  const removedTaskIds = Array.isArray(setup.removedTaskIds)
+    ? setup.removedTaskIds
+    : [];
+  if (removedTaskIds.length > 0) {
+    const { error: removeError } = await context.supabase
+      .from("tasks")
+      .delete()
+      .eq("household_id", context.household.id)
+      .in("id", removedTaskIds);
+    if (removeError) {
+      return { error: friendlySupabaseError(removeError.message) };
+    }
+  }
+
+  const reviewMode = formData.get("reviewMode") === "1";
+  const now = new Date().toISOString();
   const { error: householdError } = await context.supabase
     .from("households")
     .update({
-      setup_completed_at:
-        context.household.setup_completed_at ?? new Date().toISOString(),
+      setup_completed_at: context.household.setup_completed_at ?? now,
+      ...(reviewMode ? { last_reviewed_at: now } : {}),
     })
     .eq("id", context.household.id);
 

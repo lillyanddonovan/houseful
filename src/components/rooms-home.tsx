@@ -208,6 +208,7 @@ export function RoomsHome({
   members,
   sharedDevice = false,
   todoView = "mine",
+  unassignedFilter = false,
   completionError,
   addedTaskId,
 }: {
@@ -224,6 +225,7 @@ export function RoomsHome({
   members: HouseholdMember[];
   sharedDevice?: boolean;
   todoView?: "mine" | "all";
+  unassignedFilter?: boolean;
   completionError?: string;
   addedTaskId?: string;
 }) {
@@ -517,6 +519,18 @@ export function RoomsHome({
     const doneMatches = matches.filter((task) => task.status === "done");
     return [...sortByPriority(openMatches), ...doneMatches];
   }, [tasks, query]);
+
+  const unassignedOpenTasks = useMemo(
+    () =>
+      sortByPriority(
+        tasks.filter(
+          (task) => task.status !== "done" && task.assignees.length === 0,
+        ),
+      ),
+    [tasks],
+  );
+  const unassignedViewHref = `/app?view=${todoView}&filter=unassigned`;
+  const allViewHref = `/app?view=${todoView}`;
 
   const wholeHouseOpenTasks = useMemo(
     () =>
@@ -1113,7 +1127,29 @@ export function RoomsHome({
           </button>
         )}
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <Link
+            href={unassignedFilter ? allViewHref : unassignedViewHref}
+            aria-current={unassignedFilter ? "true" : undefined}
+            className={cn(
+              "inline-flex min-h-11 items-center gap-1.5 rounded-xl border px-3 text-[12px] font-semibold transition-colors sm:min-h-9",
+              unassignedFilter
+                ? "border-deep bg-deep text-white"
+                : "border-line bg-paper text-deep hover:border-seaglass",
+            )}
+          >
+            Unassigned
+            <span
+              className={cn(
+                "rounded-full px-1.5 py-0.5 text-[10px] tabular-nums",
+                unassignedFilter
+                  ? "bg-paper/20 text-white"
+                  : "bg-wash text-muted",
+              )}
+            >
+              {unassignedOpenTasks.length}
+            </span>
+          </Link>
           <label className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-line bg-paper px-3 text-[12px] font-medium text-deep sm:h-9">
             <ArrowUpDown className="h-3.5 w-3.5 text-muted" aria-hidden="true" />
             <select
@@ -1135,7 +1171,91 @@ export function RoomsHome({
       </div>
       )}
 
-      {query.trim() ? (
+      {unassignedFilter ? (
+        <div className="space-y-4 pb-16 sm:pb-0">
+          <section className="rounded-2xl border border-line bg-paper p-4 shadow-soft">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">
+                  Unassigned tasks
+                </p>
+                <p className="mt-1 font-display text-xl font-medium tracking-[-0.02em] text-deep">
+                  {unassignedOpenTasks.length === 0
+                    ? "Everything open has an owner."
+                    : `${unassignedOpenTasks.length} ${
+                        unassignedOpenTasks.length === 1 ? "task" : "tasks"
+                      } waiting for someone`}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <ButtonLink href="/app/setup?deal=1" size="sm">
+                  <Plus className="h-3.5 w-3.5" />
+                  Deal the cards
+                </ButtonLink>
+                <Link
+                  href={allViewHref}
+                  className="inline-flex min-h-11 items-center rounded-xl px-3 text-[11.5px] font-semibold text-muted hover:bg-wash hover:text-deep sm:min-h-9"
+                >
+                  Show all areas
+                </Link>
+              </div>
+            </div>
+            {unassignedOpenTasks.length === 0 ? (
+              <p className="mt-3 rounded-xl bg-wash px-3 py-2.5 text-[11.5px] leading-5 text-muted">
+                Every open task is assigned. You can still open the card game to
+                reshuffle who owns what.
+              </p>
+            ) : (
+              <ul className="mt-3 space-y-2">
+                {unassignedOpenTasks.map((task) => {
+                  const heat = taskHeat(task);
+                  return (
+                    <li key={task.id}>
+                      <Link
+                        href={
+                          task.room_id
+                            ? `/app/areas/${task.room_id}`
+                            : "/app/areas/whole-house"
+                        }
+                        className="group flex items-center gap-3 rounded-xl border border-line bg-wash/40 px-3 py-2.5 transition-colors hover:border-seaglass hover:bg-paper"
+                      >
+                        <span
+                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-paper text-[16px]"
+                          aria-hidden="true"
+                        >
+                          {task.room?.emoji ?? "🏠"}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-[13px] font-semibold text-deep">
+                            {task.title}
+                          </span>
+                          <span className="mt-0.5 block truncate text-[10.5px] text-muted">
+                            {task.room?.name ?? "Whole house"} ·{" "}
+                            {formatMinutes(effectiveDuration(task))} ·{" "}
+                            {task.points}p · Unassigned
+                          </span>
+                        </span>
+                        <span
+                          className={cn(
+                            "shrink-0 text-[10.5px] font-semibold",
+                            attentionTone(heat.score).text,
+                          )}
+                        >
+                          {heat.label}
+                        </span>
+                        <ChevronRight
+                          className="h-4 w-4 shrink-0 text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-deep"
+                          aria-hidden="true"
+                        />
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+        </div>
+      ) : query.trim() ? (
         <div className="space-y-4 pb-16 sm:pb-0">
           {matchingTasks.length > 0 && (
             <section className="space-y-2">

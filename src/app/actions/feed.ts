@@ -125,7 +125,8 @@ export async function shareTaskAction(taskId: string): Promise<ActionState> {
   const name = credited?.display_name ?? context.member.display_name;
   const { error } = await context.supabase.from("feed_posts").insert({
     household_id: context.household.id,
-    member_id: creditedMemberId,
+    // A manual Share is the one case where the post is in the poster's name.
+    member_id: context.member.id,
     kind: "share",
     title: `${name} finished ${task.title}`,
     body: task.room

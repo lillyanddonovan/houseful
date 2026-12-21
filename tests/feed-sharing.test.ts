@@ -52,6 +52,7 @@ import {
   memberFeedShareLabel,
   memberSummaryIntervalMs,
   memberSummaryIsDue,
+  memberSummarySlotKey,
 } from "@/lib/feed";
 import { DEMO_HOUSEHOLD, DEMO_MEMBERS } from "@/lib/demo";
 import type { Task } from "@/lib/types";
@@ -125,6 +126,70 @@ describe("per-member feed sharing", () => {
     assert.match(summary.body, /Wipe the benches/);
     assert.doesNotMatch(summary.body, /Someone else/);
     assert.equal(summary.title.includes(member.display_name), true);
+  });
+
+  it("schedules summaries by calendar day and week", () => {
+    const daily = {
+      ...summaryMember,
+      feed_summary_count: 1,
+      feed_summary_period: "day" as const,
+    };
+    const morning = new Date("2026-12-21T09:00:00Z");
+    const evening = new Date("2026-12-21T21:00:00Z");
+    const nextDay = new Date("2026-12-22T09:00:00Z");
+    assert.equal(
+      memberSummarySlotKey(daily, morning, "UTC"),
+      memberSummarySlotKey(daily, evening, "UTC"),
+    );
+    assert.equal(
+      memberSummaryIsDue(
+        { ...daily, feed_last_summary_at: morning.toISOString() },
+        DEMO_HOUSEHOLD,
+        evening,
+        "UTC",
+      ),
+      false,
+    );
+    assert.equal(
+      memberSummaryIsDue(
+        { ...daily, feed_last_summary_at: evening.toISOString() },
+        DEMO_HOUSEHOLD,
+        nextDay,
+        "UTC",
+      ),
+      true,
+    );
+    const twiceDaily = { ...daily, feed_summary_count: 2 };
+    assert.notEqual(
+      memberSummarySlotKey(twiceDaily, morning, "UTC"),
+      memberSummarySlotKey(twiceDaily, evening, "UTC"),
+    );
+    assert.equal(
+      memberSummaryIsDue(
+        { ...twiceDaily, feed_last_summary_at: morning.toISOString() },
+        DEMO_HOUSEHOLD,
+        evening,
+        "UTC",
+      ),
+      true,
+    );
+
+    const weekly = {
+      ...summaryMember,
+      feed_summary_count: 1,
+      feed_summary_period: "week" as const,
+    };
+    const monday = new Date("2026-12-21T09:00:00Z");
+    const saturday = new Date("2026-12-26T18:00:00Z");
+    const nextSunday = new Date("2026-12-27T09:00:00Z");
+    assert.equal(
+      memberSummarySlotKey(weekly, monday, "UTC"),
+      memberSummarySlotKey(weekly, saturday, "UTC"),
+    );
+    assert.notEqual(
+      memberSummarySlotKey(weekly, saturday, "UTC"),
+      memberSummarySlotKey(weekly, nextSunday, "UTC"),
+    );
   });
 
   it("skips a summary when nothing was finished in the period", () => {

@@ -67,16 +67,86 @@ export function memberSummaryIntervalMs(member: HouseholdMember) {
   return base / count;
 }
 
+function dateTimePartsInTimeZone(date: Date, timeZone?: string | null) {
+  try {
+    const parts = new Intl.DateTimeFormat("en-GB", {
+      timeZone: timeZone || undefined,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    }).formatToParts(date);
+    const part = (type: string) =>
+      parts.find((entry) => entry.type === type)?.value ?? "";
+    return {
+      year: part("year"),
+      month: part("month"),
+      day: part("day"),
+      hour: Number(part("hour")),
+      minute: Number(part("minute")),
+    };
+  } catch {
+    return {
+      year: String(date.getFullYear()),
+      month: String(date.getMonth() + 1).padStart(2, "0"),
+      day: String(date.getDate()).padStart(2, "0"),
+      hour: date.getHours(),
+      minute: date.getMinutes(),
+    };
+  }
+}
+
+/**
+ * Calendar slot for a member's chosen summary rhythm. One summary a day lands
+ * once per local calendar day, one a week once per Sunday–Saturday week, and
+ * multiple summaries split that day/week into evenly sized slots.
+ */
+export function memberSummarySlotKey(
+  member: HouseholdMember,
+  date: Date,
+  timeZone?: string | null,
+) {
+  const count = Math.min(
+    24,
+    Math.max(1, Math.round(member.feed_summary_count ?? 1)),
+  );
+  const period = member.feed_summary_period === "day" ? "day" : "week";
+  const parts = dateTimePartsInTimeZone(date, timeZone);
+  const dateKey = `${parts.year}-${parts.month}-${parts.day}`;
+  const minutesIntoDay = parts.hour * 60 + parts.minute;
+
+  if (period === "day") {
+    const slot = Math.floor((minutesIntoDay * count) / 1440);
+    return `${dateKey}#${slot}`;
+  }
+
+  const dayDate = new Date(
+    Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day)),
+  );
+  const dayOfWeek = dayDate.getUTCDay();
+  const weekStart = new Date(dayDate.getTime() - dayOfWeek * DAY_MS);
+  const weekStartKey = weekStart.toISOString().slice(0, 10);
+  const minutesIntoWeek = dayOfWeek * 1440 + minutesIntoDay;
+  const slot = Math.floor((minutesIntoWeek * count) / (7 * 1440));
+  return `${weekStartKey}#${slot}`;
+}
+
 export function memberSummaryIsDue(
   member: HouseholdMember,
   household: Pick<Household, "feed_autopost"> | null | undefined,
   now = new Date(),
+  timeZone?: string | null,
 ) {
   if (memberFeedMode(member, household) !== "summary") return false;
   if (!member.feed_last_summary_at) return true;
+  const last = new Date(member.feed_last_summary_at);
+  if (Number.isNaN(last.getTime())) return true;
+  if (last.getTime() > now.getTime()) return false;
   return (
-    now.getTime() - new Date(member.feed_last_summary_at).getTime() >=
-    memberSummaryIntervalMs(member)
+    memberSummarySlotKey(member, last, timeZone) !==
+    memberSummarySlotKey(member, now, timeZone)
   );
 }
 
@@ -459,6 +529,7 @@ export async function ensureMemberFeedSummaries(
   household: Household,
   members: HouseholdMember[],
   tasks: Task[],
+  timeZone?: string | null,
 ) {
   if (!isSupabaseConfigured() || !supabase) return;
   if (!memberFeedPreferencesReady(members)) return;
@@ -466,7 +537,7 @@ export async function ensureMemberFeedSummaries(
   const now = new Date();
   for (const member of members) {
     if (memberFeedMode(member, household) !== "summary") continue;
-    if (!memberSummaryIsDue(member, household, now)) continue;
+    if (!memberSummaryIsDue(member, household, now, timeZone)) continue;
 
     const interval = memberSummaryIntervalMs(member);
     const since =
@@ -479,18 +550,21 @@ export async function ensureMemberFeedSummaries(
       since,
     });
 
-    if (summary) {
-      const { error } = await supabase.from("feed_posts").insert({
-        household_id: household.id,
-        member_id: member.id,
-        kind: "summary",
-        title: summary.title,
-        body: summary.body,
-        task_id: null,
-        created_by: null,
-      });
-      if (error) continue;
-    }
+    // Nothing to report in this slot: leave the marker alone so the summary
+    // can still go out later in the day/week once something is finished.
+    if (!summary) continue;
+
+    const { error } = await supabase.from("feed_posts").insert({
+      household_id: household.id,
+      // Automatic recaps are posted by Houseful, not in the member's name.
+      member_id: null,
+      kind: "summary",
+      title: summary.title,
+      body: summary.body,
+      task_id: null,
+      created_by: null,
+    });
+    if (error) continue;
 
     await supabase.rpc("mark_feed_member_summary", {
       p_member_id: member.id,
@@ -557,7 +631,7 @@ export async function ensureFeedShares(
   const membersById = new Map(members.map((member) => [member.id, member]));
   const rows: {
     household_id: string;
-    member_id: string;
+    member_id: string | null;
     kind: "share";
     title: string;
     body: string;
@@ -579,16 +653,16 @@ export async function ensureFeedShares(
     const name = credited?.display_name ?? "Someone";
     rows.push({
       household_id: householdId,
-      member_id: creditedId,
+      // Automatic shares appear as Houseful updates; only a manual Share post
+      // is attributed to the person who tapped it.
+      member_id: null,
       kind: "share",
       title: `${name} finished ${task.title}`,
       body: task.room
         ? `${task.room.emoji} ${task.room.name} · ${task.points} pts`
         : `${task.points} pts`,
       task_id: task.id,
-      // Credit the person who finished it so they can remove the post if they
-      // later choose to keep the job off the feed.
-      created_by: credited?.user_id ?? null,
+      created_by: null,
       // Keep backfilled wins in the order they actually happened instead of
       // stacking every old completion at the top of today's feed.
       created_at: task.completed_at,

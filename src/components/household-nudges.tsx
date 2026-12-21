@@ -19,7 +19,8 @@ export function HouseholdNudges({
     !setupComplete &&
     pathname !== "/app/setup" &&
     !(pathname === "/app" && !hasAreas);
-  const showReview = reviewDue && pathname !== "/app/areas";
+  const showReview =
+    reviewDue && pathname !== "/app/areas" && pathname !== "/app/setup";
 
   if (!showSetup && !showReview) return null;
 
@@ -50,7 +51,7 @@ export function HouseholdNudges({
       )}
       {showReview && (
         <Link
-          href="/app/areas"
+          href="/app/setup?review=1"
           className="flex items-center gap-3 rounded-2xl border border-[#e4d3ae] bg-[#f6f0e3] px-4 py-3 text-[11.5px] text-[#7c6744] transition-colors hover:border-[#d3a35d]"
         >
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-paper text-[#7c6744]">

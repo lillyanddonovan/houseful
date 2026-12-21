@@ -13,9 +13,11 @@ export const metadata = { title: "Set up your areas" };
 export default async function SetupPage({
   searchParams,
 }: {
-  searchParams: Promise<{ duplicate?: string }>;
+  searchParams: Promise<{ duplicate?: string; review?: string; deal?: string }>;
 }) {
-  const { duplicate } = await searchParams;
+  const { duplicate, review, deal } = await searchParams;
+  const reviewMode = review === "1";
+  const dealMode = deal === "1" && !reviewMode;
   const { supabase, household, member, members } = await requireHousehold();
   const [rooms, tasks] = await Promise.all([
     getHouseholdRooms(supabase, household.id),
@@ -26,11 +28,25 @@ export default async function SetupPage({
 
   return (
     <div>
-      <PageTracker event="setup_started" />
+      {!reviewMode && !dealMode && <PageTracker event="setup_started" />}
       <PageHeader
-        eyebrow="Area setup"
-        title="Give every task a place to live."
-        description="One area at a time. Pick its tasks, then add the next."
+        eyebrow={
+          dealMode ? "Assign tasks" : reviewMode ? "Rhythm check" : "Area setup"
+        }
+        title={
+          dealMode
+            ? "Deal the cards."
+            : reviewMode
+              ? "Time for a rhythm check."
+              : "Give every task a place to live."
+        }
+        description={
+          dealMode
+            ? "Draw each unassigned task from the deck and deal it to someone in the house."
+            : reviewMode
+              ? "Go room by room, layer in what is missing, then deal any loose cards to the household."
+              : "One area at a time. Pick its tasks, then add the next."
+        }
         action={
           <div className="flex flex-wrap items-center gap-2">
             <ButtonLink href="/app/areas" variant="secondary" size="sm">
@@ -94,12 +110,24 @@ export default async function SetupPage({
           rooms={rooms}
           tasks={tasks}
           duplicateRoomId={duplicate}
+          reviewMode={reviewMode}
+          dealMode={dealMode}
         />
       )}
 
       <div className="mt-5 rounded-2xl bg-mist/60 px-4 py-3.5 text-[11px] leading-5 text-muted">
-        <span className="font-semibold text-deep">Start small.</span>{" "}
-        Chosen tasks are spread across the first month. You can add more later.
+        <span className="font-semibold text-deep">
+          {dealMode
+            ? "Unassigned cards first."
+            : reviewMode
+              ? "One rhythm at a time."
+              : "Start small."}
+        </span>{" "}
+        {dealMode
+          ? "Only tasks without an owner start in the deck. Saving keeps everyone’s current tasks and updates who owns each card."
+          : reviewMode
+            ? "Finish the check to save what fits and clear the rhythm reminder."
+            : "Chosen tasks are spread across the first month. You can add more later."}
       </div>
     </div>
   );

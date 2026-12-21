@@ -6,6 +6,7 @@ import {
   ArrowRight,
   Check,
   CheckCircle2,
+  ChevronDown,
   Clock,
   Layers,
   Loader2,
@@ -24,6 +25,8 @@ import { CATEGORY_META, CATEGORY_ORDER } from "@/lib/constants";
 import {
   ROOM_EMOJIS,
   ROOM_SUGGESTIONS,
+  STAGE_META,
+  suggestionForKey,
   suggestionForRoomName,
 } from "@/lib/room-catalog";
 import type {
@@ -141,6 +144,7 @@ function tasksForRoom(room: WizardRoom): DraftTask[] {
     unit: task.unit,
     selected: task.stage === 1,
     state: 50,
+    stage: task.stage,
   }));
 }
 
@@ -187,6 +191,97 @@ function draftsFromSavedArea(savedTasks: Task[], roomKey: string) {
     if (memberIds.length > 0) assignments[drafts[index].id] = memberIds;
   });
   return { drafts, assignments };
+}
+
+function startingReviewState({
+  rooms,
+  tasks,
+  storageKey,
+  startAtDeal = false,
+}: {
+  rooms: Room[];
+  tasks: Task[];
+  storageKey: string;
+  startAtDeal?: boolean;
+}) {
+  const saved = readSavedWizardDraft(storageKey);
+  if (saved?.selectedRooms?.length) {
+    const selectedRooms = saved.selectedRooms ?? [];
+    return {
+      selectedRooms,
+      draftTasks: Array.isArray(saved.draftTasks) ? saved.draftTasks : [],
+      assignments:
+        saved.assignments && typeof saved.assignments === "object"
+          ? saved.assignments
+          : {},
+      activeRoomKey: saved.activeRoomKey ?? selectedRooms[0]?.key ?? null,
+      addingArea: false,
+      step: saved.step === 1 ? 1 : 0,
+      includeKids: Boolean(saved.includeKids),
+    };
+  }
+
+  const selectedRooms: WizardRoom[] = rooms.map((room) => ({
+    key: `existing-${room.id}`,
+    name: room.name,
+    emoji: room.emoji,
+    existingRoomId: room.id,
+    suggestionKey: savedRoomSuggestionKey(room) ?? undefined,
+  }));
+  const draftTasks: DraftTask[] = [];
+  const assignments: Record<string, string[]> = {};
+
+  for (const room of rooms) {
+    const key = `existing-${room.id}`;
+    const roomTasks = tasks.filter((task) => task.room_id === room.id);
+    const existingDrafts = roomTasks.map((task, index) => ({
+      ...copiedTaskFromTask(task, key, index),
+      id: `existing-task-${task.id}`,
+      taskId: task.id,
+    }));
+    draftTasks.push(...existingDrafts);
+    existingDrafts.forEach((draft, index) => {
+      const memberIds = (roomTasks[index].assignees ?? []).map(
+        (member) => member.id,
+      );
+      if (memberIds.length > 0) assignments[draft.id] = memberIds;
+    });
+
+    const existingTitles = new Set(
+      existingDrafts.map((draft) => draft.title.trim().toLowerCase()),
+    );
+    const suggestion =
+      suggestionForKey(room.suggestion_key) ?? suggestionForRoomName(room.name);
+    const suggestionDrafts: DraftTask[] = (suggestion?.tasks ?? [])
+      .filter(
+        (task) => !existingTitles.has(task.title.trim().toLowerCase()),
+      )
+      .map((task, index) => ({
+        id: `${key}::suggestion::${index}::${task.title}`,
+        roomKey: key,
+        title: task.title,
+        notes: task.notes ?? null,
+        category: task.category,
+        points: task.points,
+        durationMinutes: task.durationMinutes,
+        interval: task.interval,
+        unit: task.unit,
+        selected: false,
+        state: 50,
+        stage: task.stage,
+      }));
+    draftTasks.push(...suggestionDrafts);
+  }
+
+  return {
+    selectedRooms,
+    draftTasks,
+    assignments,
+    activeRoomKey: selectedRooms[0]?.key ?? null,
+    addingArea: selectedRooms.length === 0,
+    step: startAtDeal ? 1 : 0,
+    includeKids: false,
+  };
 }
 
 type SavedWizardDraft = {
@@ -632,20 +727,35 @@ export function RoomSetupWizard({
   rooms,
   tasks,
   duplicateRoomId,
+  reviewMode = false,
+  dealMode = false,
 }: {
   household: Household;
   members: HouseholdMember[];
   rooms: Room[];
   tasks: Task[];
   duplicateRoomId?: string;
+  reviewMode?: boolean;
+  dealMode?: boolean;
 }) {
   const existingNames = useMemo(
     () => new Set(rooms.map((room) => room.name.trim().toLowerCase())),
     [rooms],
   );
-  const storageKey = `houseful-setup-${household.id}`;
+  const storageKey = dealMode
+    ? `houseful-deal-${household.id}`
+    : reviewMode
+      ? `houseful-rhythm-${household.id}-${household.last_reviewed_at ?? household.setup_completed_at ?? "new"}`
+      : `houseful-setup-${household.id}`;
   const [initial] = useState(() =>
-    startingWizardState({ household, rooms, tasks, storageKey, duplicateRoomId }),
+    reviewMode || dealMode
+      ? startingReviewState({
+          rooms,
+          tasks,
+          storageKey,
+          startAtDeal: dealMode,
+        })
+      : startingWizardState({ household, rooms, tasks, storageKey, duplicateRoomId }),
   );
   const [showAllAreas, setShowAllAreas] = useState(false);
   const [step, setStep] = useState<number>(initial.step);
@@ -671,6 +781,9 @@ export function RoomSetupWizard({
   const [dealHistory, setDealHistory] = useState<string[]>([]);
   const [turn, setTurn] = useState(0);
   const [wizardError, setWizardError] = useState<string | null>(null);
+  const [expandedSuggestionRooms, setExpandedSuggestionRooms] = useState<
+    string[]
+  >([]);
   const [state, formAction, pending] = useActionState<ActionState, FormData>(
     saveRoomSetupAction,
     null,
@@ -1129,6 +1242,21 @@ export function RoomSetupWizard({
   const hasNameConflict = nameConflictKeys.size > 0;
   const canFinish = minimumMet && !hasNameConflict;
 
+  const includedExistingRoomIds = new Set(
+    selectedRooms
+      .map((room) => room.existingRoomId)
+      .filter((id): id is string => Boolean(id)),
+  );
+  const removedTaskIds = reviewMode
+    ? tasks
+        .filter(
+          (task) =>
+            Boolean(task.room_id) &&
+            includedExistingRoomIds.has(task.room_id as string) &&
+            !selectedDraftTasks.some((draft) => draft.taskId === task.id),
+        )
+        .map((task) => task.id)
+    : [];
   const payload: RoomSetupPayload = {
     rooms: selectedRooms
       .map((room) => ({
@@ -1156,6 +1284,7 @@ export function RoomSetupWizard({
           })),
       }))
       .filter((room) => room.tasks.length > 0),
+    ...(reviewMode ? { removedTaskIds } : {}),
   };
 
   const roomById = new Map(selectedRooms.map((room) => [room.key, room]));
@@ -1165,7 +1294,7 @@ export function RoomSetupWizard({
       <div className="flex flex-col gap-4 border-b border-line px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
         <div>
           <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-teal">
-            Area setup
+            {dealMode ? "Assign tasks" : reviewMode ? "Rhythm check" : "Area setup"}
           </p>
           <p className="mt-0.5 font-display text-lg font-medium tracking-[-0.02em] text-deep">
             {STEPS[step]}
@@ -1449,15 +1578,17 @@ export function RoomSetupWizard({
                     >
                       Copy
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => removeArea(currentRoom)}
-                      className="tap-target flex h-9 w-9 items-center justify-center rounded-md text-muted hover:bg-mist hover:text-deep"
-                      aria-label={`Remove ${currentRoom.name}`}
-                      title="Remove area"
-                    >
-                      <X className="h-3 w-3" />
-                    </button>
+                    {!reviewMode && (
+                      <button
+                        type="button"
+                        onClick={() => removeArea(currentRoom)}
+                        className="tap-target flex h-9 w-9 items-center justify-center rounded-md text-muted hover:bg-mist hover:text-deep"
+                        aria-label={`Remove ${currentRoom.name}`}
+                        title="Remove area"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    )}
                   </div>
                 </div>
 
@@ -1468,48 +1599,201 @@ export function RoomSetupWizard({
                 )}
 
                 <p className="text-[12px] leading-5 text-muted">
-                  Tick the tasks you want to start with in this area.
+                  {reviewMode
+                    ? "Walk this area: untick anything that no longer fits, tick next suggestions to add, or add your own."
+                    : "Tick the tasks you want to start with in this area."}
                 </p>
 
                 {(() => {
                   const tasks = draftTasks.filter(
                     (task) => task.roomKey === currentRoom.key,
                   );
-                  return (
-                    <section className="rounded-3xl border border-line bg-wash/50 p-2 sm:p-2.5">
-                      <div className="flex flex-wrap items-center justify-between gap-2 px-2 pb-2 pt-1">
-                        <p className="text-[10px] leading-4 text-muted">
-                          Untick any suggested task you don’t want to start with.
-                        </p>
-                        <button
-                          type="button"
-                          onClick={skipAllSuggestedTasks}
-                          className="inline-flex min-h-11 shrink-0 items-center rounded-lg border border-line bg-paper px-3 text-[11px] font-semibold text-muted transition-colors hover:border-seaglass hover:text-deep sm:min-h-9"
-                        >
-                          Skip all suggested tasks in this area
-                        </button>
-                      </div>
-                      {tasks.length === 0 ? (
-                        <p className="rounded-xl bg-paper px-3 py-2 text-[11px] text-muted">
-                          No suggested tasks yet. Add one below.
-                        </p>
-                      ) : (
-                        <div className="space-y-0.5">
-                          {tasks.map((task) => (
-                            <SetupTaskRow
-                              key={task.id}
-                              task={task}
-                              onUpdate={(patch) => updateTask(task.id, patch)}
-                              onRemove={() =>
-                                setDraftTasks((current) =>
-                                  current.filter((item) => item.id !== task.id),
-                                )
-                              }
-                            />
-                          ))}
+                  if (!reviewMode) {
+                    return (
+                      <section className="rounded-3xl border border-line bg-wash/50 p-2 sm:p-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2 px-2 pb-2 pt-1">
+                          <p className="text-[10px] leading-4 text-muted">
+                            Untick any suggested task you don’t want to start with.
+                          </p>
+                          <button
+                            type="button"
+                            onClick={skipAllSuggestedTasks}
+                            className="inline-flex min-h-11 shrink-0 items-center rounded-lg border border-line bg-paper px-3 text-[11px] font-semibold text-muted transition-colors hover:border-seaglass hover:text-deep sm:min-h-9"
+                          >
+                            Skip all suggested tasks in this area
+                          </button>
                         </div>
-                      )}
-                    </section>
+                        {tasks.length === 0 ? (
+                          <p className="rounded-xl bg-paper px-3 py-2 text-[11px] text-muted">
+                            No suggested tasks yet. Add one below.
+                          </p>
+                        ) : (
+                          <div className="space-y-0.5">
+                            {tasks.map((task) => (
+                              <SetupTaskRow
+                                key={task.id}
+                                task={task}
+                                onUpdate={(patch) => updateTask(task.id, patch)}
+                                onRemove={() =>
+                                  setDraftTasks((current) =>
+                                    current.filter((item) => item.id !== task.id),
+                                  )
+                                }
+                              />
+                            ))}
+                          </div>
+                        )}
+                      </section>
+                    );
+                  }
+
+                  const keptTasks = tasks.filter(
+                    (task) => Boolean(task.taskId) || task.stage === undefined,
+                  );
+                  const suggestions = tasks.filter(
+                    (task) => !task.taskId && task.stage !== undefined,
+                  );
+                  const stages = ([1, 2, 3] as const)
+                    .map((stage) => ({
+                      stage,
+                      items: suggestions.filter((task) => task.stage === stage),
+                    }))
+                    .filter((group) => group.items.length > 0);
+                  const expanded = expandedSuggestionRooms.includes(
+                    currentRoom.key,
+                  );
+                  const visibleStages = expanded
+                    ? stages
+                    : stages.slice(0, 1);
+                  const hiddenCount =
+                    suggestions.length -
+                    visibleStages.reduce(
+                      (sum, group) => sum + group.items.length,
+                      0,
+                    );
+                  const toggleExpanded = () =>
+                    setExpandedSuggestionRooms((current) =>
+                      current.includes(currentRoom.key)
+                        ? current.filter((key) => key !== currentRoom.key)
+                        : [...current, currentRoom.key],
+                    );
+
+                  return (
+                    <>
+                      <section className="rounded-3xl border border-line bg-wash/50 p-2 sm:p-2.5">
+                        <div className="px-2 pb-2 pt-1">
+                          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
+                            Already in {currentRoom.name}
+                          </p>
+                          <p className="mt-1 text-[10px] leading-4 text-muted">
+                            Untick anything that no longer fits. Existing
+                            assignments stay unless you deal them differently.
+                          </p>
+                        </div>
+                        {keptTasks.length === 0 ? (
+                          <p className="mx-2 mb-2 rounded-xl bg-paper px-3 py-2 text-[11px] text-muted">
+                            No tasks kept in this room yet. Tick a suggestion
+                            below or add your own.
+                          </p>
+                        ) : (
+                          <div className="space-y-0.5">
+                            {keptTasks.map((task) => (
+                              <SetupTaskRow
+                                key={task.id}
+                                task={task}
+                                onUpdate={(patch) => updateTask(task.id, patch)}
+                                onRemove={() =>
+                                  setDraftTasks((current) =>
+                                    current.filter((item) => item.id !== task.id),
+                                  )
+                                }
+                              />
+                            ))}
+                          </div>
+                        )}
+                      </section>
+
+                      <section className="rounded-3xl border border-line bg-paper p-2 sm:p-2.5">
+                        <div className="px-2 pb-2 pt-1">
+                          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-teal">
+                            What to layer in next
+                          </p>
+                          <p className="mt-1 text-[10px] leading-4 text-muted">
+                            Tick any next task that would make this room feel
+                            lighter. You can expand to see the rest.
+                          </p>
+                        </div>
+                        {stages.length === 0 ? (
+                          <p className="mx-2 mb-2 rounded-xl bg-wash px-3 py-2 text-[11px] text-muted">
+                            Every suggested task for this area is already in
+                            the room.
+                          </p>
+                        ) : (
+                          <div className="space-y-3">
+                            {visibleStages.map((group) => (
+                              <div key={group.stage}>
+                                <div className="flex flex-wrap items-baseline justify-between gap-2 px-2 pb-1">
+                                  <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-muted">
+                                    {STAGE_META[group.stage].label}
+                                  </p>
+                                  <p className="text-[10px] text-muted">
+                                    {STAGE_META[group.stage].description}
+                                  </p>
+                                </div>
+                                <div className="space-y-0.5">
+                                  {group.items.map((task) => (
+                                    <SetupTaskRow
+                                      key={task.id}
+                                      task={task}
+                                      onUpdate={(patch) =>
+                                        updateTask(task.id, patch)
+                                      }
+                                      onRemove={() =>
+                                        setDraftTasks((current) =>
+                                          current.filter(
+                                            (item) => item.id !== task.id,
+                                          ),
+                                        )
+                                      }
+                                    />
+                                  ))}
+                                </div>
+                              </div>
+                            ))}
+                            {hiddenCount > 0 && (
+                              <button
+                                type="button"
+                                onClick={toggleExpanded}
+                                className="mx-2 inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-line bg-wash px-3 text-[11px] font-semibold text-teal transition-colors hover:border-seaglass hover:bg-mist sm:min-h-9"
+                                aria-expanded={expanded}
+                              >
+                                <ChevronDown
+                                  className={cn(
+                                    "h-3.5 w-3.5 transition-transform",
+                                    expanded && "rotate-180",
+                                  )}
+                                  aria-hidden="true"
+                                />
+                                {expanded
+                                  ? "Show just what to layer in next"
+                                  : `Show all remaining suggestions (${hiddenCount} more)`}
+                              </button>
+                            )}
+                            {expanded && stages.length > 1 && (
+                              <div className="px-2">
+                                <button
+                                  type="button"
+                                  onClick={toggleExpanded}
+                                  className="text-[10.5px] font-semibold text-teal underline-offset-2 hover:underline"
+                                >
+                                  Show fewer suggestions
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </section>
+                    </>
                   );
                 })()}
 
@@ -2012,6 +2296,7 @@ export function RoomSetupWizard({
               className="space-y-3"
             >
               <input type="hidden" name="payload" value={JSON.stringify(payload)} />
+              {reviewMode && <input type="hidden" name="reviewMode" value="1" />}
               <div className="flex flex-col-reverse gap-2 border-t border-line pt-4 sm:flex-row sm:items-center sm:justify-between">
                 <Button type="button" variant="ghost" onClick={backToAreas}>
                   <ArrowLeft className="h-4 w-4" />
@@ -2027,7 +2312,11 @@ export function RoomSetupWizard({
                     ) : (
                       <Check className="h-4 w-4" />
                     )}
-                    Save our house
+                    {dealMode
+                      ? "Save assignments"
+                      : reviewMode
+                        ? "Finish rhythm check"
+                        : "Save our house"}
                   </Button>
                 </div>
               </div>
