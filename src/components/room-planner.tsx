@@ -33,7 +33,7 @@ import {
   AttentionBar,
   attentionTone,
 } from "@/components/ui";
-import { isAdmin } from "@/lib/permissions";
+import { canCreateTask, isAdmin } from "@/lib/permissions";
 import { STAGE_META, suggestionForRoomName } from "@/lib/room-catalog";
 import type { RoomTaskSuggestion } from "@/lib/room-catalog";
 import type {
@@ -61,6 +61,7 @@ function RoomCard({
   tasks,
   suggestions,
   admin,
+  canAdd,
   pendingKey,
   onAddSuggestion,
   onEdit,
@@ -71,6 +72,7 @@ function RoomCard({
   tasks: Task[];
   suggestions: RoomTaskSuggestion[];
   admin: boolean;
+  canAdd: boolean;
   pendingKey: string | null;
   onAddSuggestion: (suggestion: RoomTaskSuggestion) => void;
   onEdit: () => void;
@@ -219,6 +221,7 @@ function RoomCard({
         <ChevronRight className="h-3 w-3" aria-hidden="true" />
       </Link>
 
+      {canAdd && (
       <div className="mt-3 border-t border-line pt-3">
         {suggestions.length === 0 ? (
           <p className="text-[10px] text-muted">
@@ -303,6 +306,7 @@ function RoomCard({
           </>
         )}
       </div>
+      )}
     </Card>
   );
 }
@@ -320,6 +324,7 @@ export function RoomPlanner({
 }) {
   const router = useRouter();
   const admin = isAdmin(currentMember);
+  const canAdd = canCreateTask(currentMember, household);
   const [pendingKey, setPendingKey] = useState<string | null>(null);
   const [, startTransition] = useTransition();
   const [message, setMessage] = useState<Message>(null);
@@ -443,7 +448,7 @@ export function RoomPlanner({
         </div>
       )}
 
-      {reviewDue && (
+      {admin && reviewDue && (
         <Card className="border-[#e4d3ae] bg-[#f6f0e3] p-4 sm:p-5">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-start gap-3">
@@ -498,12 +503,18 @@ export function RoomPlanner({
         <EmptyState
           icon={<Layers className="h-6 w-6" />}
           title="No areas mapped yet"
-          description="Set up areas like Kitchen or Bathroom. Each area’s open tasks and status will appear here."
+          description={
+            admin
+              ? "Set up areas like Kitchen or Bathroom. Each area’s open tasks and status will appear here."
+              : "An admin sets up the household’s areas. Each area’s open tasks and status will appear here once they do."
+          }
           action={
-            <ButtonLink href="/app/setup" variant="primary">
-              <Sparkles className="h-4 w-4" />
-              Set up the areas
-            </ButtonLink>
+            admin ? (
+              <ButtonLink href="/app/setup" variant="primary">
+                <Sparkles className="h-4 w-4" />
+                Set up the areas
+              </ButtonLink>
+            ) : undefined
           }
         />
       ) : (
@@ -515,6 +526,7 @@ export function RoomPlanner({
               tasks={tasksByRoom.get(room.id) ?? []}
               suggestions={suggestionsByRoom.get(room.id) ?? []}
               admin={admin}
+              canAdd={canAdd}
               pendingKey={pendingKey}
               onAddSuggestion={(suggestion) => addSuggestion(room, suggestion)}
               onEdit={() => startEdit(room)}

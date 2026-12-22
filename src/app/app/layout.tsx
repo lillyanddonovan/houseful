@@ -6,7 +6,7 @@ import { OfflineBanner } from "@/components/offline-banner";
 import { PageTracker } from "@/components/page-tracker";
 import { requireHousehold } from "@/lib/auth";
 import { getHouseholdVacations } from "@/lib/data";
-import { showKidsCorner } from "@/lib/permissions";
+import { isAdmin, showKidsCorner } from "@/lib/permissions";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { firstName, formatDate, routineReviewDue } from "@/lib/utils";
 import { activeVacations } from "@/lib/vacations";
@@ -103,6 +103,7 @@ export default async function AppLayout({
             setupComplete={Boolean(household.setup_completed_at)}
             reviewDue={routineReviewDue(household)}
             hasAreas={hasAreas}
+            canSetup={isAdmin(member)}
           />
           {children}
         </div>

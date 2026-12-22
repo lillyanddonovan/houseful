@@ -53,6 +53,10 @@ import type {
   MemberFeedSummaryPeriod,
 } from "@/lib/types";
 import { hasChildMember, isAdmin } from "@/lib/permissions";
+import {
+  useSharedDeviceMode,
+  writeSharedDevicePreference,
+} from "@/lib/use-shared-device";
 import { cn } from "@/lib/utils";
 import {
   Avatar,
@@ -1000,7 +1004,16 @@ function FeedSharingCard({ member }: { member: HouseholdMember }) {
   );
 }
 
-function SharedDeviceCard({ enabled }: { enabled: boolean }) {
+function SharedDeviceCard({
+  enabled: initialEnabled,
+  section,
+}: {
+  enabled: boolean;
+  section: string;
+}) {
+  // The hook reads the cookie first and falls back to localStorage on this
+  // browser, so the switch stays truthful even if cookies are unavailable.
+  const { enabled } = useSharedDeviceMode(initialEnabled);
   const nextValue = enabled ? "off" : "on";
   return (
     <Card className="p-5">
@@ -1021,9 +1034,15 @@ function SharedDeviceCard({ enabled }: { enabled: boolean }) {
         <form
           action="/app/settings/shared-device"
           method="post"
+          onSubmit={() => {
+            // Save the device-local fallback before the native POST sets the
+            // cookie and reloads, so the toggle still works if cookies are blocked.
+            writeSharedDevicePreference(nextValue === "on");
+          }}
           className="flex shrink-0 items-center gap-2"
         >
           <input type="hidden" name="enabled" value={nextValue} />
+          <input type="hidden" name="section" value={section} />
           <span
             className={cn(
               "text-[10.5px] font-semibold uppercase tracking-[0.08em]",
@@ -1249,7 +1268,10 @@ export function SettingsView({
             </Card>
 
             <FeedSharingCard member={member} />
-            <SharedDeviceCard enabled={initialSharedDevice} />
+            <SharedDeviceCard
+              enabled={initialSharedDevice}
+              section={section}
+            />
             <DeviceAccountCard member={member} />
           </div>
         </div>
@@ -1321,35 +1343,37 @@ export function SettingsView({
               />
             </Card>
 
-            <Card className="p-5">
-              <div className="mb-3 flex items-center gap-2">
-                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-mist text-teal">
-                  <LayoutGrid className="h-4 w-4" />
-                </span>
-                <div>
-                  <h2 className="font-display text-xl font-medium tracking-[-0.02em] text-deep">
-                    Areas setup
-                  </h2>
-                  <p className="text-[10.5px] text-muted">
-                    Add areas and layer in more tasks.
-                  </p>
+            {admin && (
+              <Card className="p-5">
+                <div className="mb-3 flex items-center gap-2">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-mist text-teal">
+                    <LayoutGrid className="h-4 w-4" />
+                  </span>
+                  <div>
+                    <h2 className="font-display text-xl font-medium tracking-[-0.02em] text-deep">
+                      Areas setup
+                    </h2>
+                    <p className="text-[10.5px] text-muted">
+                      Add areas and layer in more tasks.
+                    </p>
+                  </div>
                 </div>
-              </div>
-              <p className="text-[11.5px] leading-5 text-muted">
-                The setup wizard stays available after onboarding. Use it to map
-                new areas, rename areas, and pull in the next wave of suggested
-                tasks.
-              </p>
-              <ButtonLink
-                href="/app/setup"
-                variant="secondary"
-                size="sm"
-                className="mt-3"
-              >
-                Open area setup
-                <ArrowUpRight className="h-3.5 w-3.5" />
-              </ButtonLink>
-            </Card>
+                <p className="text-[11.5px] leading-5 text-muted">
+                  The setup wizard stays available after onboarding. Use it to map
+                  new areas, rename areas, and pull in the next wave of suggested
+                  tasks.
+                </p>
+                <ButtonLink
+                  href="/app/setup"
+                  variant="secondary"
+                  size="sm"
+                  className="mt-3"
+                >
+                  Open area setup
+                  <ArrowUpRight className="h-3.5 w-3.5" />
+                </ButtonLink>
+              </Card>
+            )}
           </div>
         </div>
       )}

@@ -58,6 +58,9 @@ export function friendlySupabaseError(message: string) {
   if (lower.includes("invite code")) {
     return "That invite code does not match a household.";
   }
+  if (lower.includes("points can only go to")) {
+    return "Shared-device crediting needs the latest database update. Run the newest Supabase migration.";
+  }
   if (lower.includes("row-level security")) {
     return "You do not have permission to do that.";
   }

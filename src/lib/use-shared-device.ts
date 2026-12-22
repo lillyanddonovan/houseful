@@ -65,7 +65,7 @@ function readClientSnapshot(initialEnabled: boolean) {
   return memoryEnabled || initialEnabled;
 }
 
-function writePreference(value: boolean) {
+export function writeSharedDevicePreference(value: boolean) {
   memoryEnabled = value;
   try {
     window.localStorage.setItem(STORAGE_KEY, value ? "on" : "off");
@@ -77,6 +77,10 @@ function writePreference(value: boolean) {
   } catch {
     // Cookies blocked too; in-memory state still drives this visit.
   }
+}
+
+function writePreference(value: boolean) {
+  writeSharedDevicePreference(value);
 }
 
 /**

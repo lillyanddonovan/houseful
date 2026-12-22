@@ -35,10 +35,11 @@ export function SharedCompletionControl({
     <details className="relative shrink-0">
       <summary
         className={cn(
-          "list-none [&::-webkit-details-marker]:hidden",
+          "cursor-pointer list-none [&::-webkit-details-marker]:hidden",
           className,
         )}
         aria-label={label}
+        aria-haspopup="dialog"
         onClick={(event) => {
           event.preventDefault();
           onPick();

@@ -431,7 +431,7 @@ export function RoomDetailView({
   ].filter((group) => group.tasks.length > 0);
 
   const addSuggestion = (title: string) => {
-    if (!room) return;
+    if (!room || !allowCreate) return;
     const item = (suggestion?.tasks ?? []).find((task) => task.title === title);
     if (!item) return;
     setPickerPending(title);
@@ -493,33 +493,37 @@ export function RoomDetailView({
             </Link>
           </nav>
           {room ? (
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => {
-                setPickerMessage(null);
-                setPickerOpen(true);
-              }}
-              disabled={pickable.length === 0}
-              title={
-                pickable.length === 0
-                  ? "Every suggested task for this area is already in the house."
-                  : "Pick from the ready-made list for this area"
-              }
-            >
-              <Plus className="h-3.5 w-3.5" />
-              Pick from the list
-              {pickable.length > 0 && (
-                <span className="ml-0.5 rounded-full bg-teal/10 px-1.5 text-[10.5px] text-teal">
-                  {pickable.length}
-                </span>
-              )}
-            </Button>
+            allowCreate && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setPickerMessage(null);
+                  setPickerOpen(true);
+                }}
+                disabled={pickable.length === 0}
+                title={
+                  pickable.length === 0
+                    ? "Every suggested task for this area is already in the house."
+                    : "Pick from the ready-made list for this area"
+                }
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Pick from the list
+                {pickable.length > 0 && (
+                  <span className="ml-0.5 rounded-full bg-teal/10 px-1.5 text-[10.5px] text-teal">
+                    {pickable.length}
+                  </span>
+                )}
+              </Button>
+            )
           ) : (
-            <ButtonLink href="/app/setup" variant="secondary" size="sm">
-              Choose areas
-            </ButtonLink>
+            isAdmin(currentMember) && (
+              <ButtonLink href="/app/setup" variant="secondary" size="sm">
+                Choose areas
+              </ButtonLink>
+            )
           )}
           {allowCreate && (
             <ButtonLink href={createHref} size="sm">
@@ -577,9 +581,13 @@ export function RoomDetailView({
         <Card className="p-6">
           <EmptyState
             title="Nothing waiting in this area"
-            description="Completed tasks collect under Completed so you can revisit them. Pick a suggested task to add something new."
+            description={
+              allowCreate
+                ? "Completed tasks collect under Completed so you can revisit them. Pick a suggested task to add something new."
+                : "Completed tasks collect under Completed so you can revisit them."
+            }
             action={
-              room && pickable.length > 0 ? (
+              room && allowCreate && pickable.length > 0 ? (
                 <Button
                   type="button"
                   size="sm"

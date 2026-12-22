@@ -10,6 +10,7 @@ import { recordEvent } from "@/lib/analytics";
 import { getOptionalUser, getSupabase, normalizeMemberRole } from "@/lib/auth";
 import { getHouseholdTask, getTaskById } from "@/lib/data";
 import { memberFeedMode } from "@/lib/feed";
+import { safeReturnTo } from "@/lib/return-to";
 import { createClient } from "@/lib/supabase/server";
 import {
   canCompleteForMember,
@@ -134,6 +135,13 @@ const taskSchema = z
 
 function refreshApp() {
   revalidatePath("/app", "layout");
+}
+
+function redirectAfterForm(formData: FormData) {
+  const raw = formData.get("returnTo");
+  if (typeof raw !== "string" || !raw) return;
+  const target = safeReturnTo(raw, "");
+  if (target) redirect(target);
 }
 
 function readAssignees(formData: FormData) {
@@ -292,6 +300,7 @@ export async function createTaskAction(
   );
 
   refreshApp();
+  redirectAfterForm(formData);
   return {
     success: scheduleSaved
       ? "Task added to the house."
@@ -378,23 +387,30 @@ export async function updateTaskAction(
   };
 
   let scheduleSaved = true;
-  let { error } = await context.supabase
+  let { data: updatedTask, error } = await context.supabase
     .from("tasks")
     .update(payload)
     .eq("id", taskId)
-    .eq("household_id", context.household.id);
+    .eq("household_id", context.household.id)
+    .select("id")
+    .maybeSingle();
 
   if (error && isMissingScheduleColumn(error)) {
     scheduleSaved = false;
     const fallback = withoutSetDays(payload);
-    ({ error } = await context.supabase
+    ({ data: updatedTask, error } = await context.supabase
       .from("tasks")
       .update(fallback)
       .eq("id", taskId)
-      .eq("household_id", context.household.id));
+      .eq("household_id", context.household.id)
+      .select("id")
+      .maybeSingle());
   }
 
   if (error) return { error: friendlySupabaseError(error.message) };
+  if (!updatedTask) {
+    return { error: "You do not have permission to edit this task." };
+  }
 
   await replaceAssignees(
     context.supabase,
@@ -416,6 +432,7 @@ export async function updateTaskAction(
   }
 
   refreshApp();
+  redirectAfterForm(formData);
   return {
     success: scheduleSaved
       ? "Task updated."
@@ -452,13 +469,18 @@ export async function deleteTaskAction(
     return { error: "You do not have permission to delete this task." };
   }
 
-  const { error } = await context.supabase
+  const { data: deleted, error } = await context.supabase
     .from("tasks")
     .delete()
     .eq("id", taskId)
-    .eq("household_id", context.household.id);
+    .eq("household_id", context.household.id)
+    .select("id")
+    .maybeSingle();
 
   if (error) return { error: friendlySupabaseError(error.message) };
+  if (!deleted) {
+    return { error: "You do not have permission to remove this task." };
+  }
 
   refreshApp();
   return { success: "Task removed." };
@@ -506,13 +528,18 @@ export async function rescheduleTaskAction(
     };
   }
 
-  const { error } = await context.supabase
+  const { data: moved, error } = await context.supabase
     .from("tasks")
     .update({ due_date: parsedDate.data })
     .eq("id", taskId)
-    .eq("household_id", context.household.id);
+    .eq("household_id", context.household.id)
+    .select("id")
+    .maybeSingle();
 
   if (error) return { error: friendlySupabaseError(error.message) };
+  if (!moved) {
+    return { error: "You do not have permission to move this task." };
+  }
 
   refreshApp();
   return { success: "Moved." };
@@ -733,7 +760,7 @@ export async function completeTaskAction(
   }
 
   const now = new Date().toISOString();
-  const { error } = await supabase
+  const { data: completed, error } = await supabase
     .from("tasks")
     .update({
       status: "done",
@@ -742,9 +769,14 @@ export async function completeTaskAction(
       last_completed_at: now,
     })
     .eq("id", taskId)
-    .eq("household_id", household.id);
+    .eq("household_id", household.id)
+    .select("id")
+    .maybeSingle();
 
   if (error) return { error: friendlySupabaseError(error.message) };
+  if (!completed) {
+    return { error: "You do not have permission to complete this task." };
+  }
 
   const cycle = frequencyDays(task.frequency_interval, task.frequency_unit);
   const recurring =
@@ -920,7 +952,7 @@ export async function reopenTaskAction(taskId: string): Promise<ActionState> {
     return { error: "You do not have permission to reopen this task." };
   }
 
-  const { error } = await context.supabase
+  const { data: reopened, error } = await context.supabase
     .from("tasks")
     .update({
       status: "todo",
@@ -929,9 +961,14 @@ export async function reopenTaskAction(taskId: string): Promise<ActionState> {
       last_completed_at: null,
     })
     .eq("id", taskId)
-    .eq("household_id", context.household.id);
+    .eq("household_id", context.household.id)
+    .select("id")
+    .maybeSingle();
 
   if (error) return { error: friendlySupabaseError(error.message) };
+  if (!reopened) {
+    return { error: "You do not have permission to reopen this task." };
+  }
 
   refreshApp();
   return { success: "Task reopened." };

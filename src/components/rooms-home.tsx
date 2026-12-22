@@ -35,7 +35,12 @@ import {
 } from "@/lib/plan-window";
 import { useSharedDeviceMode } from "@/lib/use-shared-device";
 import { useTaskCompletion } from "@/lib/use-task-completion";
-import { canCompleteTask, isAdult } from "@/lib/permissions";
+import {
+  canCompleteTask,
+  canEditTask,
+  isAdmin,
+  isAdult,
+} from "@/lib/permissions";
 import type { Household, HouseholdMember, Room, Task } from "@/lib/types";
 import {
   agreedSplitFor,
@@ -238,6 +243,7 @@ export function RoomsHome({
   const [message, setMessage] = useState<string | null>(
     completionError ?? null,
   );
+  const admin = isAdmin(member);
   // A stored `null` means "not chosen yet"; the list always needs a concrete
   // window, so fall back to the default rather than an uncapped day.
   const windowMinutes =
@@ -419,6 +425,10 @@ export function RoomsHome({
       if (seen.has(task.id)) continue;
       seen.add(task.id);
       if (optimistic.has(task.id) || shown.has(task.id)) continue;
+      // Only offer the shortcut when this member is allowed to move the task.
+      if (!canEditTask(member, household, task, member.user_id ?? "")) {
+        continue;
+      }
       // Prerequisites sort first in the pool, so if one is still unshown it
       // is offered before this task. If it cannot be shown at all, skip the
       // dependent instead of adding it alone.
@@ -436,6 +446,8 @@ export function RoomsHome({
     shortlist.waiting,
     tasks,
     completion.optimisticDone,
+    member,
+    household,
   ]);
 
   const addAnotherToToday = () => {
@@ -1092,42 +1104,48 @@ export function RoomsHome({
 
       {hasAreas && (
       <div className="flex items-center justify-between gap-2">
-        {searchOpen ? (
-          <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-            <input
-              type="search"
-              value={query}
-              autoFocus
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search areas or tasks…"
-              className={cn(inputClass, "pl-10 pr-12")}
-              aria-label="Search areas and tasks"
-            />
+        {!unassignedFilter &&
+          (searchOpen ? (
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+              <input
+                type="search"
+                value={query}
+                autoFocus
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Search areas or tasks…"
+                className={cn(inputClass, "pl-10 pr-12")}
+                aria-label="Search areas and tasks"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  setQuery("");
+                  setSearchOpen(false);
+                }}
+                className="absolute right-0.5 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-xl text-muted hover:bg-mist hover:text-deep"
+                aria-label="Close search"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          ) : (
             <button
               type="button"
-              onClick={() => {
-                setQuery("");
-                setSearchOpen(false);
-              }}
-              className="absolute right-0.5 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-xl text-muted hover:bg-mist hover:text-deep"
-              aria-label="Close search"
+              onClick={() => setSearchOpen(true)}
+              className="flex h-11 w-11 items-center justify-center rounded-full bg-teal text-white shadow-soft transition-colors hover:bg-[#557d7f]"
+              aria-label="Search areas and tasks"
             >
-              <X className="h-3.5 w-3.5" />
+              <Search className="h-4 w-4" />
             </button>
-          </div>
-        ) : (
-          <button
-            type="button"
-            onClick={() => setSearchOpen(true)}
-            className="flex h-11 w-11 items-center justify-center rounded-full bg-teal text-white shadow-soft transition-colors hover:bg-[#557d7f]"
-            aria-label="Search areas and tasks"
-          >
-            <Search className="h-4 w-4" />
-          </button>
-        )}
+          ))}
 
-        <div className="flex flex-wrap items-center justify-end gap-2">
+        <div
+          className={cn(
+            "flex flex-wrap items-center justify-end gap-2",
+            unassignedFilter && "w-full",
+          )}
+        >
           <Link
             href={unassignedFilter ? allViewHref : unassignedViewHref}
             aria-current={unassignedFilter ? "true" : undefined}
@@ -1150,23 +1168,31 @@ export function RoomsHome({
               {unassignedOpenTasks.length}
             </span>
           </Link>
-          <label className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-line bg-paper px-3 text-[12px] font-medium text-deep sm:h-9">
-            <ArrowUpDown className="h-3.5 w-3.5 text-muted" aria-hidden="true" />
-            <select
-              value={sort}
-              onChange={(event) => setSort(event.target.value as SortMode)}
-              className="bg-transparent text-[12px] font-medium text-deep focus:outline-none"
-              aria-label="Sort areas"
+          {!unassignedFilter && (
+            <label className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-line bg-paper px-3 text-[12px] font-medium text-deep sm:h-9">
+              <ArrowUpDown className="h-3.5 w-3.5 text-muted" aria-hidden="true" />
+              <select
+                value={sort}
+                onChange={(event) => setSort(event.target.value as SortMode)}
+                className="bg-transparent text-[12px] font-medium text-deep focus:outline-none"
+                aria-label="Sort areas"
+              >
+                <option value="attention">Most urgent</option>
+                <option value="name">A – Z</option>
+                <option value="tasks">Most tasks</option>
+              </select>
+            </label>
+          )}
+          {admin && (
+            <ButtonLink
+              href="/app/setup"
+              size="sm"
+              className="hidden sm:inline-flex"
             >
-              <option value="attention">Most urgent</option>
-              <option value="name">A – Z</option>
-              <option value="tasks">Most tasks</option>
-            </select>
-          </label>
-          <ButtonLink href="/app/setup" size="sm" className="hidden sm:inline-flex">
-            <Plus className="h-3.5 w-3.5" />
-            Add area
-          </ButtonLink>
+              <Plus className="h-3.5 w-3.5" />
+              Add area
+            </ButtonLink>
+          )}
         </div>
       </div>
       )}
@@ -1188,10 +1214,12 @@ export function RoomsHome({
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <ButtonLink href="/app/setup?deal=1" size="sm">
-                  <Plus className="h-3.5 w-3.5" />
-                  Deal the cards
-                </ButtonLink>
+                {admin && (
+                  <ButtonLink href="/app/setup?deal=1" size="sm">
+                    <Plus className="h-3.5 w-3.5" />
+                    Deal the cards
+                  </ButtonLink>
+                )}
                 <Link
                   href={allViewHref}
                   className="inline-flex min-h-11 items-center rounded-xl px-3 text-[11.5px] font-semibold text-muted hover:bg-wash hover:text-deep sm:min-h-9"
@@ -1202,8 +1230,10 @@ export function RoomsHome({
             </div>
             {unassignedOpenTasks.length === 0 ? (
               <p className="mt-3 rounded-xl bg-wash px-3 py-2.5 text-[11.5px] leading-5 text-muted">
-                Every open task is assigned. You can still open the card game to
-                reshuffle who owns what.
+                Every open task is assigned.
+                {admin
+                  ? " You can still open the card game to reshuffle who owns what."
+                  : ""}
               </p>
             ) : (
               <ul className="mt-3 space-y-2">
@@ -1367,7 +1397,16 @@ export function RoomsHome({
           )}
         </div>
       ) : roomRows.length === 0 && wholeHouseTasks.length === 0 ? (
-        <QuickStart householdName={householdName} />
+        admin ? (
+          <QuickStart householdName={householdName} />
+        ) : (
+          <Card className="p-6">
+            <EmptyState
+              title="No areas set up yet"
+              description="An admin needs to add the household’s areas and tasks. Once they do, everything will appear here."
+            />
+          </Card>
+        )
       ) : (
         <div className="space-y-2.5 pb-16 sm:pb-0">
           {roomRows.map(({ room, openCount, heat, openTasks }) => {
@@ -1407,7 +1446,7 @@ export function RoomsHome({
       <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
         {hasAreas && (
           <ButtonLink href="/app/areas" variant="ghost" size="sm">
-            Manage &amp; edit areas
+            {admin ? "Manage & edit areas" : "View areas"}
           </ButtonLink>
         )}
 
@@ -1426,7 +1465,7 @@ export function RoomsHome({
         )}
       </div>
 
-      {hasAreas && (
+      {admin && hasAreas && (
         <Link
           href="/app/setup"
           className="fixed bottom-[calc(6rem+env(safe-area-inset-bottom))] right-5 z-20 flex h-14 w-14 items-center justify-center rounded-full bg-teal text-white shadow-[0_18px_40px_-14px_rgba(48,75,80,0.65)] transition-transform active:scale-95 sm:hidden"

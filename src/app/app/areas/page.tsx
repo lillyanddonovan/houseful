@@ -3,6 +3,7 @@ import { RoomPlanner } from "@/components/room-planner";
 import { ButtonLink, PageHeader } from "@/components/ui";
 import { requireHousehold } from "@/lib/auth";
 import { getHouseholdRooms, getHouseholdTasks } from "@/lib/data";
+import { isAdmin } from "@/lib/permissions";
 import { roomHeat } from "@/lib/utils";
 
 export const metadata = { title: "Areas" };
@@ -40,10 +41,12 @@ export default async function RoomsPage() {
                 </span>
               </span>
             )}
-            <ButtonLink href="/app/setup" variant="secondary" size="sm">
-              <Plus className="h-3.5 w-3.5" />
-              Area setup wizard
-            </ButtonLink>
+            {isAdmin(member) && (
+              <ButtonLink href="/app/setup" variant="secondary" size="sm">
+                <Plus className="h-3.5 w-3.5" />
+                Area setup wizard
+              </ButtonLink>
+            )}
           </div>
         }
       />

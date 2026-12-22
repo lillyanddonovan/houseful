@@ -95,6 +95,7 @@ export function TaskForm({
   canEdit = true,
   defaultRoomId,
   dependencyOptions = [],
+  returnTo,
 }: {
   task?: Task;
   members: HouseholdMember[];
@@ -105,6 +106,8 @@ export function TaskForm({
   defaultRoomId?: string;
   /** All household tasks available to pick as prerequisites. */
   dependencyOptions?: Task[];
+  /** Where to go after saving; lets the server action redirect without JS. */
+  returnTo?: string;
 }) {
   const isEditing = Boolean(task);
   const action = isEditing ? updateTaskAction : createTaskAction;
@@ -432,6 +435,7 @@ export function TaskForm({
   return (
     <form action={formAction} className="space-y-5">
       {task && <input type="hidden" name="taskId" value={task.id} />}
+      {returnTo && <input type="hidden" name="returnTo" value={returnTo} />}
       <input type="hidden" name="category" value={category} />
       <input type="hidden" name="priority" value="medium" />
       <input type="hidden" name="status" value="todo" />

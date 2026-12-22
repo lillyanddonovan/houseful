@@ -39,6 +39,7 @@ export function TaskEditorPage({
       currentMember={currentMember}
       defaultRoomId={defaultRoomId}
       dependencyOptions={dependencyOptions}
+      returnTo={returnTo}
       onDone={() => {
         router.push(returnTo);
         router.refresh();

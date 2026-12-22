@@ -8,19 +8,25 @@ export function HouseholdNudges({
   setupComplete,
   reviewDue,
   hasAreas,
+  canSetup = false,
 }: {
   setupComplete: boolean;
   reviewDue: boolean;
   hasAreas: boolean;
+  canSetup?: boolean;
 }) {
   const pathname = usePathname();
-  // On the empty home screen the QuickStart card is already the call to action.
+  // Setup and rhythm check both live in the admin-only area wizard.
   const showSetup =
+    canSetup &&
     !setupComplete &&
     pathname !== "/app/setup" &&
     !(pathname === "/app" && !hasAreas);
   const showReview =
-    reviewDue && pathname !== "/app/areas" && pathname !== "/app/setup";
+    canSetup &&
+    reviewDue &&
+    pathname !== "/app/areas" &&
+    pathname !== "/app/setup";
 
   if (!showSetup && !showReview) return null;
 
