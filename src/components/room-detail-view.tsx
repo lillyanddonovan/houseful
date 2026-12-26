@@ -21,6 +21,8 @@ import {
 } from "@/app/actions/tasks";
 import { addSuggestedTaskAction } from "@/app/actions/rooms";
 import { AreaEditModal } from "@/components/area-edit-modal";
+import { AppEmoji } from "@/components/app-emoji";
+import { CompletionDateButton } from "@/components/completion-date-button";
 import { CompletionPicker } from "@/components/completion-picker";
 import { SharedCompletionControl } from "@/components/shared-completion-control";
 import { Modal } from "@/components/modal";
@@ -43,12 +45,14 @@ import {
   isAdult,
 } from "@/lib/permissions";
 import type { Household, HouseholdMember, Room, Task } from "@/lib/types";
+import { completionTimestampForKey } from "@/lib/completion-date";
 import {
   blockingDependencyTasks,
   cn,
   effectiveDuration,
   fixedDayCommitmentLabel,
   fixedDayStatusLabel,
+  formatDate,
   formatDateTime,
   formatMinutes,
   frequencyLabel,
@@ -62,6 +66,7 @@ import {
   taskHeat,
   taskStatusGroup,
   tasksForView,
+  toDateKey,
   type TaskVisibilityView,
 } from "@/lib/utils";
 import { suggestionForKey, suggestionForRoomName } from "@/lib/room-catalog";
@@ -88,6 +93,9 @@ function RoomTaskCard({
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [chooserOpen, setChooserOpen] = useState(false);
+  const [pendingCompletedAt, setPendingCompletedAt] = useState<string | null>(
+    null,
+  );
 
   const isDone = task.status === "done";
   const heat = taskHeat(task);
@@ -114,6 +122,7 @@ function RoomTaskCard({
   const complete = (
     targetMemberId = currentMember.id,
     sharedDevice = false,
+    completedAt?: string,
   ) => {
     setError(null);
     startTransition(async () => {
@@ -123,14 +132,31 @@ function RoomTaskCard({
         task.id,
         targetMemberId,
         sharedDevice,
+        completedAt,
       );
       if (result?.error) setError(result.error);
     });
   };
 
+  const openTodayChooser = () => {
+    setPendingCompletedAt(null);
+    setChooserOpen(true);
+  };
+
+  const completeOnDate = (dateKey: string) => {
+    const completedAt = completionTimestampForKey(dateKey);
+    if (sharedDeviceMode) {
+      setPendingCompletedAt(completedAt);
+      setChooserOpen(true);
+      return;
+    }
+    complete(currentMember.id, false, completedAt);
+  };
+
   return (
     <Card className={cn("p-4", isDone && "opacity-75")}>
       <div className="flex items-start gap-3">
+        <div className="mt-0.5 flex shrink-0 flex-col items-center gap-1.5">
         {sharedDeviceMode && canComplete && !isDone && !pending ? (
           <SharedCompletionControl
             taskId={task.id}
@@ -138,8 +164,8 @@ function RoomTaskCard({
             returnTo={returnTo}
             align="left"
             label={`Complete ${task.title}`}
-            className="tap-target mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 border-seaglass bg-paper text-teal transition-colors hover:border-teal hover:bg-teal hover:text-white"
-            onPick={() => setChooserOpen(true)}
+            className="tap-target flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 border-seaglass bg-paper text-teal transition-colors hover:border-teal hover:bg-teal hover:text-white"
+            onPick={openTodayChooser}
           >
             <Check className="h-3.5 w-3.5" strokeWidth={2.8} />
           </SharedCompletionControl>
@@ -151,7 +177,7 @@ function RoomTaskCard({
               type="submit"
               onClick={(event) => {
                 event.preventDefault();
-                if (sharedDeviceMode) setChooserOpen(true);
+                if (sharedDeviceMode) openTodayChooser();
                 else complete();
               }}
               disabled={pending || isDone || !canComplete}
@@ -167,7 +193,7 @@ function RoomTaskCard({
                       : `Complete ${task.title}`
               }
               className={cn(
-                "tap-target mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 transition-colors",
+                "tap-target flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 transition-colors",
                 isDone
                   ? "border-teal bg-teal text-white"
                   : canComplete
@@ -175,7 +201,7 @@ function RoomTaskCard({
                     : "cursor-not-allowed border-line bg-wash text-muted/50",
               )}
             >
-              {pending ? (
+              {pending && !pendingCompletedAt ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin text-teal" />
               ) : (
                 <Check className="h-3.5 w-3.5" strokeWidth={2.8} />
@@ -183,6 +209,17 @@ function RoomTaskCard({
             </button>
           </form>
         )}
+        {!isDone && (
+          <CompletionDateButton
+            taskTitle={task.title}
+            align="left"
+            disabled={pending || !canComplete}
+            busy={pending && Boolean(pendingCompletedAt)}
+            onSelect={completeOnDate}
+            className="h-8 w-8 border border-line bg-paper text-muted hover:border-seaglass hover:text-deep"
+          />
+        )}
+        </div>
 
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-start justify-between gap-2">
@@ -334,11 +371,25 @@ function RoomTaskCard({
       <CompletionPicker
         open={chooserOpen}
         taskTitle={task.title}
+        dateLabel={
+          pendingCompletedAt
+            ? formatDate(toDateKey(new Date(pendingCompletedAt)), {
+                weekday: "short",
+                day: "numeric",
+                month: "short",
+              })
+            : null
+        }
         members={creditMembers}
-        onClose={() => setChooserOpen(false)}
-        onSelect={(selected) => {
+        onClose={() => {
           setChooserOpen(false);
-          complete(selected.id, true);
+          setPendingCompletedAt(null);
+        }}
+        onSelect={(selected) => {
+          const completedAt = pendingCompletedAt ?? undefined;
+          setChooserOpen(false);
+          setPendingCompletedAt(null);
+          complete(selected.id, true, completedAt);
         }}
       />
     </Card>
@@ -538,7 +589,12 @@ export function RoomDetailView({
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-3">
             <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-wash text-2xl">
-              {room?.emoji ?? "🏠"}
+              <AppEmoji
+                emoji={room?.emoji ?? "🏠"}
+                fallback={
+                  room ? room.name.trim().charAt(0).toUpperCase() : "H"
+                }
+              />
             </span>
             <div>
               <div className="group flex flex-wrap items-center gap-2">

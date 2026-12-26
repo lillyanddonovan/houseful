@@ -7,6 +7,7 @@ import { submitPerceivedSplitAction } from "@/app/actions/fairness";
 import { Button, Card, inputClass } from "@/components/ui";
 import type { ActionState, FairnessCheckin, HouseholdMember } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { AppEmoji } from "@/components/app-emoji";
 
 function InlineMessage({ state }: { state: ActionState }) {
   if (!state?.error && !state?.success) return null;
@@ -134,7 +135,17 @@ export function FairnessCheckinCard({
             <div key={adult.id} className="flex items-center gap-3">
               <input type="hidden" name="memberId" value={adult.id} />
               <label className="min-w-0 flex-1 text-[12px] font-medium text-deep" htmlFor={`perceived-${adult.id}`}>
-                {adult.id === currentMemberId ? "You" : `${adult.emoji} ${adult.display_name}`}
+                {adult.id === currentMemberId ? (
+                  "You"
+                ) : (
+                  <>
+                    <AppEmoji
+                      emoji={adult.emoji}
+                      fallback={adult.display_name.trim().charAt(0).toUpperCase()}
+                    />{" "}
+                    {adult.display_name}
+                  </>
+                )}
               </label>
               <div className="flex items-center gap-1.5">
                 <input

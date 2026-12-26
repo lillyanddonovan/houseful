@@ -123,7 +123,7 @@ export function TimeAwayCard({
               <option value="">Whole household</option>
               {members.map((person) => (
                 <option key={person.id} value={person.id}>
-                  {person.emoji} {person.display_name}
+                  {person.display_name}
                 </option>
               ))}
             </select>

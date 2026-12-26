@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactNode } from "react";
 import { ArrowRight, Sparkles, Star } from "lucide-react";
+import { AppEmoji } from "@/components/app-emoji";
 import { cn } from "@/lib/utils";
 import { getInitials } from "@/lib/utils";
 import type { HouseholdMember } from "@/lib/types";
@@ -181,7 +182,14 @@ export function Avatar({
         color: member.color,
       }}
     >
-      {member.emoji || getInitials(member.display_name)}
+      {member.emoji ? (
+        <AppEmoji
+          emoji={member.emoji}
+          fallback={getInitials(member.display_name)}
+        />
+      ) : (
+        getInitials(member.display_name)
+      )}
     </span>
   );
 }

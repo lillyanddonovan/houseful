@@ -20,6 +20,7 @@ import {
   X,
 } from "lucide-react";
 import { saveRoomSetupAction } from "@/app/actions/rooms";
+import { AppEmoji } from "@/components/app-emoji";
 import { Avatar, Badge, Button, inputClass, selectClass } from "@/components/ui";
 import { CATEGORY_META, CATEGORY_ORDER } from "@/lib/constants";
 import {
@@ -1350,7 +1351,10 @@ export function RoomSetupWizard({
                             className="flex items-center gap-2 rounded-xl border border-line bg-paper px-3 py-2 text-left text-[12px] font-semibold text-deep transition-colors hover:border-seaglass hover:bg-wash"
                           >
                             <span className="text-base" aria-hidden="true">
-                              {room.emoji || "🏠"}
+                              <AppEmoji
+                                emoji={room.emoji || "🏠"}
+                                fallback={room.name.trim().charAt(0).toUpperCase() || "H"}
+                              />
                             </span>
                             <span className="min-w-0 truncate">{room.name}</span>
                           </button>
@@ -1376,7 +1380,7 @@ export function RoomSetupWizard({
                           className="flex items-center gap-2 rounded-xl border border-line bg-paper px-3 py-2 text-left text-[12px] font-semibold text-deep transition-colors hover:border-seaglass hover:bg-wash"
                         >
                           <span className="text-base" aria-hidden="true">
-                            {suggestion.emoji}
+                            <AppEmoji emoji={suggestion.emoji} />
                           </span>
                           <span className="min-w-0 truncate">
                             {suggestion.name}
@@ -1512,7 +1516,11 @@ export function RoomSetupWizard({
                         <option value="">Choose an area to copy</option>
                         {rooms.map((room) => (
                           <option key={room.id} value={room.id}>
-                            {room.emoji} {room.name}
+                            <AppEmoji
+                              emoji={room.emoji}
+                              fallback={room.name.trim().charAt(0).toUpperCase()}
+                            />{" "}
+                            {room.name}
                           </option>
                         ))}
                       </select>
@@ -1556,7 +1564,10 @@ export function RoomSetupWizard({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-2">
                     <span className="text-lg" aria-hidden="true">
-                      {currentRoom.emoji}
+                      <AppEmoji
+                        emoji={currentRoom.emoji}
+                        fallback={currentRoom.name.trim().charAt(0).toUpperCase()}
+                      />
                     </span>
                     <input
                       value={currentRoom.name}
@@ -1825,7 +1836,8 @@ export function RoomSetupWizard({
                     >
                       {CATEGORY_ORDER.map((category) => (
                         <option key={category} value={category}>
-                          {CATEGORY_META[category].emoji} {CATEGORY_META[category].label}
+                          <AppEmoji emoji={CATEGORY_META[category].emoji} />{" "}
+                          {CATEGORY_META[category].label}
                         </option>
                       ))}
                     </select>
@@ -2011,7 +2023,14 @@ export function RoomSetupWizard({
                             <div className="flex items-center justify-between gap-2">
                               <span className="inline-flex items-center gap-1.5 rounded-full bg-wash px-3 py-1 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-deep">
                                 <span aria-hidden="true">
-                                  {room?.emoji ?? "🏠"}
+                                  <AppEmoji
+                                    emoji={room?.emoji ?? "🏠"}
+                                    fallback={
+                                      room
+                                        ? room.name.trim().charAt(0).toUpperCase()
+                                        : "H"
+                                    }
+                                  />
                                 </span>
                                 {room?.name ?? "Home"}
                               </span>
@@ -2033,7 +2052,9 @@ export function RoomSetupWizard({
                               />
                               <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2 text-[10.5px] text-muted">
                                 <span className="inline-flex items-center gap-1 rounded-full bg-wash px-2.5 py-0.5">
-                                  <span>{category.emoji}</span>
+                                  <span>
+                                    <AppEmoji emoji={category.emoji} />
+                                  </span>
                                   {category.label}
                                 </span>
                                 <span className="inline-flex items-center gap-1 rounded-full bg-wash px-2.5 py-0.5">
@@ -2220,7 +2241,14 @@ export function RoomSetupWizard({
                               className="inline-flex items-center gap-1 rounded-lg border border-line bg-paper px-2 py-1 text-[10.5px] text-deep shadow-sm"
                             >
                               <span aria-hidden="true">
-                                {room?.emoji ?? "🏠"}
+                                <AppEmoji
+                                  emoji={room?.emoji ?? "🏠"}
+                                  fallback={
+                                    room
+                                      ? room.name.trim().charAt(0).toUpperCase()
+                                      : "H"
+                                  }
+                                />
                               </span>
                               {task.title}
                               <button

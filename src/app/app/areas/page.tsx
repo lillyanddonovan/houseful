@@ -1,4 +1,5 @@
 import { LayoutGrid, Plus } from "lucide-react";
+import { AppEmoji } from "@/components/app-emoji";
 import { RoomPlanner } from "@/components/room-planner";
 import { ButtonLink, PageHeader } from "@/components/ui";
 import { requireHousehold } from "@/lib/auth";
@@ -32,7 +33,12 @@ export default async function RoomsPage() {
           <div className="flex flex-wrap items-center gap-2">
             {hottest && hottest.heat.score > 0 && (
               <span className="inline-flex items-center gap-2 rounded-2xl border border-line bg-paper px-3 py-2 text-[11px] text-muted shadow-soft">
-                <span className="text-base">{hottest.room.emoji}</span>
+                <span className="text-base">
+                  <AppEmoji
+                    emoji={hottest.room.emoji}
+                    fallback={hottest.room.name.trim().charAt(0).toUpperCase()}
+                  />
+                </span>
                 <span>
                   <span className="font-semibold text-deep">
                     {hottest.room.name}

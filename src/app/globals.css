@@ -577,3 +577,21 @@ button:not(:disabled),
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Reduced-emoji display mode: device-local preference hides decorative
+ * emojis and sparkle icons, and reveals text fallbacks such as initials. */
+.app-emoji-fallback {
+  display: none;
+}
+
+html[data-reduce-emoji="true"] .app-emoji {
+  display: none !important;
+}
+
+html[data-reduce-emoji="true"] .app-emoji-fallback {
+  display: inline;
+}
+
+html[data-reduce-emoji="true"] .lucide-sparkles {
+  display: none;
+}

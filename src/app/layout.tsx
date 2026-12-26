@@ -2,6 +2,10 @@ import type { Metadata, Viewport } from "next";
 import { cookies } from "next/headers";
 import { DM_Sans, Fraunces } from "next/font/google";
 import {
+  isReducedEmoji,
+  REDUCE_EMOJI_COOKIE_KEY,
+} from "@/lib/emoji-preference";
+import {
   isThemeChoice,
   THEME_COOKIE_KEY,
   themeInitScript,
@@ -61,6 +65,9 @@ export default async function RootLayout({
   const cookieStore = await cookies();
   const themeCookie = cookieStore.get(THEME_COOKIE_KEY)?.value;
   const initialTheme = isThemeChoice(themeCookie) ? themeCookie : null;
+  const reduceEmoji = isReducedEmoji(
+    cookieStore.get(REDUCE_EMOJI_COOKIE_KEY)?.value,
+  );
   const htmlTheme =
     initialTheme === "dark"
       ? "dark"
@@ -72,6 +79,7 @@ export default async function RootLayout({
     <html
       lang="en"
       data-theme={htmlTheme}
+      data-reduce-emoji={reduceEmoji ? "true" : undefined}
       className={`${dmSans.variable} ${fraunces.variable} h-full`}
       suppressHydrationWarning
     >

@@ -2,6 +2,7 @@
 
 import { useId, useState } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
+import { monthDays, monthStart, moveMonth } from "@/lib/calendar-grid";
 import {
   addDays,
   cn,
@@ -12,36 +13,6 @@ import {
   toDateKey,
   todayKey,
 } from "@/lib/utils";
-
-function monthStart(date: Date) {
-  return new Date(date.getFullYear(), date.getMonth(), 1, 12, 0, 0, 0);
-}
-
-function moveMonth(date: Date, delta: number) {
-  return new Date(date.getFullYear(), date.getMonth() + delta, 1, 12, 0, 0, 0);
-}
-
-function monthDays(month: Date) {
-  const start = startOfWeek(month);
-  const monthIndex = month.getMonth();
-  const days: Date[] = [];
-  let cursor = addDays(start, 0);
-  for (let index = 0; index < 42; index += 1) {
-    days.push(cursor);
-    cursor = addDays(cursor, 1);
-  }
-  // Drop trailing all-next-month weeks so short months stay compact.
-  let count = 42;
-  while (
-    count > 28 &&
-    days
-      .slice(count - 7, count)
-      .every((day) => day.getMonth() !== monthIndex)
-  ) {
-    count -= 7;
-  }
-  return days.slice(0, count);
-}
 
 /**
  * Palette-matched calendar for choosing a date without relying on the

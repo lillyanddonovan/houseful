@@ -59,6 +59,7 @@ import {
   toDateKey,
   WEEKDAY_OPTIONS,
 } from "@/lib/utils";
+import { AppEmoji } from "@/components/app-emoji";
 import { DatePicker } from "@/components/date-picker";
 import { suggestTaskTemplate } from "@/lib/room-catalog";
 import {
@@ -330,7 +331,7 @@ export function TaskForm({
             Category
           </p>
           <p className="mt-0.5 text-sm font-medium text-deep">
-            {CATEGORY_META[task.category].emoji}{" "}
+            <AppEmoji emoji={CATEGORY_META[task.category].emoji} />{" "}
             {CATEGORY_META[task.category].label}
           </p>
         </div>
@@ -340,7 +341,17 @@ export function TaskForm({
               Area
             </p>
             <p className="mt-1 text-deep">
-              {task.room ? `${task.room.emoji} ${task.room.name}` : "No area"}
+              {task.room ? (
+                <>
+                  <AppEmoji
+                    emoji={task.room.emoji}
+                    fallback={task.room.name.trim().charAt(0).toUpperCase()}
+                  />{" "}
+                  {task.room.name}
+                </>
+              ) : (
+                "No area"
+              )}
             </p>
           </div>
           <div>
@@ -503,7 +514,7 @@ export function TaskForm({
           >
             {CATEGORY_ORDER.map((value) => (
               <option key={value} value={value}>
-                {CATEGORY_META[value].emoji} {CATEGORY_META[value].label}
+                {CATEGORY_META[value].label}
               </option>
             ))}
           </select>
@@ -522,7 +533,7 @@ export function TaskForm({
               <option value="">No area</option>
               {rooms.map((room) => (
                 <option key={room.id} value={room.id}>
-                  {room.emoji} {room.name}
+                  {room.name}
                 </option>
               ))}
             </select>
@@ -1080,9 +1091,20 @@ export function TaskForm({
                         )}
                       </span>
                       <span className="block truncate text-[10px] text-muted">
-                        {option.room
-                          ? `${option.room.emoji} ${option.room.name}`
-                          : "Whole house"}
+                        {option.room ? (
+                          <>
+                            <AppEmoji
+                              emoji={option.room.emoji}
+                              fallback={option.room.name
+                                .trim()
+                                .charAt(0)
+                                .toUpperCase()}
+                            />{" "}
+                            {option.room.name}
+                          </>
+                        ) : (
+                          "Whole house"
+                        )}
                       </span>
                     </span>
                   </button>

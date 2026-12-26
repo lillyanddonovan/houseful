@@ -4,6 +4,10 @@ import { SettingsView } from "@/components/settings-view";
 import { PageHeader } from "@/components/ui";
 import { requireHousehold } from "@/lib/auth";
 import { requestOriginFrom } from "@/lib/request-origin";
+import {
+  isReducedEmoji,
+  REDUCE_EMOJI_COOKIE_KEY,
+} from "@/lib/emoji-preference";
 import { isThemeChoice, THEME_COOKIE_KEY, type ThemeChoice } from "@/lib/theme";
 import {
   fairnessSchemaReady,
@@ -32,6 +36,9 @@ export default async function SettingsPage({
   const initialTheme: ThemeChoice = isThemeChoice(themeCookie)
     ? themeCookie
     : "system";
+  const initialReduceEmoji = isReducedEmoji(
+    cookieStore.get(REDUCE_EMOJI_COOKIE_KEY)?.value,
+  );
 
   return (
     <div>
@@ -43,6 +50,7 @@ export default async function SettingsPage({
         <SettingsContent
           initialSharedDevice={initialSharedDevice}
           initialTheme={initialTheme}
+          initialReduceEmoji={initialReduceEmoji}
           section={initialSection}
         />
       </Suspense>
@@ -76,10 +84,12 @@ function SettingsLoading() {
 async function SettingsContent({
   initialSharedDevice,
   initialTheme,
+  initialReduceEmoji,
   section,
 }: {
   initialSharedDevice: boolean;
   initialTheme: ThemeChoice;
+  initialReduceEmoji: boolean;
   section: "you" | "household" | "fairness";
 }) {
   const { supabase, household, member, members } = await requireHousehold();
@@ -117,6 +127,7 @@ async function SettingsContent({
       fairnessReady={fairnessReady}
       initialSharedDevice={initialSharedDevice}
       initialTheme={initialTheme}
+      initialReduceEmoji={initialReduceEmoji}
       section={section}
     />
   );

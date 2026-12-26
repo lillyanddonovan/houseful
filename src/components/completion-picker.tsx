@@ -7,12 +7,14 @@ import type { HouseholdMember } from "@/lib/types";
 export function CompletionPicker({
   open,
   taskTitle,
+  dateLabel,
   members,
   onSelect,
   onClose,
 }: {
   open: boolean;
   taskTitle: string;
+  dateLabel?: string | null;
   members: HouseholdMember[];
   onSelect: (member: HouseholdMember) => void;
   onClose: () => void;
@@ -22,7 +24,9 @@ export function CompletionPicker({
       open={open}
       onClose={onClose}
       title="Who completed this task?"
-      description={taskTitle}
+      description={
+        dateLabel ? `${taskTitle} · ${dateLabel}` : taskTitle
+      }
       size="sm"
     >
       <div className="space-y-3">

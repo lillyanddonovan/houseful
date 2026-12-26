@@ -52,6 +52,7 @@ import {
   weeksRangeForMonth,
 } from "@/lib/period-report";
 import type { HouseholdMember, MemberStats, Task } from "@/lib/types";
+import { AppEmoji } from "@/components/app-emoji";
 
 function ContributionRow({
   entry,
@@ -330,7 +331,7 @@ async function InsightsContent({
     (a, b) => taskHeat(b).score - taskHeat(a).score,
   );
   const areaLabelFor = (task: Task) =>
-    task.room ? `${task.room.emoji} ${task.room.name}` : "🏠 Whole house";
+    task.room ? task.room.name : "Whole house";
   const taskHref = (task: Task) =>
     task.room_id ? `/app/areas/${task.room_id}` : "/app/areas/whole-house";
   const completedTaskItem = (task: Task): InsightBreakdownItem => ({
@@ -755,7 +756,10 @@ async function InsightsContent({
                   <div className="flex items-center justify-between gap-2">
                     <span className="flex min-w-0 items-center gap-2">
                       <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-paper text-sm">
-                        {room.emoji}
+                        <AppEmoji
+                          emoji={room.emoji}
+                          fallback={room.name.trim().charAt(0).toUpperCase()}
+                        />
                       </span>
                       <span className="truncate text-[11.5px] font-semibold text-deep">
                         {room.name}

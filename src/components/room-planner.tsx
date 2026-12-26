@@ -24,6 +24,7 @@ import {
   deleteRoomAction,
 } from "@/app/actions/rooms";
 import { AreaEditModal } from "@/components/area-edit-modal";
+import { AppEmoji } from "@/components/app-emoji";
 import {
   Button,
   ButtonLink,
@@ -101,7 +102,10 @@ function RoomCard({
           className="flex min-w-0 items-center gap-2.5 rounded-xl text-left transition-colors hover:text-teal"
         >
           <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-wash text-xl">
-            {room.emoji}
+            <AppEmoji
+              emoji={room.emoji}
+              fallback={room.name.trim().charAt(0).toUpperCase()}
+            />
           </span>
           <div className="min-w-0">
             <p className="truncate text-[13.5px] font-semibold text-deep">

@@ -1,6 +1,7 @@
 "use client";
 
 import { Check, Loader2, Undo2, X } from "lucide-react";
+import { formatDate } from "@/lib/utils";
 
 /**
  * A short-lived confirmation after a job is ticked off. It sits above the
@@ -9,11 +10,13 @@ import { Check, Loader2, Undo2, X } from "lucide-react";
  */
 export function UndoToast({
   title,
+  completedOn,
   pending,
   onUndo,
   onDismiss,
 }: {
   title: string;
+  completedOn?: string;
   pending: boolean;
   onUndo: () => void;
   onDismiss: () => void;
@@ -28,7 +31,16 @@ export function UndoToast({
         <Check className="h-4 w-4" strokeWidth={3} />
       </span>
       <p className="min-w-0 flex-1 truncate text-[12.5px]">
-        <span className="font-semibold">Done:</span> {title}
+        <span className="font-semibold">
+          {completedOn
+            ? `Logged for ${formatDate(completedOn, {
+                weekday: "short",
+                day: "numeric",
+                month: "short",
+              })}:`
+            : "Done:"}
+        </span>{" "}
+        {title}
       </p>
       <button
         type="button"

@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -70,6 +70,7 @@ import {
 } from "@/components/ui";
 import { MemberStylePicker } from "@/components/member-style-picker";
 import { ThemeControl } from "@/components/theme-control";
+import { AppEmoji } from "@/components/app-emoji";
 import { TimeAwayCard } from "@/components/time-away-card";
 import { SaveFeedback, useRefreshOnSave } from "@/components/settings-feedback";
 import type { ThemeChoice } from "@/lib/theme";
@@ -762,7 +763,13 @@ function AgreedSplitCard({
         </p>
         {adults.map((adult) => (
           <div key={adult.id} className="flex items-center justify-between gap-3 rounded-xl bg-wash px-3.5 py-2.5 text-[12px]">
-            <span className="text-deep">{adult.emoji} {adult.display_name}</span>
+            <span className="inline-flex items-center gap-1.5 text-deep">
+              <AppEmoji
+                emoji={adult.emoji}
+                fallback={adult.display_name.trim().charAt(0).toUpperCase()}
+              />
+              {adult.display_name}
+            </span>
             <span className="font-semibold text-deep">
               {typeof adult.agreed_share_pct === "number" ? `${adult.agreed_share_pct}%` : "Not set"}
             </span>
@@ -787,7 +794,13 @@ function AgreedSplitCard({
         <div key={adult.id} className="flex items-center gap-3">
           <input type="hidden" name="memberId" value={adult.id} />
           <label className="min-w-0 flex-1 text-[12px] font-medium text-deep" htmlFor={`share-${adult.id}`}>
-            {adult.emoji} {adult.display_name}
+            <span className="inline-flex items-center gap-1.5">
+              <AppEmoji
+                emoji={adult.emoji}
+                fallback={adult.display_name.trim().charAt(0).toUpperCase()}
+              />
+              {adult.display_name}
+            </span>
           </label>
           <div className="flex items-center gap-1.5">
             <input
@@ -837,12 +850,15 @@ function FeedSharingCard({ member }: { member: HouseholdMember }) {
     saveFeedPreferencesAction,
     null,
   );
-  const [mode, setMode] = useState<MemberFeedShareMode>(
+  const initialMode: MemberFeedShareMode =
     member.feed_share_mode === "summary"
       ? "summary"
       : member.feed_share_mode === "off"
         ? "off"
-        : "items",
+        : "items";
+  const [mode, setMode] = useState<MemberFeedShareMode>(initialMode);
+  const lastAutoMode = useRef<MemberFeedShareMode>(
+    initialMode === "off" ? "items" : initialMode,
   );
   const [count, setCount] = useState(() => {
     const value = member.feed_summary_count ?? 1;
@@ -855,6 +871,20 @@ function FeedSharingCard({ member }: { member: HouseholdMember }) {
   );
   useRefreshOnSave(state);
 
+  const autoShare = mode !== "off";
+  const chooseMode = (next: "items" | "summary") => {
+    lastAutoMode.current = next;
+    setMode(next);
+  };
+  const toggleAutoShare = () => {
+    if (mode === "off") {
+      setMode(lastAutoMode.current === "summary" ? "summary" : "items");
+    } else {
+      lastAutoMode.current = mode;
+      setMode("off");
+    }
+  };
+
   return (
     <Card className="p-5">
       <div className="mb-4 flex items-center gap-2">
@@ -866,7 +896,7 @@ function FeedSharingCard({ member }: { member: HouseholdMember }) {
             Your feed sharing
           </h2>
           <p className="text-[10.5px] text-muted">
-            Choose how your finished tasks show up for the household.
+            Choose whether finished tasks appear on the household feed.
           </p>
         </div>
       </div>
@@ -879,116 +909,140 @@ function FeedSharingCard({ member }: { member: HouseholdMember }) {
       )}
 
       <form action={formAction} className="space-y-3">
-        <div className="space-y-2">
-          <label
-            className={cn(
-              "flex cursor-pointer items-start gap-3 rounded-2xl border p-3 transition-colors",
-              mode === "items"
-                ? "border-teal bg-wash/70"
-                : "border-line bg-paper hover:border-seaglass",
-            )}
+        <input type="hidden" name="feed_share_mode" value={mode} />
+        <div className="flex items-start justify-between gap-3 rounded-2xl border border-line bg-wash/60 px-3.5 py-3">
+          <div className="min-w-0">
+            <p className="text-[12.5px] font-semibold text-deep">
+              Auto-share finished tasks
+            </p>
+            <p className="mt-0.5 text-[11px] leading-5 text-muted">
+              {autoShare
+                ? "Finished tasks appear on the household feed automatically."
+                : "Off. Nothing posts unless you tap Share on a finished task."}
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={autoShare}
+            aria-label={
+              autoShare
+                ? "Turn off automatic feed sharing"
+                : "Turn on automatic feed sharing"
+            }
+            onClick={toggleAutoShare}
+            className="inline-flex min-h-11 min-w-16 shrink-0 items-center justify-center rounded-full px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal focus-visible:ring-offset-2 focus-visible:ring-offset-paper"
           >
-            <input
-              type="radio"
-              name="feed_share_mode"
-              value="items"
-              checked={mode === "items"}
-              onChange={() => setMode("items")}
-              className="mt-0.5 h-4 w-4 accent-teal"
-            />
-            <span className="min-w-0">
-              <span className="block text-[12.5px] font-semibold text-deep">
-                Share each finished task
-              </span>
-              <span className="mt-0.5 block text-[11px] leading-5 text-muted">
-                Every task credited to you posts to the feed as it happens.
-              </span>
+            <span
+              className={cn(
+                "relative block h-7 w-12 rounded-full transition-colors",
+                autoShare ? "bg-teal" : "bg-seaglass/70",
+              )}
+            >
+              <span
+                className={cn(
+                  "absolute top-0.5 h-6 w-6 rounded-full bg-white shadow-sm transition-all",
+                  autoShare ? "left-[22px]" : "left-0.5",
+                )}
+              />
             </span>
-          </label>
-
-          <label
-            className={cn(
-              "flex cursor-pointer items-start gap-3 rounded-2xl border p-3 transition-colors",
-              mode === "summary"
-                ? "border-teal bg-wash/70"
-                : "border-line bg-paper hover:border-seaglass",
-            )}
-          >
-            <input
-              type="radio"
-              name="feed_share_mode"
-              value="summary"
-              checked={mode === "summary"}
-              onChange={() => setMode("summary")}
-              className="mt-0.5 h-4 w-4 accent-teal"
-            />
-            <span className="min-w-0 flex-1">
-              <span className="block text-[12.5px] font-semibold text-deep">
-                Post a summary of my tasks
-              </span>
-              <span className="mt-0.5 block text-[11px] leading-5 text-muted">
-                One combined post of the tasks you finished, on your schedule.
-              </span>
-              <span className="mt-3 flex flex-wrap items-center gap-2">
-                <select
-                  name="feed_summary_count"
-                  value={count}
-                  onChange={(event) => setCount(Number(event.target.value))}
-                  className={cn(selectClass, "h-9 w-20 text-[12px]")}
-                  aria-label="Summary frequency"
-                >
-                  {SUMMARY_COUNTS.map((value) => (
-                    <option key={value} value={value}>
-                      {value}
-                    </option>
-                  ))}
-                </select>
-                <span className="text-[11.5px] text-muted">
-                  {count === 1 ? "time" : "times"} per
-                </span>
-                <select
-                  name="feed_summary_period"
-                  value={period}
-                  onChange={(event) =>
-                    setPeriod(event.target.value === "day" ? "day" : "week")
-                  }
-                  className={cn(selectClass, "h-9 w-24 text-[12px]")}
-                  aria-label="Summary period"
-                >
-                  <option value="day">day</option>
-                  <option value="week">week</option>
-                </select>
-              </span>
-            </span>
-          </label>
-
-          <label
-            className={cn(
-              "flex cursor-pointer items-start gap-3 rounded-2xl border p-3 transition-colors",
-              mode === "off"
-                ? "border-teal bg-wash/70"
-                : "border-line bg-paper hover:border-seaglass",
-            )}
-          >
-            <input
-              type="radio"
-              name="feed_share_mode"
-              value="off"
-              checked={mode === "off"}
-              onChange={() => setMode("off")}
-              className="mt-0.5 h-4 w-4 accent-teal"
-            />
-            <span className="min-w-0">
-              <span className="block text-[12.5px] font-semibold text-deep">
-                Only when I tap Share
-              </span>
-              <span className="mt-0.5 block text-[11px] leading-5 text-muted">
-                Nothing posts automatically. You can still share a finished task
-                from the Feed.
-              </span>
-            </span>
-          </label>
+          </button>
         </div>
+
+        {autoShare && (
+          <div className="space-y-2">
+            <label
+              className={cn(
+                "flex cursor-pointer items-start gap-3 rounded-2xl border p-3 transition-colors",
+                mode === "items"
+                  ? "border-teal bg-wash/70"
+                  : "border-line bg-paper hover:border-seaglass",
+              )}
+            >
+              <input
+                type="radio"
+                name="feed_share_style"
+                value="items"
+                checked={mode === "items"}
+                onChange={() => chooseMode("items")}
+                className="mt-0.5 h-4 w-4 accent-teal"
+              />
+              <span className="min-w-0">
+                <span className="block text-[12.5px] font-semibold text-deep">
+                  Share each finished task
+                </span>
+                <span className="mt-0.5 block text-[11px] leading-5 text-muted">
+                  Every task credited to you posts to the feed as it happens.
+                </span>
+              </span>
+            </label>
+
+            <label
+              className={cn(
+                "flex cursor-pointer items-start gap-3 rounded-2xl border p-3 transition-colors",
+                mode === "summary"
+                  ? "border-teal bg-wash/70"
+                  : "border-line bg-paper hover:border-seaglass",
+              )}
+            >
+              <input
+                type="radio"
+                name="feed_share_style"
+                value="summary"
+                checked={mode === "summary"}
+                onChange={() => chooseMode("summary")}
+                className="mt-0.5 h-4 w-4 accent-teal"
+              />
+              <span className="min-w-0 flex-1">
+                <span className="block text-[12.5px] font-semibold text-deep">
+                  Post a summary of my tasks
+                </span>
+                <span className="mt-0.5 block text-[11px] leading-5 text-muted">
+                  One combined post of the tasks you finished, on your schedule.
+                </span>
+                {mode === "summary" && (
+                  <span className="mt-3 flex flex-wrap items-center gap-2">
+                    <select
+                      name="feed_summary_count"
+                      value={count}
+                      onChange={(event) => setCount(Number(event.target.value))}
+                      className={cn(selectClass, "h-9 w-20 text-[12px]")}
+                      aria-label="Summary frequency"
+                    >
+                      {SUMMARY_COUNTS.map((value) => (
+                        <option key={value} value={value}>
+                          {value}
+                        </option>
+                      ))}
+                    </select>
+                    <span className="text-[11.5px] text-muted">
+                      {count === 1 ? "time" : "times"} per
+                    </span>
+                    <select
+                      name="feed_summary_period"
+                      value={period}
+                      onChange={(event) =>
+                        setPeriod(event.target.value === "day" ? "day" : "week")
+                      }
+                      className={cn(selectClass, "h-9 w-24 text-[12px]")}
+                      aria-label="Summary period"
+                    >
+                      <option value="day">day</option>
+                      <option value="week">week</option>
+                    </select>
+                  </span>
+                )}
+              </span>
+            </label>
+          </div>
+        )}
+
+        {mode !== "summary" && (
+          <>
+            <input type="hidden" name="feed_summary_count" value={count} />
+            <input type="hidden" name="feed_summary_period" value={period} />
+          </>
+        )}
 
         <SaveFeedback state={state} />
         <Button type="submit" size="sm" disabled={pending}>
@@ -1001,6 +1055,67 @@ function FeedSharingCard({ member }: { member: HouseholdMember }) {
         </Button>
       </form>
     </Card>
+  );
+}
+
+function ReduceEmojiToggle({
+  enabled,
+  section,
+}: {
+  enabled: boolean;
+  section: string;
+}) {
+  const nextValue = enabled ? "off" : "on";
+  return (
+    <div className="mt-4 flex items-start justify-between gap-3 border-t border-line pt-4">
+      <div className="min-w-0">
+        <p className="text-[12px] font-semibold text-deep">Reduce emojis</p>
+        <p className="mt-0.5 text-[10.5px] leading-4 text-muted">
+          Hide decorative emojis and show initials for people. Area names and
+          task labels stay readable.
+        </p>
+      </div>
+      <form
+        action="/app/reduced-emoji"
+        method="post"
+        className="flex shrink-0 items-center gap-2"
+      >
+        <input type="hidden" name="enabled" value={nextValue} />
+        <input type="hidden" name="section" value={section} />
+        <span
+          className={cn(
+            "text-[10.5px] font-semibold uppercase tracking-[0.08em]",
+            enabled ? "text-teal" : "text-muted",
+          )}
+          aria-hidden="true"
+        >
+          {enabled ? "On" : "Off"}
+        </span>
+        <button
+          type="submit"
+          role="switch"
+          aria-checked={enabled}
+          aria-label={
+            enabled ? "Turn off reduced emojis" : "Turn on reduced emojis"
+          }
+          className="inline-flex min-h-11 min-w-16 shrink-0 items-center justify-center rounded-full px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal focus-visible:ring-offset-2 focus-visible:ring-offset-paper"
+        >
+          <span
+            className={cn(
+              "relative block h-7 w-12 rounded-full transition-colors",
+              enabled ? "bg-teal" : "bg-seaglass/70",
+            )}
+          >
+            <span
+              className={cn(
+                "absolute top-0.5 h-6 w-6 rounded-full bg-white shadow-sm transition-all",
+                enabled ? "left-[22px]" : "left-0.5",
+              )}
+            />
+          </span>
+        </button>
+      </form>
+    </div>
   );
 }
 
@@ -1133,6 +1248,7 @@ export function SettingsView({
   fairnessReady = false,
   initialSharedDevice = false,
   initialTheme = "system",
+  initialReduceEmoji = false,
   section = "you",
 }: {
   household: Household;
@@ -1145,6 +1261,7 @@ export function SettingsView({
   fairnessReady?: boolean;
   initialSharedDevice?: boolean;
   initialTheme?: ThemeChoice;
+  initialReduceEmoji?: boolean;
   section?: (typeof SETTINGS_SECTIONS)[number]["id"];
 }) {
   const admin = isAdmin(member);
@@ -1265,6 +1382,10 @@ export function SettingsView({
                 </div>
               </div>
               <ThemeControl initialChoice={initialTheme} />
+              <ReduceEmojiToggle
+                enabled={initialReduceEmoji}
+                section={section}
+              />
             </Card>
 
             <FeedSharingCard member={member} />

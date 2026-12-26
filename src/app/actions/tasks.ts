@@ -8,6 +8,7 @@ import { z } from "zod";
 import { getActionContext, friendlySupabaseError } from "@/lib/action-context";
 import { recordEvent } from "@/lib/analytics";
 import { getOptionalUser, getSupabase, normalizeMemberRole } from "@/lib/auth";
+import { completionTimestampError } from "@/lib/completion-date";
 import { getHouseholdTask, getTaskById } from "@/lib/data";
 import { memberFeedMode } from "@/lib/feed";
 import { safeReturnTo } from "@/lib/return-to";
@@ -655,10 +656,16 @@ export async function completeTaskFormAction(formData: FormData) {
     );
   }
 
+  const rawCompletedAt = formData.get("completedAt");
+  const completedAt =
+    typeof rawCompletedAt === "string" && rawCompletedAt
+      ? rawCompletedAt
+      : undefined;
   const result = await completeTaskAction(
     taskId,
     memberId || undefined,
     memberId ? sharedDevice : false,
+    completedAt,
   );
   if (result?.error) {
     const separator = returnTo.includes("?") ? "&" : "?";
@@ -672,11 +679,14 @@ export async function completeTaskAction(
   taskId: string,
   targetMemberId?: string,
   sharedDevice = false,
+  completedAt?: string,
 ): Promise<ActionState> {
   const user = await getOptionalUser();
   if (!user) {
     return { error: "Your session has expired. Please sign in again." };
   }
+  const completionError = completionTimestampError(completedAt);
+  if (completionError) return { error: completionError };
   const supabase = await getSupabase();
 
   const [memberResult, task, targetResult] = await Promise.all([
@@ -759,7 +769,9 @@ export async function completeTaskAction(
     target = normalizeMemberRole(data);
   }
 
-  const now = new Date().toISOString();
+  const now = completedAt
+    ? new Date(completedAt).toISOString()
+    : new Date().toISOString();
   const { data: completed, error } = await supabase
     .from("tasks")
     .update({
@@ -881,6 +893,7 @@ export async function completeTaskAction(
                     : `${task.points} pts`,
                   task_id: task.id,
                   created_by: null,
+                  created_at: now,
                 });
               }
             } catch {

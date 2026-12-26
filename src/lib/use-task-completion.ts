@@ -2,10 +2,13 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { completeTaskAction, reopenTaskAction } from "@/app/actions/tasks";
+import { toDateKey } from "@/lib/utils";
 
 type UndoEntry = {
   taskId: string;
   title: string;
+  /** Local date key when a completion was logged for an earlier day. */
+  completedOn?: string;
 };
 
 const EMPTY_FINISHING: string[] = [];
@@ -34,18 +37,24 @@ export function useTaskCompletion(onError: (message: string) => void) {
     title: string,
     targetMemberId?: string,
     sharedDevice = false,
+    completedAt?: string,
   ) => {
     if (optimisticDone.includes(taskId)) return;
+    const completedOn =
+      completedAt && toDateKey(new Date(completedAt)) !== toDateKey(new Date())
+        ? toDateKey(new Date(completedAt))
+        : undefined;
     setOptimisticDone((current) =>
       current.includes(taskId) ? current : [...current, taskId],
     );
-    setUndo({ taskId, title });
+    setUndo({ taskId, title, completedOn });
 
     startCompleteTransition(async () => {
       const request = completeTaskAction(
         taskId,
         targetMemberId,
         sharedDevice,
+        completedAt,
       );
       inFlight.current.set(taskId, request);
       const result = await request;

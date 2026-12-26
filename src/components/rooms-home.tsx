@@ -14,6 +14,8 @@ import {
   X,
 } from "lucide-react";
 import { completeTaskFormAction, rescheduleTaskAction } from "@/app/actions/tasks";
+import { AppEmoji } from "@/components/app-emoji";
+import { CompletionDateButton } from "@/components/completion-date-button";
 import { CompletionPicker } from "@/components/completion-picker";
 import { SharedCompletionControl } from "@/components/shared-completion-control";
 import { InvitePrompt } from "@/components/invite-prompt";
@@ -33,6 +35,7 @@ import {
   PLAN_WINDOW_OPTIONS,
   normalizePlanMinutes,
 } from "@/lib/plan-window";
+import { completionTimestampForKey } from "@/lib/completion-date";
 import { useSharedDeviceMode } from "@/lib/use-shared-device";
 import { useTaskCompletion } from "@/lib/use-task-completion";
 import {
@@ -52,6 +55,7 @@ import {
   effectiveDuration,
   firstName,
   fixedDayStatusLabel,
+  formatDate,
   formatMinutes,
   formatPoints,
   isCompletedThisWeek,
@@ -100,7 +104,10 @@ function RoomRow({
               className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-wash text-xl"
               aria-hidden="true"
             >
-              {emoji}
+              <AppEmoji
+                emoji={emoji}
+                fallback={name.trim().charAt(0).toUpperCase()}
+              />
             </span>
             <span className="min-w-0">
               <span className="block truncate text-[16.5px] font-semibold leading-tight text-deep">
@@ -254,7 +261,10 @@ export function RoomsHome({
     () => (isAdult(member) ? members : [member]),
     [member, members],
   );
-  const [completingTask, setCompletingTask] = useState<Task | null>(null);
+  const [completingTask, setCompletingTask] = useState<{
+    task: Task;
+    completedAt?: string;
+  } | null>(null);
   const [addingAnother, startAddAnother] = useTransition();
   // "Add another today" is an explicit opt-in: it raises the first-week cap by
   // one so the extra job appears, instead of the list quietly refilling.
@@ -276,15 +286,23 @@ export function RoomsHome({
     };
   }, [tasks, weekStart]);
 
-  const todayCompletedCount = useMemo(() => {
+  // Keep today's finished work visible so checking something off leaves a
+  // trace for working memory and closure, even after the row leaves the list.
+  const doneTodayTasks = useMemo(() => {
     const key = todayKey();
-    return tasks.filter(
-      (task) =>
-        task.status === "done" &&
-        task.completed_at &&
-        toDateKey(new Date(task.completed_at)) === key,
-    ).length;
-  }, [tasks]);
+    return tasks
+      .filter(
+        (task) =>
+          task.status === "done" &&
+          task.completed_at &&
+          toDateKey(new Date(task.completed_at)) === key &&
+          (showAllTasks || task.completed_by === member.id),
+      )
+      .sort((a, b) =>
+        (b.completed_at ?? "").localeCompare(a.completed_at ?? ""),
+      );
+  }, [tasks, showAllTasks, member.id]);
+  const todayCompletedCount = doneTodayTasks.length;
 
   const adults = useMemo(
     () => members.filter((person) => person.role !== "child"),
@@ -558,14 +576,18 @@ export function RoomsHome({
 
   const hasAreas = rooms.length > 0 || wholeHouseTasks.length > 0;
 
-  const complete = (task: Task) => {
+  const complete = (task: Task, completedAt?: string) => {
     setMessage(null);
     if (sharedDeviceMode) {
-      setCompletingTask(task);
+      setCompletingTask({ task, completedAt });
       return;
     }
     // Always attribute completion to the person who actually completed it.
-    completion.complete(task.id, task.title, member.id);
+    completion.complete(task.id, task.title, member.id, false, completedAt);
+  };
+
+  const completeOnDate = (task: Task, dateKey: string) => {
+    complete(task, completionTimestampForKey(dateKey));
   };
 
   return (
@@ -723,7 +745,14 @@ export function RoomsHome({
                       className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-wash text-[16px]"
                       aria-hidden="true"
                     >
-                      {task.room?.emoji ?? "🏠"}
+                      <AppEmoji
+                        emoji={task.room?.emoji ?? "🏠"}
+                        fallback={
+                          task.room
+                            ? task.room.name.trim().charAt(0).toUpperCase()
+                            : "H"
+                        }
+                      />
                     </span>
                     <Link
                       href={
@@ -805,6 +834,12 @@ export function RoomsHome({
                     <span className="shrink-0 text-[11px] tabular-nums text-muted">
                       {formatMinutes(effectiveDuration(task))} · {task.points}p
                     </span>
+                    <CompletionDateButton
+                      taskTitle={task.title}
+                      disabled={!canComplete || finishing}
+                      onSelect={(dateKey) => completeOnDate(task, dateKey)}
+                      className="h-9 w-9 border border-secondary/25 bg-paper/70 text-secondary-ink hover:border-secondary hover:bg-paper"
+                    />
                     {sharedDeviceMode && canComplete && !finishing ? (
                       <SharedCompletionControl
                         taskId={task.id}
@@ -943,6 +978,14 @@ export function RoomsHome({
                           {formatMinutes(effectiveDuration(task))} ·{" "}
                           {task.points}p
                         </span>
+                        <CompletionDateButton
+                          taskTitle={task.title}
+                          disabled={!canComplete || finishing}
+                          onSelect={(dateKey) =>
+                            completeOnDate(task, dateKey)
+                          }
+                          className="h-8 w-8 border border-secondary/25 bg-paper/70 text-secondary-ink hover:border-secondary hover:bg-paper"
+                        />
                         {sharedDeviceMode && canComplete && !finishing ? (
                           <SharedCompletionControl
                             taskId={task.id}
@@ -1041,11 +1084,48 @@ export function RoomsHome({
             </div>
           </div>
 
-          <p className="mt-1.5 text-[11px] text-secondary-ink">
-            {todayCompletedCount > 0
-              ? `${todayCompletedCount} finished today`
-              : "Nothing finished yet today"}
-          </p>
+          {doneTodayTasks.length > 0 ? (
+            <div className="mt-4 border-t border-secondary/20 pt-3">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-secondary-ink">
+                Done today ({doneTodayTasks.length})
+              </p>
+              <ul className="mt-2 space-y-1" aria-label="Tasks finished today">
+                {doneTodayTasks.map((task) => {
+                  const finishedBy = task.completed_by
+                    ? members.find((person) => person.id === task.completed_by)
+                    : null;
+                  return (
+                    <li
+                      key={task.id}
+                      className="flex items-center gap-2 rounded-xl bg-paper/70 px-2.5 py-1.5 text-[11.5px]"
+                    >
+                      <span
+                        className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#e7f0ef] text-[#3f6668]"
+                        aria-hidden="true"
+                      >
+                        <Check className="h-3 w-3" strokeWidth={3} />
+                      </span>
+                      <span className="min-w-0 flex-1 truncate font-medium text-deep">
+                        {task.title}
+                      </span>
+                      <span className="shrink-0 text-[10.5px] text-muted">
+                        {task.room ? task.room.name : "Whole house"}
+                        {showAllTasks &&
+                        finishedBy &&
+                        finishedBy.id !== member.id
+                          ? ` · ${finishedBy.display_name}`
+                          : ""}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ) : (
+            <p className="mt-1.5 text-[11px] text-secondary-ink">
+              Nothing finished yet today
+            </p>
+          )}
 
           {message && (
             <p className="mt-2 rounded-xl bg-[#f7eae5] px-3 py-2 text-[12px] text-[#98543f]" role="alert">
@@ -1253,7 +1333,14 @@ export function RoomsHome({
                           className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-paper text-[16px]"
                           aria-hidden="true"
                         >
-                          {task.room?.emoji ?? "🏠"}
+                          <AppEmoji
+                            emoji={task.room?.emoji ?? "🏠"}
+                            fallback={
+                              task.room
+                                ? task.room.name.trim().charAt(0).toUpperCase()
+                                : "H"
+                            }
+                          />
                         </span>
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-[13px] font-semibold text-deep">
@@ -1315,7 +1402,14 @@ export function RoomsHome({
                         className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-wash text-[16px]"
                         aria-hidden="true"
                       >
-                        {task.room?.emoji ?? "🏠"}
+                        <AppEmoji
+                          emoji={task.room?.emoji ?? "🏠"}
+                          fallback={
+                            task.room
+                              ? task.room.name.trim().charAt(0).toUpperCase()
+                              : "H"
+                          }
+                        />
                       </span>
                       <span className="min-w-0 flex-1">
                         <span
@@ -1477,20 +1571,36 @@ export function RoomsHome({
 
       <CompletionPicker
         open={Boolean(completingTask)}
-        taskTitle={completingTask?.title ?? ""}
+        taskTitle={completingTask?.task.title ?? ""}
+        dateLabel={
+          completingTask?.completedAt
+            ? formatDate(toDateKey(new Date(completingTask.completedAt)), {
+                weekday: "short",
+                day: "numeric",
+                month: "short",
+              })
+            : null
+        }
         members={creditMembers}
         onClose={() => setCompletingTask(null)}
         onSelect={(selected) => {
-          const task = completingTask;
+          const pending = completingTask;
           setCompletingTask(null);
-          if (!task) return;
-          completion.complete(task.id, task.title, selected.id, true);
+          if (!pending) return;
+          completion.complete(
+            pending.task.id,
+            pending.task.title,
+            selected.id,
+            true,
+            pending.completedAt,
+          );
         }}
       />
 
       {completion.undo && (
         <UndoToast
           title={completion.undo.title}
+          completedOn={completion.undo.completedOn}
           pending={completion.pending}
           onUndo={completion.undoLast}
           onDismiss={completion.dismissUndo}

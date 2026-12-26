@@ -43,10 +43,16 @@ export async function POST(request: NextRequest) {
     return NextResponse.redirect(picker, 303);
   }
 
+  const rawCompletedAt = form.get("completedAt");
+  const completedAt =
+    typeof rawCompletedAt === "string" && rawCompletedAt
+      ? rawCompletedAt
+      : undefined;
   const result = await completeTaskAction(
     taskId,
     memberId || undefined,
     memberId ? sharedDevice : false,
+    completedAt,
   );
   if (result?.error) {
     return NextResponse.redirect(withError(returnTo, result.error, origin), 303);

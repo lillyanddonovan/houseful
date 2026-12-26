@@ -10,6 +10,7 @@ import {
   ProgressBar,
 } from "@/components/ui";
 import type { HouseholdMember, Room, Task } from "@/lib/types";
+import { AppEmoji } from "@/components/app-emoji";
 import {
   cn,
   computeMemberStats,
@@ -324,7 +325,10 @@ export function FairShareSummary({
             {attentionRooms.map(({ room, heat }) => (
               <li key={room.id} className="flex items-center gap-2">
                 <span className="text-sm" aria-hidden="true">
-                  {room.emoji}
+                  <AppEmoji
+                    emoji={room.emoji}
+                    fallback={room.name.trim().charAt(0).toUpperCase()}
+                  />
                 </span>
                 <span className="min-w-0 flex-1 truncate text-[10.5px] text-deep">
                   {room.name}

@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Heart, Loader2, Rss, Share2, Sparkles } from "lucide-react";
 import { shareTaskAction, toggleHeartAction } from "@/app/actions/feed";
+import { AppEmoji } from "@/components/app-emoji";
 import { FairShareSummary, Leaderboard } from "@/components/leaderboard";
 import { Avatar, Badge, Button, Card, EmptyState } from "@/components/ui";
 import type {
@@ -140,7 +141,14 @@ function ShareRow({ task }: { task: Task }) {
   return (
     <div className="space-y-1">
       <div className="flex items-center gap-2 rounded-xl border border-line bg-paper px-3 py-2">
-        <span className="text-base">{task.room?.emoji ?? "🏠"}</span>
+        <span className="text-base">
+          <AppEmoji
+            emoji={task.room?.emoji ?? "🏠"}
+            fallback={
+              task.room ? task.room.name.trim().charAt(0).toUpperCase() : "H"
+            }
+          />
+        </span>
         <div className="min-w-0 flex-1">
           <p className="truncate text-[12px] font-semibold text-deep">
             {task.title}

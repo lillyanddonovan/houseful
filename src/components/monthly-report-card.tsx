@@ -421,9 +421,7 @@ export function MonthlyReportCard({
                                   {record.title}
                                 </span>
                                 <span className="block truncate text-[10px] text-muted">
-                                  {room
-                                    ? `${room.emoji} ${room.name}`
-                                    : "🏠 Whole house"}
+                                  {room ? room.name : "Whole house"}
                                   {record.completed_at
                                     ? ` · ${formatDateTime(record.completed_at)}`
                                     : ""}
