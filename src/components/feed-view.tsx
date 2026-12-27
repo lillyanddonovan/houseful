@@ -18,9 +18,11 @@ import { cn, formatDateTime } from "@/lib/utils";
 function FeedPostCard({
   post,
   member,
+  timeZone,
 }: {
   post: FeedPost;
   member: HouseholdMember;
+  timeZone?: string | null;
 }) {
   const [saving, setSaving] = useState(false);
   const [hearts, setHearts] = useState(post.hearts);
@@ -80,7 +82,7 @@ function FeedPostCard({
               </Badge>
             )}
             <span className="text-[11px] text-muted">
-              {formatDateTime(post.created_at)}
+              {formatDateTime(post.created_at, timeZone)}
             </span>
           </div>
           <p className="mt-1 text-[13.5px] font-semibold text-deep">
@@ -185,6 +187,7 @@ export function FeedView({
   feedShareLabel,
   allTimeTotals,
   contributionPeriod = "week",
+  timeZone,
 }: {
   posts: FeedPost[];
   member: HouseholdMember;
@@ -195,6 +198,7 @@ export function FeedView({
   feedShareLabel: string;
   allTimeTotals?: Record<string, { points: number; count: number }>;
   contributionPeriod?: "week" | "all";
+  timeZone?: string | null;
 }) {
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,0.65fr)]">
@@ -208,7 +212,12 @@ export function FeedView({
           </Card>
         ) : (
           posts.map((post) => (
-            <FeedPostCard key={post.id} post={post} member={member} />
+            <FeedPostCard
+              key={post.id}
+              post={post}
+              member={member}
+              timeZone={timeZone}
+            />
           ))
         )}
       </div>

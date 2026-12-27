@@ -1,7 +1,8 @@
 "use client";
 
-import { useActionState, useRef, useState } from "react";
+import { useActionState, useRef, useState, useTransition } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -31,6 +32,7 @@ import {
   saveDisplayPreferencesAction,
   saveFeedPreferencesAction,
   saveHouseholdSettingsAction,
+  setHouseholdSummaryEnabledAction,
   updateMemberRoleAction,
   updateProfileAction,
 } from "@/app/actions/household";
@@ -845,11 +847,25 @@ function AgreedSplitCard({
 
 const SUMMARY_COUNTS = Array.from({ length: 12 }, (_, index) => index + 1);
 
-function FeedSharingCard({ member }: { member: HouseholdMember }) {
+function FeedSharingCard({
+  member,
+  household,
+  canManage,
+}: {
+  member: HouseholdMember;
+  household: Household;
+  canManage: boolean;
+}) {
+  const router = useRouter();
   const [state, formAction, pending] = useActionState(
     saveFeedPreferencesAction,
     null,
   );
+  const [summaryEnabled, setSummaryEnabled] = useState(
+    household.feed_autopost === "daily",
+  );
+  const [summaryError, setSummaryError] = useState<string | null>(null);
+  const [summaryPending, startSummaryTransition] = useTransition();
   const initialMode: MemberFeedShareMode =
     member.feed_share_mode === "summary"
       ? "summary"
@@ -883,6 +899,22 @@ function FeedSharingCard({ member }: { member: HouseholdMember }) {
       lastAutoMode.current = mode;
       setMode("off");
     }
+  };
+
+  const toggleHouseholdSummary = () => {
+    if (!canManage || summaryPending) return;
+    const next = !summaryEnabled;
+    setSummaryError(null);
+    setSummaryEnabled(next);
+    startSummaryTransition(async () => {
+      const result = await setHouseholdSummaryEnabledAction(next);
+      if (result?.error) {
+        setSummaryEnabled(!next);
+        setSummaryError(result.error);
+        return;
+      }
+      router.refresh();
+    });
   };
 
   return (
@@ -1054,6 +1086,66 @@ function FeedSharingCard({ member }: { member: HouseholdMember }) {
           Save feed sharing
         </Button>
       </form>
+
+      <div className="mt-5 border-t border-line pt-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[12.5px] font-semibold text-deep">
+              Houseful daily summary
+            </p>
+            <p className="mt-0.5 text-[11px] leading-5 text-muted">
+              One combined recap of what the whole house finished, posted by
+              Houseful. It can run alongside the personal sharing above.
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={summaryEnabled}
+            aria-label={
+              summaryEnabled
+                ? "Turn off the Houseful daily summary"
+                : "Turn on the Houseful daily summary"
+            }
+            disabled={!canManage || summaryPending}
+            onClick={toggleHouseholdSummary}
+            className="inline-flex min-h-11 min-w-16 shrink-0 items-center justify-center rounded-full px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal focus-visible:ring-offset-2 focus-visible:ring-offset-paper disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            <span
+              className={cn(
+                "relative flex h-7 w-12 items-center rounded-full transition-colors",
+                summaryEnabled ? "bg-teal" : "bg-seaglass/70",
+              )}
+            >
+              <span
+                className={cn(
+                  "absolute top-0.5 flex h-6 w-6 items-center justify-center rounded-full bg-white shadow-sm transition-all",
+                  summaryEnabled ? "left-[22px]" : "left-0.5",
+                )}
+              >
+                {summaryPending && (
+                  <Loader2 className="h-3 w-3 animate-spin text-deep" />
+                )}
+              </span>
+            </span>
+          </button>
+        </div>
+        <p className="mt-2 text-[10.5px] leading-4 text-muted">
+          {summaryEnabled
+            ? "On — Houseful posts a daily whole-house recap."
+            : "Off — only the personal sharing choices above are used."}
+        </p>
+        {!canManage && (
+          <p className="mt-1 text-[10.5px] leading-4 text-muted">
+            Only household admins can change the Houseful summary.
+          </p>
+        )}
+        {summaryError && (
+          <p role="alert" className="mt-2 text-[11px] text-clay">
+            {summaryError}
+          </p>
+        )}
+      </div>
     </Card>
   );
 }
@@ -1388,7 +1480,11 @@ export function SettingsView({
               />
             </Card>
 
-            <FeedSharingCard member={member} />
+            <FeedSharingCard
+              member={member}
+              household={household}
+              canManage={admin}
+            />
             <SharedDeviceCard
               enabled={initialSharedDevice}
               section={section}

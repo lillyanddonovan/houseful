@@ -556,8 +556,8 @@ export async function ensureMemberFeedSummaries(
 
     const { error } = await supabase.from("feed_posts").insert({
       household_id: household.id,
-      // Automatic recaps are posted by Houseful, not in the member's name.
-      member_id: null,
+      // A personal summary belongs to the member it summarises.
+      member_id: member.id,
       kind: "summary",
       title: summary.title,
       body: summary.body,
@@ -653,9 +653,8 @@ export async function ensureFeedShares(
     const name = credited?.display_name ?? "Someone";
     rows.push({
       household_id: householdId,
-      // Automatic shares appear as Houseful updates; only a manual Share post
-      // is attributed to the person who tapped it.
-      member_id: null,
+      // Finished-task shares belong to the person whose win it is.
+      member_id: creditedId,
       kind: "share",
       title: `${name} finished ${task.title}`,
       body: task.room

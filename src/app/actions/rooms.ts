@@ -6,9 +6,11 @@ import { z } from "zod";
 import { friendlySupabaseError, getActionContext } from "@/lib/action-context";
 import { recordEventAfter } from "@/lib/analytics-after";
 import { canCreateTask, isAdmin } from "@/lib/permissions";
+import { getViewerTimeZone } from "@/lib/request-time-zone";
+import { dateKeyInTimeZone } from "@/lib/time-zone";
 import { isMissingSchemaError } from "@/lib/schema";
-import { toDateKey } from "@/lib/utils";
 import { rolloutDueDates } from "@/lib/rollout";
+import { parseDateOnly } from "@/lib/utils";
 import type { RolloutCandidate } from "@/lib/rollout";
 import type {
   ActionState,
@@ -199,7 +201,7 @@ export async function saveRoomSetupAction(
       .map((task) => taskKey(task.room_id as string, task.title)),
   );
 
-  const today = toDateKey(new Date());
+  const today = dateKeyInTimeZone(new Date(), await getViewerTimeZone());
   const taskNameKey = (roomName: string, title: string) =>
     `${roomName.trim().toLowerCase()}::${title.trim().toLowerCase()}`;
 
@@ -232,7 +234,7 @@ export async function saveRoomSetupAction(
       }
     }
 
-    const dates = rolloutDueDates(candidates);
+    const dates = rolloutDueDates(candidates, parseDateOnly(today));
     candidateKeys.forEach((key, index) => {
       if (dates[index]) dueDateByKey.set(key, dates[index]);
     });
@@ -660,7 +662,7 @@ export async function addSuggestedTaskAction(
     duration_minutes: parsed.data.durationMinutes,
     frequency_interval: parsed.data.frequencyInterval,
     frequency_unit: parsed.data.frequencyUnit,
-    due_date: toDateKey(new Date()),
+    due_date: dateKeyInTimeZone(new Date(), await getViewerTimeZone()),
     created_by: context.user.id,
   });
 

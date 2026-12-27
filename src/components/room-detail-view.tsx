@@ -13,11 +13,13 @@ import {
   Pencil,
   Plus,
   Repeat,
+  SkipForward,
   Star,
 } from "lucide-react";
 import {
   completeTaskAction,
   completeTaskFormAction,
+  skipTaskAction,
 } from "@/app/actions/tasks";
 import { addSuggestedTaskAction } from "@/app/actions/rooms";
 import { AreaEditModal } from "@/components/area-edit-modal";
@@ -46,8 +48,10 @@ import {
 } from "@/lib/permissions";
 import type { Household, HouseholdMember, Room, Task } from "@/lib/types";
 import { completionTimestampForKey } from "@/lib/completion-date";
+import { todayKeyInTimeZone } from "@/lib/time-zone";
 import {
   blockingDependencyTasks,
+  canSkipTask,
   cn,
   effectiveDuration,
   fixedDayCommitmentLabel,
@@ -60,6 +64,7 @@ import {
   roomHeat,
   seasonMonths,
   seasonalLabel,
+  skippedDueDateKey,
   sortByHeat,
   taskDependencyTasks,
   taskFrequencyLabel,
@@ -81,6 +86,7 @@ function RoomTaskCard({
   members,
   sharedDeviceMode,
   returnTo,
+  timeZone,
 }: {
   task: Task;
   allTasks: Task[];
@@ -89,8 +95,10 @@ function RoomTaskCard({
   members: HouseholdMember[];
   sharedDeviceMode: boolean;
   returnTo: string;
+  timeZone?: string | null;
 }) {
   const [pending, startTransition] = useTransition();
+  const [skipPending, startSkipTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [chooserOpen, setChooserOpen] = useState(false);
   const [pendingCompletedAt, setPendingCompletedAt] = useState<string | null>(
@@ -151,6 +159,28 @@ function RoomTaskCard({
       return;
     }
     complete(currentMember.id, false, completedAt);
+  };
+
+  const canSkip = canEdit && canSkipTask(task);
+  const skipTarget = canSkip
+    ? skippedDueDateKey(
+        task,
+        todayKeyInTimeZone(new Date(), timeZone),
+      )
+    : null;
+  const skipLabel = skipTarget
+    ? `Skip to ${formatDate(skipTarget, {
+        weekday: "short",
+        day: "numeric",
+        month: "short",
+      })}`
+    : "Skip to next occurrence";
+  const skipTask = () => {
+    setError(null);
+    startSkipTransition(async () => {
+      const result = await skipTaskAction(task.id);
+      if (result?.error) setError(result.error);
+    });
   };
 
   return (
@@ -215,6 +245,7 @@ function RoomTaskCard({
             align="left"
             disabled={pending || !canComplete}
             busy={pending && Boolean(pendingCompletedAt)}
+            timeZone={timeZone}
             onSelect={completeOnDate}
             className="h-8 w-8 border border-line bg-paper text-muted hover:border-seaglass hover:text-deep"
           />
@@ -313,7 +344,7 @@ function RoomTaskCard({
                         ? "you"
                         : (completedBy?.display_name ?? "someone")}
                       {task.completed_at
-                        ? ` · ${formatDateTime(task.completed_at)}`
+                        ? ` · ${formatDateTime(task.completed_at, timeZone)}`
                         : ""}
                     </span>
                   </>
@@ -348,6 +379,26 @@ function RoomTaskCard({
               <span className={cn("shrink-0 text-[11px] font-semibold", tone.text)}>
                 {heat.label}
               </span>
+              {canEdit && canSkip && (
+                <button
+                  type="button"
+                  onClick={skipTask}
+                  disabled={skipPending || pending}
+                  title={skipLabel}
+                  aria-label={`${skipLabel}: ${task.title}`}
+                  className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-full border border-line bg-paper px-2.5 py-1 text-[10.5px] font-semibold text-muted transition-colors hover:border-seaglass hover:text-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal disabled:opacity-50"
+                >
+                  {skipPending ? (
+                    <Loader2
+                      className="h-3 w-3 animate-spin"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <SkipForward className="h-3 w-3" aria-hidden="true" />
+                  )}
+                  Skip
+                </button>
+              )}
               {canEdit && !isFixedDayTask(task) && (
                 <Link
                   href={moveHref}
@@ -407,6 +458,7 @@ export function RoomDetailView({
   todoView = "all",
   completionError,
   showCompleted = false,
+  timeZone,
 }: {
   room: Room | null;
   tasks: Task[];
@@ -418,6 +470,7 @@ export function RoomDetailView({
   todoView?: TaskVisibilityView;
   completionError?: string;
   showCompleted?: boolean;
+  timeZone?: string | null;
 }) {
   const householdTasks = allTasks ?? tasks;
   const { enabled: sharedDeviceMode } = useSharedDeviceMode(sharedDevice);
@@ -677,6 +730,7 @@ export function RoomDetailView({
                     members={members}
                     sharedDeviceMode={sharedDeviceMode}
                     returnTo={returnTo}
+                    timeZone={timeZone}
                   />
                 ))}
               </div>
@@ -710,6 +764,7 @@ export function RoomDetailView({
                   members={members}
                   sharedDeviceMode={sharedDeviceMode}
                   returnTo={returnTo}
+                  timeZone={timeZone}
                 />
               ))}
             </div>

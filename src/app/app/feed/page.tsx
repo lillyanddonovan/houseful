@@ -1,6 +1,5 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { headers } from "next/headers";
 import { after } from "next/server";
 import { ArrowRight, Database } from "lucide-react";
 import { FeedView } from "@/components/feed-view";
@@ -15,7 +14,8 @@ import {
   getHouseholdRooms,
   getHouseholdTasks,
 } from "@/lib/data";
-import { startOfWeek } from "@/lib/utils";
+import { getViewerTimeZone } from "@/lib/request-time-zone";
+import { startOfWeekInTimeZone } from "@/lib/time-zone";
 import {
   ensureFeedAutopost,
   ensureFeedShares,
@@ -66,11 +66,12 @@ function FeedLoading() {
 
 async function FeedContent({ period }: { period: "week" | "all" }) {
   const { supabase, household, member, members } = await requireHousehold();
-  const weekStart = startOfWeek();
+  const timeZone = await getViewerTimeZone();
+  const weekStart = startOfWeekInTimeZone(new Date(), timeZone);
   const feedSince = new Date(
     weekStart.getTime() - 7 * 86_400_000,
   ).toISOString();
-  const [tasks, rooms, feedReady, headerList, pointTotals] = await Promise.all([
+  const [tasks, rooms, feedReady, pointTotals] = await Promise.all([
     getHouseholdTasks(supabase, household.id, {
       // Personal summaries can look back a full week between runs; weekly
       // leaderboard/split figures still filter to the current week below.
@@ -78,7 +79,6 @@ async function FeedContent({ period }: { period: "week" | "all" }) {
     }),
     getHouseholdRooms(supabase, household.id),
     feedSchemaReady(supabase, household.id),
-    headers(),
     getHouseholdMemberPoints(supabase, household.id),
   ]);
   const allTimeTotals = Object.fromEntries(pointTotals);
@@ -141,27 +141,29 @@ async function FeedContent({ period }: { period: "week" | "all" }) {
     );
   }
 
-  const timeZone = headerList.get("x-vercel-ip-timezone");
   const perMemberFeedReady = memberFeedPreferencesReady(members);
   // Sharing and summaries run after the response so opening the Feed is quick.
   after(async () => {
-    await Promise.all([
+    const jobs: Promise<void>[] = [
       ensureFeedShares(supabase, household, tasks, members),
-      ...(perMemberFeedReady
-        ? [
-            ensureMemberFeedSummaries(
-              supabase,
-              household,
-              members,
-              tasks,
-              timeZone,
-            ),
-          ]
-        : [
-            ensureFeedAutopost(supabase, household, members, tasks, timeZone),
-            ensureFeedSummary(supabase, household, members, tasks),
-          ]),
-    ]);
+      // The optional Houseful daily summary can run alongside each member's
+      // own sharing choice; it posts as Houseful rather than as a person.
+      ensureFeedAutopost(supabase, household, members, tasks, timeZone),
+    ];
+    if (perMemberFeedReady) {
+      jobs.push(
+        ensureMemberFeedSummaries(
+          supabase,
+          household,
+          members,
+          tasks,
+          timeZone,
+        ),
+      );
+    } else {
+      jobs.push(ensureFeedSummary(supabase, household, members, tasks));
+    }
+    await Promise.all(jobs);
   });
 
   const posts = await getHouseholdFeed(supabase, household.id);
@@ -191,6 +193,7 @@ async function FeedContent({ period }: { period: "week" | "all" }) {
         feedShareLabel={memberFeedShareLabel(member, household)}
         allTimeTotals={allTimeTotals}
         contributionPeriod={period}
+        timeZone={timeZone}
       />
     </div>
   );

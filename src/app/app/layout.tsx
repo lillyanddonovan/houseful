@@ -4,6 +4,7 @@ import { AppNavigation } from "@/components/app-navigation";
 import { HouseholdNudges } from "@/components/household-nudges";
 import { OfflineBanner } from "@/components/offline-banner";
 import { PageTracker } from "@/components/page-tracker";
+import { TimeZoneSync } from "@/components/time-zone-sync";
 import { requireHousehold } from "@/lib/auth";
 import { getHouseholdVacations } from "@/lib/data";
 import { isAdmin, showKidsCorner } from "@/lib/permissions";
@@ -44,6 +45,7 @@ export default async function AppLayout({
   return (
     <div className="min-h-dvh bg-canvas lg:flex">
       <PageTracker event="app_opened" />
+      <TimeZoneSync />
       <a
         href="#main-content"
         className="sr-only z-[60] rounded-xl bg-deep px-4 py-2.5 text-sm font-semibold text-white focus:not-sr-only focus:fixed focus:left-4 focus:top-4"

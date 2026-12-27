@@ -8,14 +8,15 @@ import {
   Loader2,
 } from "lucide-react";
 import { monthDays, monthStart, moveMonth } from "@/lib/calendar-grid";
+import { addDateKeyDays, todayKeyInTimeZone } from "@/lib/time-zone";
 import {
   addDays,
   cn,
   formatDate,
   formatWeekday,
+  parseDateOnly,
   startOfWeek,
   toDateKey,
-  todayKey,
 } from "@/lib/utils";
 
 /**
@@ -28,6 +29,7 @@ export function CompletionDateButton({
   disabled = false,
   busy = false,
   align = "right",
+  timeZone,
   className,
 }: {
   taskTitle: string;
@@ -35,13 +37,14 @@ export function CompletionDateButton({
   disabled?: boolean;
   busy?: boolean;
   align?: "left" | "right";
+  timeZone?: string | null;
   className?: string;
 }) {
   const panelId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [viewMonth, setViewMonth] = useState(() => monthStart(new Date()));
-  const today = todayKey();
+  const today = todayKeyInTimeZone(new Date(), timeZone);
   const days = useMemo(() => monthDays(viewMonth), [viewMonth]);
   const weekdays = useMemo(() => {
     const weekStart = startOfWeek(viewMonth);
@@ -70,7 +73,7 @@ export function CompletionDateButton({
   }, [open]);
 
   const toggle = () => {
-    if (!open) setViewMonth(monthStart(new Date()));
+    if (!open) setViewMonth(monthStart(parseDateOnly(today)));
     setOpen((current) => !current);
   };
 
@@ -195,7 +198,7 @@ export function CompletionDateButton({
           <div className="mt-2 flex items-center justify-between gap-2 border-t border-line/70 pt-2">
             <button
               type="button"
-              onClick={() => choose(toDateKey(addDays(new Date(), -1)))}
+              onClick={() => choose(addDateKeyDays(today, -1))}
               className="min-h-9 rounded-lg px-2.5 text-[11px] font-semibold text-teal transition-colors hover:bg-wash hover:text-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal"
             >
               Yesterday

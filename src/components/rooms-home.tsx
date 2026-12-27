@@ -8,12 +8,18 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Loader2,
   Plus,
   Search,
+  SkipForward,
   Star,
   X,
 } from "lucide-react";
-import { completeTaskFormAction, rescheduleTaskAction } from "@/app/actions/tasks";
+import {
+  completeTaskFormAction,
+  rescheduleTaskAction,
+  skipTaskAction,
+} from "@/app/actions/tasks";
 import { AppEmoji } from "@/components/app-emoji";
 import { CompletionDateButton } from "@/components/completion-date-button";
 import { CompletionPicker } from "@/components/completion-picker";
@@ -36,6 +42,11 @@ import {
   normalizePlanMinutes,
 } from "@/lib/plan-window";
 import { completionTimestampForKey } from "@/lib/completion-date";
+import {
+  dateKeyInTimeZone,
+  startOfWeekInTimeZone,
+  todayKeyInTimeZone,
+} from "@/lib/time-zone";
 import { useSharedDeviceMode } from "@/lib/use-shared-device";
 import { useTaskCompletion } from "@/lib/use-task-completion";
 import {
@@ -58,12 +69,13 @@ import {
   formatDate,
   formatMinutes,
   formatPoints,
+  canSkipTask,
   isCompletedThisWeek,
   isFixedDayTask,
   roomHeat,
+  skippedDueDateKey,
   sortByPriority,
   sortByPriorityWithDependencies,
-  startOfWeek,
   taskDependencyTasks,
   taskHeat,
   toDateKey,
@@ -223,6 +235,7 @@ export function RoomsHome({
   unassignedFilter = false,
   completionError,
   addedTaskId,
+  timeZone,
 }: {
   rooms: Room[];
   tasks: Task[];
@@ -240,6 +253,7 @@ export function RoomsHome({
   unassignedFilter?: boolean;
   completionError?: string;
   addedTaskId?: string;
+  timeZone?: string | null;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -266,15 +280,21 @@ export function RoomsHome({
     completedAt?: string;
   } | null>(null);
   const [addingAnother, startAddAnother] = useTransition();
+  const [skippingTaskId, setSkippingTaskId] = useState<string | null>(null);
+  const [, startSkipTransition] = useTransition();
   // "Add another today" is an explicit opt-in: it raises the first-week cap by
   // one so the extra job appears, instead of the list quietly refilling.
   const [extraTaskIds, setExtraTaskIds] = useState<string[]>(() =>
     addedTaskId ? [addedTaskId] : [],
   );
   const [roomExpanded, setRoomExpanded] = useState<Record<string, boolean>>({});
+  const [doneTodayExpanded, setDoneTodayExpanded] = useState(false);
   const showAllTasks = todoView === "all";
 
-  const weekStart = useMemo(() => startOfWeek(), []);
+  const weekStart = useMemo(
+    () => startOfWeekInTimeZone(new Date(), timeZone),
+    [timeZone],
+  );
 
   const myPoints = earnedPoints;
 
@@ -289,20 +309,24 @@ export function RoomsHome({
   // Keep today's finished work visible so checking something off leaves a
   // trace for working memory and closure, even after the row leaves the list.
   const doneTodayTasks = useMemo(() => {
-    const key = todayKey();
+    const key = todayKeyInTimeZone(new Date(), timeZone);
     return tasks
       .filter(
         (task) =>
           task.status === "done" &&
           task.completed_at &&
-          toDateKey(new Date(task.completed_at)) === key &&
+          dateKeyInTimeZone(new Date(task.completed_at), timeZone) === key &&
           (showAllTasks || task.completed_by === member.id),
       )
       .sort((a, b) =>
         (b.completed_at ?? "").localeCompare(a.completed_at ?? ""),
       );
-  }, [tasks, showAllTasks, member.id]);
+  }, [tasks, showAllTasks, member.id, timeZone]);
   const todayCompletedCount = doneTodayTasks.length;
+  const visibleDoneTodayTasks =
+    doneTodayTasks.length > 3 && !doneTodayExpanded
+      ? doneTodayTasks.slice(0, 3)
+      : doneTodayTasks;
 
   const adults = useMemo(
     () => members.filter((person) => person.role !== "child"),
@@ -590,6 +614,24 @@ export function RoomsHome({
     complete(task, completionTimestampForKey(dateKey));
   };
 
+  const skipTask = (task: Task) => {
+    if (skippingTaskId) return;
+    setMessage(null);
+    setSkippingTaskId(task.id);
+    startSkipTransition(async () => {
+      const result = await skipTaskAction(task.id);
+      if (result?.error) {
+        setMessage(result.error);
+      } else {
+        setExtraTaskIds((current) =>
+          current.filter((id) => id !== task.id),
+        );
+      }
+      setSkippingTaskId(null);
+      router.refresh();
+    });
+  };
+
   return (
     <div className="space-y-5">
       {hasAreas && (
@@ -731,6 +773,22 @@ export function RoomsHome({
                     (sharedDeviceMode && isAdult(member))) &&
                   blockingDependencies.length === 0;
                 const finishing = completion.finishing.includes(task.id);
+                const skipAllowed =
+                  canEditTask(member, household, task, member.user_id ?? "") &&
+                  canSkipTask(task);
+                const skipTarget = skipAllowed
+                  ? skippedDueDateKey(
+                      task,
+                      todayKeyInTimeZone(new Date(), timeZone),
+                    )
+                  : null;
+                const skipLabel = skipTarget
+                  ? `Skip to ${formatDate(skipTarget, {
+                      weekday: "short",
+                      day: "numeric",
+                      month: "short",
+                    })}`
+                  : "Skip to next occurrence";
                 const heat = taskHeat(task);
                 const fixedStatus = fixedDayStatusLabel(task);
                 return (
@@ -834,9 +892,32 @@ export function RoomsHome({
                     <span className="shrink-0 text-[11px] tabular-nums text-muted">
                       {formatMinutes(effectiveDuration(task))} · {task.points}p
                     </span>
+                    {skipAllowed && (
+                      <button
+                        type="button"
+                        onClick={() => skipTask(task)}
+                        disabled={skippingTaskId !== null}
+                        aria-label={`${skipLabel}: ${task.title}`}
+                        title={skipLabel}
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-secondary/25 bg-paper/70 text-secondary-ink transition-colors hover:border-secondary hover:bg-paper focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary disabled:opacity-40"
+                      >
+                        {skippingTaskId === task.id ? (
+                          <Loader2
+                            className="h-3.5 w-3.5 animate-spin"
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <SkipForward
+                            className="h-3.5 w-3.5"
+                            aria-hidden="true"
+                          />
+                        )}
+                      </button>
+                    )}
                     <CompletionDateButton
                       taskTitle={task.title}
                       disabled={!canComplete || finishing}
+                      timeZone={timeZone}
                       onSelect={(dateKey) => completeOnDate(task, dateKey)}
                       className="h-9 w-9 border border-secondary/25 bg-paper/70 text-secondary-ink hover:border-secondary hover:bg-paper"
                     />
@@ -919,6 +1000,22 @@ export function RoomsHome({
                         (sharedDeviceMode && isAdult(member))) &&
                       blockingDependencies.length === 0;
                     const finishing = completion.finishing.includes(task.id);
+                    const skipAllowed =
+                      canEditTask(member, household, task, member.user_id ?? "") &&
+                      canSkipTask(task);
+                    const skipTarget = skipAllowed
+                      ? skippedDueDateKey(
+                          task,
+                          todayKeyInTimeZone(new Date(), timeZone),
+                        )
+                      : null;
+                    const skipLabel = skipTarget
+                      ? `Skip to ${formatDate(skipTarget, {
+                          weekday: "short",
+                          day: "numeric",
+                          month: "short",
+                        })}`
+                      : "Skip to next occurrence";
                     return (
                       <li
                         key={task.id}
@@ -978,9 +1075,32 @@ export function RoomsHome({
                           {formatMinutes(effectiveDuration(task))} ·{" "}
                           {task.points}p
                         </span>
+                        {skipAllowed && (
+                          <button
+                            type="button"
+                            onClick={() => skipTask(task)}
+                            disabled={skippingTaskId !== null}
+                            aria-label={`${skipLabel}: ${task.title}`}
+                            title={skipLabel}
+                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-secondary/25 bg-paper/70 text-secondary-ink transition-colors hover:border-secondary hover:bg-paper focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary disabled:opacity-40"
+                          >
+                            {skippingTaskId === task.id ? (
+                              <Loader2
+                                className="h-3 w-3 animate-spin"
+                                aria-hidden="true"
+                              />
+                            ) : (
+                              <SkipForward
+                                className="h-3 w-3"
+                                aria-hidden="true"
+                              />
+                            )}
+                          </button>
+                        )}
                         <CompletionDateButton
                           taskTitle={task.title}
                           disabled={!canComplete || finishing}
+                          timeZone={timeZone}
                           onSelect={(dateKey) =>
                             completeOnDate(task, dateKey)
                           }
@@ -1086,11 +1206,37 @@ export function RoomsHome({
 
           {doneTodayTasks.length > 0 ? (
             <div className="mt-4 border-t border-secondary/20 pt-3">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-secondary-ink">
-                Done today ({doneTodayTasks.length})
-              </p>
-              <ul className="mt-2 space-y-1" aria-label="Tasks finished today">
-                {doneTodayTasks.map((task) => {
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-secondary-ink">
+                  Done today ({doneTodayTasks.length})
+                </p>
+                {doneTodayTasks.length > 3 && (
+                  <button
+                    type="button"
+                    onClick={() => setDoneTodayExpanded((current) => !current)}
+                    aria-expanded={doneTodayExpanded}
+                    aria-controls="done-today-list"
+                    className="inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-[10.5px] font-semibold text-secondary-ink transition-colors hover:bg-paper/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary"
+                  >
+                    {doneTodayExpanded
+                      ? "Show fewer"
+                      : `Show all (${doneTodayTasks.length})`}
+                    <ChevronDown
+                      className={cn(
+                        "h-3 w-3 transition-transform",
+                        doneTodayExpanded && "rotate-180",
+                      )}
+                      aria-hidden="true"
+                    />
+                  </button>
+                )}
+              </div>
+              <ul
+                id="done-today-list"
+                className="mt-2 space-y-1"
+                aria-label="Tasks finished today"
+              >
+                {visibleDoneTodayTasks.map((task) => {
                   const finishedBy = task.completed_by
                     ? members.find((person) => person.id === task.completed_by)
                     : null;

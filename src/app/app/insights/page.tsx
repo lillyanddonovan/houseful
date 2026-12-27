@@ -19,6 +19,13 @@ import {
   attentionTone,
 } from "@/components/ui";
 import { requireHousehold } from "@/lib/auth";
+import { getViewerTimeZone } from "@/lib/request-time-zone";
+import {
+  addDateKeyDays,
+  startOfTodayInTimeZone,
+  startOfWeekInTimeZone,
+  weekStartKeyInTimeZone,
+} from "@/lib/time-zone";
 import {
   fairnessSchemaReady,
   getFairnessCheckins,
@@ -41,10 +48,7 @@ import {
   isCompletedThisWeek,
   pointShare,
   roomHeat,
-  startOfToday,
-  startOfWeek,
   taskHeat,
-  toDateKey,
 } from "@/lib/utils";
 import {
   buildMonthlyReport,
@@ -163,11 +167,15 @@ async function InsightsContent({
   weekParam?: string;
 }) {
   const { supabase, household, member, members } = await requireHousehold();
-  const weekStart = startOfWeek();
-  const reportMonth = resolveMonthRange(monthParam);
+  const timeZone = await getViewerTimeZone();
+  const now = new Date();
+  const weekStart = startOfWeekInTimeZone(now, timeZone);
+  const weekStartKey = weekStartKeyInTimeZone(now, timeZone);
+  const reportMonth = resolveMonthRange(monthParam, now, timeZone);
   const reportRange = weeksRangeForMonth(
     reportMonth.year,
     reportMonth.monthIndex,
+    timeZone,
   );
   // "current" = one-time check-in (redoable), not a weekly prompt.
   const periodKey = "current";
@@ -181,7 +189,10 @@ async function InsightsContent({
   );
   // Only the last seven days of completed jobs are needed for the chart,
   // week metrics and tiles. All-time totals come from one aggregate RPC.
-  const seriesStart = addDays(startOfToday(), -6);
+  const seriesStart = addDays(
+    startOfTodayInTimeZone(now, timeZone),
+    -6,
+  );
   const [tasks, rooms, fairnessState, memberPointTotals, reportCompletions] =
     await Promise.all([
       getHouseholdTasks(supabase, household.id, {
@@ -203,7 +214,7 @@ async function InsightsContent({
   const fairnessEnabled = household.fairness_enabled ?? true;
   const stats = computeMemberStats(members, tasks, weekStart);
   const pulse = buildPulse(tasks, members, weekStart);
-  const series = completionSeries(tasks);
+  const series = completionSeries(tasks, 7, now, timeZone);
   const sortedStats = [...stats].sort(
     (a, b) => b.completedPoints - a.completedPoints,
   );
@@ -216,7 +227,7 @@ async function InsightsContent({
 
   // Open workload for this week only: jobs due by Saturday or still owed from
   // earlier. Weeks run Sunday to Saturday.
-  const weekEndKey = toDateKey(addDays(weekStart, 6));
+  const weekEndKey = addDateKeyDays(weekStartKey, 6);
   const openTasksThisWeek = tasks.filter((task) => {
     if (task.status === "done") return false;
     const dueKey = expectedDueDateKey(task) ?? task.due_date;
@@ -273,6 +284,8 @@ async function InsightsContent({
     adults,
     agreedSplit,
     selectedWeekKey: weekParam ?? null,
+    now,
+    timeZone,
   });
   const allTimePointsByAdult = new Map<string, number>(
     adults.map((adult) => [
@@ -338,7 +351,9 @@ async function InsightsContent({
     id: `done-${task.id}`,
     label: task.title,
     meta: `${areaLabelFor(task)}${
-      task.completed_at ? ` · ${formatDateTime(task.completed_at)}` : ""
+      task.completed_at
+        ? ` · ${formatDateTime(task.completed_at, timeZone)}`
+        : ""
     }`,
     value: `${formatPoints(task.points)} pts`,
     href: taskHref(task),
@@ -669,6 +684,7 @@ async function InsightsContent({
             members={members}
             rooms={rooms}
             currentMemberId={member.id}
+            timeZone={timeZone}
           />
 
           {fairnessReady && adults.length >= 2 && (

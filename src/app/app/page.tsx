@@ -1,9 +1,11 @@
-import { cookies, headers } from "next/headers";
+import { cookies } from "next/headers";
 import { LocalGreeting } from "@/components/local-greeting";
 import { RoomsHome } from "@/components/rooms-home";
 import { FairnessCheckinCard } from "@/components/fairness-checkin";
 import { PageHeader } from "@/components/ui";
 import { requireHousehold } from "@/lib/auth";
+import { getViewerTimeZone } from "@/lib/request-time-zone";
+import { startOfWeekInTimeZone } from "@/lib/time-zone";
 import {
   fairnessSchemaReady,
   getFairnessCheckins,
@@ -12,7 +14,7 @@ import {
   getMemberCompletedPoints,
 } from "@/lib/data";
 import { showKidsCorner } from "@/lib/permissions";
-import { greeting, startOfWeek } from "@/lib/utils";
+import { greeting } from "@/lib/utils";
 
 export const metadata = { title: "Home" };
 
@@ -46,9 +48,10 @@ export default async function AppHomePage({
   // The home screen only displays this week's completed jobs. Sending the
   // whole completion history on every check-off was the biggest slowdown as
   // households accumulated months of recurring work.
-  const weekStart = startOfWeek();
+  const timeZone = await getViewerTimeZone();
+  const weekStart = startOfWeekInTimeZone(new Date(), timeZone);
 
-  const [tasks, rooms, fairnessReady, checkins, headerList, earnedPoints] =
+  const [tasks, rooms, fairnessReady, checkins, earnedPoints] =
     await Promise.all([
       getHouseholdTasks(supabase, household.id, {
         // A one-day buffer keeps the local week complete across timezone
@@ -62,7 +65,6 @@ export default async function AppHomePage({
       shouldFetchCheckins
         ? getFairnessCheckins(supabase, household.id, periodKey)
         : Promise.resolve([]),
-      headers(),
       getMemberCompletedPoints(supabase, household.id, member.id),
     ]);
 
@@ -77,7 +79,6 @@ export default async function AppHomePage({
   // Show only at the beginning (until this adult has checked in). Redo lives in Insights.
   const showCheckinPrompt =
     fairnessEnabled && adults.length >= 2 && member.role !== "child" && !myCheckin;
-  const timeZone = headerList.get("x-vercel-ip-timezone");
 
   return (
     <div>
@@ -126,6 +127,7 @@ export default async function AppHomePage({
         unassignedFilter={params.filter === "unassigned"}
         completionError={params.completionError}
         addedTaskId={params.added}
+        timeZone={timeZone}
       />
     </div>
   );

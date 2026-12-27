@@ -362,6 +362,41 @@ export async function saveDisplayPreferencesAction(
   return { success: "Display settings saved." };
 }
 
+export async function setHouseholdSummaryEnabledAction(
+  enabled: boolean,
+): Promise<ActionState> {
+  const context = await getActionContext();
+  if ("error" in context) return { error: context.error };
+  if (!isAdmin(context.member)) {
+    return { error: "Only household admins can change the Houseful summary." };
+  }
+
+  const { error } = await context.supabase
+    .from("households")
+    .update({
+      feed_autopost: enabled ? "daily" : "off",
+      feed_frequency: enabled ? "daily" : "off",
+    })
+    .eq("id", context.household.id);
+
+  if (error) {
+    if (isMissingSchemaError(error)) {
+      return {
+        error:
+          "The Houseful summary needs the latest database update. Run the newest Supabase migration in the SQL editor, then try again.",
+      };
+    }
+    return { error: friendlySupabaseError(error.message) };
+  }
+
+  revalidatePath("/app", "layout");
+  return {
+    success: enabled
+      ? "Houseful daily summary turned on."
+      : "Houseful daily summary turned off.",
+  };
+}
+
 export async function saveFeedPreferencesAction(
   _previousState: ActionState,
   formData: FormData,

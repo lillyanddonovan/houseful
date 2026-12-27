@@ -11,7 +11,9 @@ import { getOptionalUser, getSupabase, normalizeMemberRole } from "@/lib/auth";
 import { completionTimestampError } from "@/lib/completion-date";
 import { getHouseholdTask, getTaskById } from "@/lib/data";
 import { memberFeedMode } from "@/lib/feed";
+import { getViewerTimeZone } from "@/lib/request-time-zone";
 import { safeReturnTo } from "@/lib/return-to";
+import { todayKeyInTimeZone } from "@/lib/time-zone";
 import { createClient } from "@/lib/supabase/server";
 import {
   canCompleteForMember,
@@ -28,15 +30,19 @@ import type {
 import { isMissingScheduleColumn } from "@/lib/schema";
 import {
   addDays,
+  canSkipTask,
   composeTaskNotes,
   dependencyIds,
   fixedDayCommitmentLabel,
+  formatDate,
   frequencyDays,
   isFixedDayTask,
   nextScheduledDate,
   nextTaskDueKey,
   seasonMonths,
   shareToFeed,
+  skippedDueDateKey,
+  snoozedUntil,
   toDateKey,
 } from "@/lib/utils";
 
@@ -546,6 +552,73 @@ export async function rescheduleTaskAction(
   return { success: "Moved." };
 }
 
+export async function skipTaskAction(taskId: string): Promise<ActionState> {
+  const context = await getActionContext();
+  if ("error" in context) return { error: context.error };
+
+  if (!z.string().uuid().safeParse(taskId).success) {
+    return { error: "That task could not be found." };
+  }
+
+  const task = await getHouseholdTask(
+    context.supabase,
+    context.household.id,
+    taskId,
+  );
+  if (!task) return { error: "That task could not be found." };
+  if (task.status === "done") {
+    return { error: "That task is already finished." };
+  }
+  if (
+    !canEditTask(context.member, context.household, task, context.user.id)
+  ) {
+    return { error: "You do not have permission to skip this task." };
+  }
+  if (!canSkipTask(task)) {
+    return { error: "One-off tasks don’t have a repeat rhythm to skip." };
+  }
+
+  const timeZone = await getViewerTimeZone();
+  const nextDue = skippedDueDateKey(
+    task,
+    todayKeyInTimeZone(new Date(), timeZone),
+  );
+  if (!nextDue) {
+    return { error: "This task does not have a rhythm to skip." };
+  }
+
+  const notes = snoozedUntil(task.notes)
+    ? composeTaskNotes(task.notes, {
+        seasonMonths: seasonMonths(task.notes),
+        snoozedUntil: null,
+        shareToFeed: shareToFeed(task.notes),
+        dependsOn: dependencyIds(task.notes),
+      })
+    : task.notes;
+
+  const { data: skipped, error } = await context.supabase
+    .from("tasks")
+    .update({ due_date: nextDue, notes })
+    .eq("id", taskId)
+    .eq("household_id", context.household.id)
+    .select("id")
+    .maybeSingle();
+
+  if (error) return { error: friendlySupabaseError(error.message) };
+  if (!skipped) {
+    return { error: "You do not have permission to skip this task." };
+  }
+
+  refreshApp();
+  return {
+    success: `Skipped to ${formatDate(nextDue, {
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+    })}.`,
+  };
+}
+
 export async function snoozeTaskAction(
   taskId: string,
 ): Promise<ActionState> {
@@ -883,9 +956,8 @@ export async function completeTaskAction(
               if (!existing) {
                 await supabase.from("feed_posts").insert({
                   household_id: household.id,
-                  // Automatic shares are Houseful updates, not posts written
-                  // in the member's own name.
-                  member_id: null,
+                  // The person whose finished job this is gets the credit.
+                  member_id: target.id,
                   kind: "share",
                   title: `${target.display_name} finished ${task.title}`,
                   body: task.room

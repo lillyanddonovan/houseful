@@ -1,5 +1,10 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
+import {
+  addDateKeyDays,
+  dateKeyInTimeZone,
+  formatDateTimeInTimeZone,
+} from "@/lib/time-zone";
 import type {
   FrequencyUnit,
   Household,
@@ -94,13 +99,8 @@ export function formatDate(
   return new Intl.DateTimeFormat("en-GB", options).format(parseDateOnly(value));
 }
 
-export function formatDateTime(value: string) {
-  return new Intl.DateTimeFormat("en-GB", {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(new Date(value));
+export function formatDateTime(value: string, timeZone?: string | null) {
+  return formatDateTimeInTimeZone(value, timeZone);
 }
 
 export function formatWeekday(date: Date) {
@@ -246,11 +246,16 @@ export function categoryBreakdown(tasks: Task[]) {
   return map;
 }
 
-export function completionSeries(tasks: Task[], days = 7) {
-  const today = startOfToday();
+export function completionSeries(
+  tasks: Task[],
+  days = 7,
+  reference = new Date(),
+  timeZone?: string | null,
+) {
+  const todayKey = dateKeyInTimeZone(reference, timeZone);
   return Array.from({ length: days }, (_, index) => {
-    const date = addDays(today, index - (days - 1));
-    const key = toDateKey(date);
+    const key = addDateKeyDays(todayKey, index - (days - 1));
+    const date = parseDateOnly(key);
     return {
       date,
       key,
@@ -260,7 +265,7 @@ export function completionSeries(tasks: Task[], days = 7) {
           (task) =>
             task.status === "done" &&
             task.completed_at &&
-            toDateKey(new Date(task.completed_at)) === key,
+            dateKeyInTimeZone(new Date(task.completed_at), timeZone) === key,
         )
         .reduce((sum, task) => sum + task.points, 0),
     };
@@ -403,6 +408,80 @@ export function nextTaskDueKey(task: Task, reference = new Date()) {
   const cycle = frequencyDays(task.frequency_interval, task.frequency_unit);
   if (!cycle) return null;
   return toDateKey(addDays(reference, Math.round(cycle)));
+}
+
+export function canSkipTask(task: Task) {
+  return Boolean(
+    (task.frequency_interval && task.frequency_unit) ||
+      (task.frequency_weekday !== null &&
+        task.frequency_weekday !== undefined) ||
+      (task.frequency_monthday !== null &&
+        task.frequency_monthday !== undefined),
+  );
+}
+
+function addMonthsToDateKey(
+  dateKey: string,
+  months: number,
+  preferredDay?: number,
+) {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  const totalMonths = year * 12 + (month - 1) + months;
+  const targetYear = Math.floor(totalMonths / 12);
+  const targetMonth = ((totalMonths % 12) + 12) % 12;
+  const targetDay = Math.min(
+    preferredDay ?? day ?? 1,
+    daysInMonth(targetYear, targetMonth),
+  );
+  return toDateKey(new Date(targetYear, targetMonth, targetDay, 12));
+}
+
+function addYearsToDateKey(
+  dateKey: string,
+  years: number,
+  preferredDay?: number,
+) {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  const targetYear = year + years;
+  const targetDay = Math.min(
+    preferredDay ?? day ?? 1,
+    daysInMonth(targetYear, month - 1),
+  );
+  return toDateKey(new Date(targetYear, month - 1, targetDay, 12));
+}
+
+/**
+ * Push a task's due date forward by its usual rhythm. The existing due date is
+ * the anchor, so a weekly task missed yesterday lands one week after yesterday
+ * rather than one week from today. Tasks without a due date anchor on today.
+ */
+export function skippedDueDateKey(task: Task, today = todayKey()) {
+  if (!canSkipTask(task)) return null;
+  const anchorKey = task.due_date || today;
+  const base = parseDateOnly(anchorKey);
+  const interval = task.frequency_interval;
+  const unit = task.frequency_unit;
+  const fixedMonthday =
+    task.frequency_monthday !== null &&
+    task.frequency_monthday !== undefined
+      ? task.frequency_monthday
+      : undefined;
+
+  if (interval && unit) {
+    if (unit === "day") return toDateKey(addDays(base, interval));
+    if (unit === "week") return toDateKey(addDays(base, interval * 7));
+    if (unit === "month") {
+      return addMonthsToDateKey(anchorKey, interval, fixedMonthday);
+    }
+    return addYearsToDateKey(anchorKey, interval, fixedMonthday);
+  }
+
+  return nextScheduledDate(
+    base,
+    task.frequency_weekday,
+    task.frequency_monthday,
+    false,
+  );
 }
 
 export function frequencyDays(

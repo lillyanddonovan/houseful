@@ -3,7 +3,8 @@ import { notFound } from "next/navigation";
 import { RoomDetailView } from "@/components/room-detail-view";
 import { requireHousehold } from "@/lib/auth";
 import { getHouseholdRooms, getHouseholdTasks } from "@/lib/data";
-import { startOfWeek } from "@/lib/utils";
+import { getViewerTimeZone } from "@/lib/request-time-zone";
+import { startOfWeekInTimeZone } from "@/lib/time-zone";
 
 export const metadata = { title: "Area tasks" };
 
@@ -28,11 +29,13 @@ export default async function RoomDetailPage({
   const todoView: "mine" | "all" =
     query.view === "mine" ? "mine" : "all";
   const { supabase, household, member, members } = await requireHousehold();
+  const timeZone = await getViewerTimeZone();
   const [rooms, tasks] = await Promise.all([
     getHouseholdRooms(supabase, household.id),
     getHouseholdTasks(supabase, household.id, {
       doneSince: new Date(
-        startOfWeek().getTime() - 24 * 60 * 60 * 1000,
+        startOfWeekInTimeZone(new Date(), timeZone).getTime() -
+          24 * 60 * 60 * 1000,
       ).toISOString(),
     }),
   ]);
@@ -51,6 +54,7 @@ export default async function RoomDetailPage({
         todoView={todoView}
         completionError={query.completionError}
         showCompleted={query.completed === "1"}
+        timeZone={timeZone}
       />
     );
   }
@@ -72,6 +76,7 @@ export default async function RoomDetailPage({
       todoView={todoView}
       completionError={query.completionError}
       showCompleted={query.completed === "1"}
+      timeZone={timeZone}
     />
   );
 }

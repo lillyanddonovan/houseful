@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useMemo, useState } from "react";
+import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -199,13 +199,15 @@ function startingReviewState({
   tasks,
   storageKey,
   startAtDeal = false,
+  useSaved = true,
 }: {
   rooms: Room[];
   tasks: Task[];
   storageKey: string;
   startAtDeal?: boolean;
+  useSaved?: boolean;
 }) {
-  const saved = readSavedWizardDraft(storageKey);
+  const saved = useSaved ? readSavedWizardDraft(storageKey) : null;
   if (saved?.selectedRooms?.length) {
     const selectedRooms = saved.selectedRooms ?? [];
     return {
@@ -316,14 +318,16 @@ function startingWizardState({
   tasks,
   storageKey,
   duplicateRoomId,
+  useSaved = true,
 }: {
   household: Household;
   rooms: Room[];
   tasks: Task[];
   storageKey: string;
   duplicateRoomId?: string;
+  useSaved?: boolean;
 }) {
-  const saved = readSavedWizardDraft(storageKey);
+  const saved = useSaved ? readSavedWizardDraft(storageKey) : null;
   const hasSavedRooms = Boolean(saved?.selectedRooms?.length);
 
   let selectedRooms: WizardRoom[] = [];
@@ -755,9 +759,18 @@ export function RoomSetupWizard({
           tasks,
           storageKey,
           startAtDeal: dealMode,
+          useSaved: false,
         })
-      : startingWizardState({ household, rooms, tasks, storageKey, duplicateRoomId }),
+      : startingWizardState({
+          household,
+          rooms,
+          tasks,
+          storageKey,
+          duplicateRoomId,
+          useSaved: false,
+        }),
   );
+  const [restored, setRestored] = useState(false);
   const [showAllAreas, setShowAllAreas] = useState(false);
   const [step, setStep] = useState<number>(initial.step);
   const [activeRoomKey, setActiveRoomKey] = useState<string | null>(initial.activeRoomKey);
@@ -770,6 +783,7 @@ export function RoomSetupWizard({
   const [duplicateSource, setDuplicateSource] = useState("");
   const [duplicateName, setDuplicateName] = useState("");
   const [taskTitle, setTaskTitle] = useState("");
+  const taskTitleInputRef = useRef<HTMLInputElement>(null);
   const [taskCategory, setTaskCategory] = useState<TaskCategory>("cleaning");
   const [taskEffort, setTaskEffort] = useState<EffortLevel>(2);
   const [taskDuration, setTaskDuration] = useState(15);
@@ -790,7 +804,41 @@ export function RoomSetupWizard({
     null,
   );
 
+  // Avoid reading localStorage during the first render: the server has no
+  // draft, so hydrating from a different saved state breaks the wizard. Load
+  // any saved draft after mount and only then start persisting changes back.
   useEffect(() => {
+    const restoredState =
+      reviewMode || dealMode
+        ? startingReviewState({
+            rooms,
+            tasks,
+            storageKey,
+            startAtDeal: dealMode,
+            useSaved: true,
+          })
+        : startingWizardState({
+            household,
+            rooms,
+            tasks,
+            storageKey,
+            duplicateRoomId,
+            useSaved: true,
+          });
+    /* eslint-disable react-hooks/set-state-in-effect -- restore the local draft once after hydration */
+    setSelectedRooms(restoredState.selectedRooms);
+    setDraftTasks(restoredState.draftTasks);
+    setAssignments(restoredState.assignments);
+    setActiveRoomKey(restoredState.activeRoomKey);
+    setAddingArea(restoredState.addingArea);
+    setStep(restoredState.step);
+    setIncludeKids(restoredState.includeKids);
+    setRestored(true);
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, [dealMode, duplicateRoomId, household, reviewMode, rooms, storageKey, tasks]);
+
+  useEffect(() => {
+    if (!restored) return;
     try {
       localStorage.setItem(
         storageKey,
@@ -806,7 +854,16 @@ export function RoomSetupWizard({
     } catch {
       // Ignore storage errors.
     }
-  }, [storageKey, selectedRooms, draftTasks, assignments, activeRoomKey, step, includeKids]);
+  }, [
+    restored,
+    storageKey,
+    selectedRooms,
+    draftTasks,
+    assignments,
+    activeRoomKey,
+    step,
+    includeKids,
+  ]);
 
   useEffect(() => {
     if (duplicateRoomId) window.history.replaceState(null, "", "/app/setup");
@@ -1096,6 +1153,12 @@ export function RoomSetupWizard({
     ]);
     setTaskTitle("");
     setWizardError(null);
+    // Keep the cursor in the new-task field so another job can be added
+    // straight away without hunting back down the page.
+    window.requestAnimationFrame(() => {
+      taskTitleInputRef.current?.focus();
+      taskTitleInputRef.current?.scrollIntoView({ block: "nearest" });
+    });
   };
 
   const pickedCount = (memberId: string) =>
@@ -1232,16 +1295,13 @@ export function RoomSetupWizard({
     setWizardError(null);
   };
 
-  // Only the first setup asks everyone to hold a job. After that, people can
-  // have none and jobs can stay unassigned.
-  const setupJobGate = requiresEveryMemberJob(household);
-  const minimumMet =
-    !setupJobGate ||
-    players.length <= 1 ||
-    players.every((player) => pickedCount(player.id) >= 1);
+  // Only the first setup starts with a ready-made first area. Saving should
+  // never be blocked by a household having only one task or an unassigned
+  // player: people can add more later from the areas page.
+  const hasSelectedTask = selectedDraftTasks.length > 0;
   const nameConflictKeys = roomNameConflicts(selectedRooms, rooms);
   const hasNameConflict = nameConflictKeys.size > 0;
-  const canFinish = minimumMet && !hasNameConflict;
+  const canFinish = hasSelectedTask && !hasNameConflict;
 
   const includedExistingRoomIds = new Set(
     selectedRooms
@@ -1814,6 +1874,7 @@ export function RoomSetupWizard({
                   </p>
                   <div className="mt-2 flex gap-2">
                     <input
+                      ref={taskTitleInputRef}
                       value={taskTitle}
                       onChange={(event) => setTaskTitle(event.target.value)}
                       placeholder="What needs doing?"
@@ -1891,6 +1952,20 @@ export function RoomSetupWizard({
                     Previous area
                   </Button>
                   <div className="flex flex-wrap items-center justify-end gap-2">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={() => {
+                        taskTitleInputRef.current?.scrollIntoView({
+                          block: "center",
+                        });
+                        taskTitleInputRef.current?.focus();
+                        setWizardError(null);
+                      }}
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Add another task
+                    </Button>
                     <Button
                       type="button"
                       variant="secondary"
@@ -2177,17 +2252,8 @@ export function RoomSetupWizard({
               >
                 Reset the deal
               </Button>
-              <span
-                className={cn(
-                  "text-[10px] font-medium",
-                  !setupJobGate ? "text-muted" : minimumMet ? "text-[#3f6668]" : "text-clay",
-                )}
-              >
-                {!setupJobGate
-                  ? "Tasks can stay unassigned. Assign or move them any time."
-                  : minimumMet
-                    ? "Everyone in the game has at least one card."
-                    : "Each player needs at least one card."}
+              <span className="text-[10px] font-medium text-muted">
+                Tasks can stay unassigned. Assign or move them any time.
               </span>
             </div>
 
@@ -2352,9 +2418,7 @@ export function RoomSetupWizard({
                 <p className="text-right text-[10px] text-clay">
                   {hasNameConflict
                     ? "Two areas can’t share a name. Rename one of them."
-                    : players.length > 1
-                      ? "Deal at least one card to each player, or deal the rest evenly."
-                      : "Keep at least one task to save."}
+                    : "Keep at least one task to save."}
                 </p>
               )}
             </form>

@@ -3,13 +3,14 @@ import { Sparkles } from "lucide-react";
 import { KidsView } from "@/components/kids-view";
 import { PageHeader } from "@/components/ui";
 import { requireHousehold } from "@/lib/auth";
+import { getViewerTimeZone } from "@/lib/request-time-zone";
+import { startOfWeekInTimeZone } from "@/lib/time-zone";
 import {
   getHouseholdMemberPoints,
   getHouseholdRewards,
   getHouseholdTasks,
   rewardsSchemaReady,
 } from "@/lib/data";
-import { startOfWeek } from "@/lib/utils";
 import { showKidsCorner } from "@/lib/permissions";
 
 export const metadata = { title: "Kids’ corner" };
@@ -17,9 +18,10 @@ export const metadata = { title: "Kids’ corner" };
 export default async function KidsPage() {
   const { supabase, household, member, members } = await requireHousehold();
   if (!showKidsCorner(household, members)) redirect("/app");
+  const timeZone = await getViewerTimeZone();
   const [tasks, rewardsReady, rewards, pointTotals] = await Promise.all([
     getHouseholdTasks(supabase, household.id, {
-      doneSince: startOfWeek().toISOString(),
+      doneSince: startOfWeekInTimeZone(new Date(), timeZone).toISOString(),
     }),
     rewardsSchemaReady(supabase, household.id),
     getHouseholdRewards(supabase, household.id),

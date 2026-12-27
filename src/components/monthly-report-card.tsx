@@ -133,11 +133,13 @@ export function MonthlyReportCard({
   members,
   rooms,
   currentMemberId,
+  timeZone,
 }: {
   report: MonthlyReport;
   members: HouseholdMember[];
   rooms: Room[];
   currentMemberId: string;
+  timeZone?: string | null;
 }) {
   const adults = report.members
     .map((summary) => members.find((member) => member.id === summary.memberId))
@@ -227,7 +229,7 @@ export function MonthlyReportCard({
       {!report.month.isCurrentMonth && (
         <div className="mt-2">
           <Link
-            href={reportHref(monthKeyForDate())}
+            href={reportHref(monthKeyForDate(new Date(), timeZone))}
             className="text-[10.5px] font-semibold text-teal underline-offset-2 hover:underline"
           >
             Jump to this month
@@ -423,7 +425,7 @@ export function MonthlyReportCard({
                                 <span className="block truncate text-[10px] text-muted">
                                   {room ? room.name : "Whole house"}
                                   {record.completed_at
-                                    ? ` · ${formatDateTime(record.completed_at)}`
+                                    ? ` · ${formatDateTime(record.completed_at, timeZone)}`
                                     : ""}
                                 </span>
                               </span>
