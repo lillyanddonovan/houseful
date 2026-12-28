@@ -12,7 +12,7 @@ export const metadata = { title: "Areas" };
 export default async function RoomsPage() {
   const { supabase, household, member, members } = await requireHousehold();
   const [tasks, rooms] = await Promise.all([
-    getHouseholdTasks(supabase, household.id, { openOnly: true }),
+    getHouseholdTasks(supabase, household.id, { includeAllDone: true }),
     getHouseholdRooms(supabase, household.id),
   ]);
 
@@ -61,6 +61,7 @@ export default async function RoomsPage() {
         household={household}
         rooms={rooms}
         tasks={tasks}
+        members={members}
         currentMember={member}
       />
 

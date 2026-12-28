@@ -195,6 +195,61 @@ export function computeMemberStats(
   });
 }
 
+export type AssignedWorkload = {
+  member: HouseholdMember;
+  /** Open cards still to do. */
+  cards: number;
+  minutes: number;
+  points: number;
+  /** Every task assigned to this person, including finished ones. */
+  totalCards: number;
+  totalMinutes: number;
+  totalPoints: number;
+};
+
+/**
+ * Cards assigned to each person, with shared cards split evenly for minutes
+ * and points so the per-person totals add up to the house total. Open and
+ * all-time assigned totals are both kept.
+ */
+export function assignedWorkload(
+  members: HouseholdMember[],
+  tasks: Task[],
+): AssignedWorkload[] {
+  return members.map((member) => {
+    let cards = 0;
+    let minutes = 0;
+    let points = 0;
+    let totalCards = 0;
+    let totalMinutes = 0;
+    let totalPoints = 0;
+    for (const task of tasks) {
+      if (!task.assignees.some((assignee) => assignee.id === member.id)) {
+        continue;
+      }
+      const split = Math.max(1, task.assignees.length);
+      const taskMinutes = effectiveDuration(task) / split;
+      const taskPoints = task.points / split;
+      totalCards += 1;
+      totalMinutes += taskMinutes;
+      totalPoints += taskPoints;
+      if (task.status === "done") continue;
+      cards += 1;
+      minutes += taskMinutes;
+      points += taskPoints;
+    }
+    return {
+      member,
+      cards,
+      minutes,
+      points,
+      totalCards,
+      totalMinutes,
+      totalPoints,
+    };
+  });
+}
+
 export function balanceScore(stats: MemberStats[]) {
   const adultStats = stats.filter((entry) => entry.member.role !== "child");
   const active = adultStats.filter(
