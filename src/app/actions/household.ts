@@ -376,6 +376,11 @@ export async function setHouseholdSummaryEnabledAction(
     .update({
       feed_autopost: enabled ? "daily" : "off",
       feed_frequency: enabled ? "daily" : "off",
+      // Turning it on should produce a fresh catch-up summary on the next
+      // feed visit instead of waiting for the next 18:00 window.
+      ...(enabled
+        ? { feed_last_autopost_at: null, feed_last_summarised_at: null }
+        : {}),
     })
     .eq("id", context.household.id);
 

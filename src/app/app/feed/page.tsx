@@ -142,28 +142,28 @@ async function FeedContent({ period }: { period: "week" | "all" }) {
   }
 
   const perMemberFeedReady = memberFeedPreferencesReady(members);
-  // Sharing and summaries run after the response so opening the Feed is quick.
+  // Generate any due Houseful/member summaries before reading the feed so a
+  // daily recap appears on the first visit instead of waiting for a reload.
+  const summaryJobs: Promise<void>[] = [
+    ensureFeedAutopost(supabase, household, members, tasks, timeZone),
+  ];
+  if (perMemberFeedReady) {
+    summaryJobs.push(
+      ensureMemberFeedSummaries(
+        supabase,
+        household,
+        members,
+        tasks,
+        timeZone,
+      ),
+    );
+  } else {
+    summaryJobs.push(ensureFeedSummary(supabase, household, members, tasks));
+  }
+  await Promise.all(summaryJobs);
+  // Backfilling older individual shares can run after the response.
   after(async () => {
-    const jobs: Promise<void>[] = [
-      ensureFeedShares(supabase, household, tasks, members),
-      // The optional Houseful daily summary can run alongside each member's
-      // own sharing choice; it posts as Houseful rather than as a person.
-      ensureFeedAutopost(supabase, household, members, tasks, timeZone),
-    ];
-    if (perMemberFeedReady) {
-      jobs.push(
-        ensureMemberFeedSummaries(
-          supabase,
-          household,
-          members,
-          tasks,
-          timeZone,
-        ),
-      );
-    } else {
-      jobs.push(ensureFeedSummary(supabase, household, members, tasks));
-    }
-    await Promise.all(jobs);
+    await ensureFeedShares(supabase, household, tasks, members);
   });
 
   const posts = await getHouseholdFeed(supabase, household.id);

@@ -1096,6 +1096,8 @@ function FeedSharingCard({
             <p className="mt-0.5 text-[11px] leading-5 text-muted">
               One combined recap of what the whole house finished, posted by
               Houseful. It can run alongside the personal sharing above.
+              Turning it on catches up on the next feed visit; after that it
+              refreshes daily.
             </p>
           </div>
           <button

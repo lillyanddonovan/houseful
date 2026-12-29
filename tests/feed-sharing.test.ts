@@ -48,6 +48,7 @@ describe("task feed sharing", () => {
 
 import {
   buildMemberFeedSummary,
+  feedAutopostDue,
   memberFeedMode,
   memberFeedShareLabel,
   memberSummaryIntervalMs,
@@ -200,5 +201,54 @@ describe("per-member feed sharing", () => {
       since: new Date(Date.now() - 60_000).toISOString(),
     });
     assert.equal(summary, null);
+  });
+});
+
+describe("Houseful daily summary schedule", () => {
+  const dailyHousehold = {
+    ...DEMO_HOUSEHOLD,
+    feed_autopost: "daily" as const,
+    feed_autopost_hour: 18,
+    feed_last_autopost_at: null,
+  };
+
+  it("catches up immediately after the toggle is enabled", () => {
+    const morning = new Date("2026-12-29T09:00:00Z");
+    assert.equal(feedAutopostDue(dailyHousehold, morning, "UTC"), true);
+  });
+
+  it("does not post twice on the same local day", () => {
+    const evening = new Date("2026-12-29T18:30:00Z");
+    const household = {
+      ...dailyHousehold,
+      feed_last_autopost_at: "2026-12-29T18:00:00Z",
+    };
+    assert.equal(feedAutopostDue(household, evening, "UTC"), false);
+  });
+
+  it("waits for the daily hour on later days", () => {
+    const household = {
+      ...dailyHousehold,
+      feed_last_autopost_at: "2026-12-28T18:00:00Z",
+    };
+    assert.equal(
+      feedAutopostDue(household, new Date("2026-12-29T09:00:00Z"), "UTC"),
+      false,
+    );
+    assert.equal(
+      feedAutopostDue(household, new Date("2026-12-29T18:00:00Z"), "UTC"),
+      true,
+    );
+  });
+
+  it("stays off when the toggle is off", () => {
+    assert.equal(
+      feedAutopostDue(
+        { ...dailyHousehold, feed_autopost: "off" },
+        new Date("2026-12-29T18:00:00Z"),
+        "UTC",
+      ),
+      false,
+    );
   });
 });

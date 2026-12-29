@@ -177,16 +177,19 @@ function formatHour(hour: number) {
 }
 
 /** The hour of the day in the viewer's timezone, with a server-clock fallback. */
-export function hourInTimeZone(timeZone?: string | null) {
+export function hourInTimeZone(
+  timeZone?: string | null,
+  date = new Date(),
+) {
   try {
     const parts = new Intl.DateTimeFormat("en-GB", {
       timeZone: timeZone || undefined,
       hour: "2-digit",
       hourCycle: "h23",
-    }).formatToParts(new Date());
+    }).formatToParts(date);
     return Number(parts.find((part) => part.type === "hour")?.value);
   } catch {
-    return new Date().getHours();
+    return date.getHours();
   }
 }
 
@@ -389,6 +392,32 @@ function buildCompletionDigest(
  * service is needed. The request timezone keeps "6pm" close to the viewer's
  * local evening.
  */
+/**
+ * Whether the household's Houseful daily summary should be generated now.
+ * The first run (or a fresh enable that clears the marker) catches up
+ * immediately; later days wait until the chosen local update hour.
+ */
+export function feedAutopostDue(
+  household: Pick<
+    Household,
+    "feed_autopost" | "feed_autopost_hour" | "feed_last_autopost_at"
+  >,
+  now = new Date(),
+  timeZone?: string | null,
+) {
+  if (household.feed_autopost !== "daily") return false;
+  if (!household.feed_last_autopost_at) return true;
+  const targetHour = Number.isFinite(household.feed_autopost_hour)
+    ? household.feed_autopost_hour
+    : 18;
+  if (hourInTimeZone(timeZone, now) < targetHour) return false;
+  const today = dateKeyInTimeZone(now, timeZone);
+  return (
+    dateKeyInTimeZone(new Date(household.feed_last_autopost_at), timeZone) !==
+    today
+  );
+}
+
 export async function ensureFeedAutopost(
   supabase: HouseholdContext["supabase"],
   household: Household,
@@ -397,21 +426,7 @@ export async function ensureFeedAutopost(
   timeZone?: string | null,
 ) {
   if (!isSupabaseConfigured() || !supabase) return;
-  if (household.feed_autopost !== "daily") return;
-
-  const targetHour = Number.isFinite(household.feed_autopost_hour)
-    ? household.feed_autopost_hour
-    : 18;
-  if (hourInTimeZone(timeZone) < targetHour) return;
-
-  const today = dateKeyInTimeZone(new Date(), timeZone);
-  if (
-    household.feed_last_autopost_at &&
-    dateKeyInTimeZone(new Date(household.feed_last_autopost_at), timeZone) ===
-      today
-  ) {
-    return;
-  }
+  if (!feedAutopostDue(household, new Date(), timeZone)) return;
 
   const since =
     household.feed_last_autopost_at ??
