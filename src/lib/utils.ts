@@ -195,6 +195,13 @@ export function computeMemberStats(
   });
 }
 
+export type AssignedWorkloadTask = {
+  status: Task["status"];
+  points: number;
+  duration_minutes: number | null;
+  assignees: { id: string }[];
+};
+
 export type AssignedWorkload = {
   member: HouseholdMember;
   /** Open cards still to do. */
@@ -214,7 +221,7 @@ export type AssignedWorkload = {
  */
 export function assignedWorkload(
   members: HouseholdMember[],
-  tasks: Task[],
+  tasks: AssignedWorkloadTask[],
 ): AssignedWorkload[] {
   return members.map((member) => {
     let cards = 0;
@@ -614,7 +621,7 @@ export function taskFrequencyLabel(task: Task) {
   );
 }
 
-export function effectiveDuration(task: Task) {
+export function effectiveDuration(task: Pick<Task, "points" | "duration_minutes">) {
   if (task.duration_minutes && task.duration_minutes > 0) {
     return task.duration_minutes;
   }

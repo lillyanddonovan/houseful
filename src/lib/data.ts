@@ -11,6 +11,7 @@ import type {
 import type { HouseholdContext } from "@/lib/auth";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { isMissingSchemaError } from "@/lib/schema";
+import type { AssignedWorkloadTask } from "@/lib/utils";
 import { DEMO_FEED, DEMO_ROOMS, DEMO_TASKS } from "@/lib/demo";
 
 type RawAssignee = {
@@ -132,6 +133,45 @@ async function loadHouseholdTasks(
 }
 
 export const getHouseholdTasks = cache(loadHouseholdTasks);
+
+type RawWorkloadTask = {
+  status: Task["status"];
+  points: number;
+  duration_minutes: number | null;
+  assignees?: { member_id: string }[] | null;
+};
+
+/**
+ * Lightweight all-status assignment data for the "Who has what" summary. It
+ * skips rooms, member profiles and task text so completed history stays cheap
+ * to include alongside the open task list.
+ */
+export async function getHouseholdWorkloadTasks(
+  supabase: HouseholdContext["supabase"],
+  householdId: string,
+): Promise<AssignedWorkloadTask[]> {
+  if (!isSupabaseConfigured()) return DEMO_TASKS;
+
+  const { data, error } = await supabase
+    .from("tasks")
+    .select(
+      "status, points, duration_minutes, assignees:task_assignees(member_id)",
+    )
+    .eq("household_id", householdId);
+
+  if (error) {
+    throw new Error(`Could not load assigned cards: ${error.message}`);
+  }
+
+  return ((data ?? []) as RawWorkloadTask[]).map((row) => ({
+    status: row.status,
+    points: row.points,
+    duration_minutes: row.duration_minutes,
+    assignees: (row.assignees ?? []).map((assignee) => ({
+      id: assignee.member_id,
+    })),
+  }));
+}
 
 /**
  * All-time points a member has earned. Uses the aggregate RPC when the speed

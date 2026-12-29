@@ -3,7 +3,11 @@ import { AppEmoji } from "@/components/app-emoji";
 import { RoomPlanner } from "@/components/room-planner";
 import { ButtonLink, PageHeader } from "@/components/ui";
 import { requireHousehold } from "@/lib/auth";
-import { getHouseholdRooms, getHouseholdTasks } from "@/lib/data";
+import {
+  getHouseholdRooms,
+  getHouseholdTasks,
+  getHouseholdWorkloadTasks,
+} from "@/lib/data";
 import { isAdmin } from "@/lib/permissions";
 import { roomHeat } from "@/lib/utils";
 
@@ -11,9 +15,10 @@ export const metadata = { title: "Areas" };
 
 export default async function RoomsPage() {
   const { supabase, household, member, members } = await requireHousehold();
-  const [tasks, rooms] = await Promise.all([
-    getHouseholdTasks(supabase, household.id, { includeAllDone: true }),
+  const [tasks, rooms, workloadTasks] = await Promise.all([
+    getHouseholdTasks(supabase, household.id, { openOnly: true }),
     getHouseholdRooms(supabase, household.id),
+    getHouseholdWorkloadTasks(supabase, household.id),
   ]);
 
   const hottest = rooms
@@ -62,6 +67,7 @@ export default async function RoomsPage() {
         rooms={rooms}
         tasks={tasks}
         members={members}
+        workloadTasks={workloadTasks}
         currentMember={member}
       />
 

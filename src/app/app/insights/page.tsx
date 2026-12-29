@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { Flame, Users } from "lucide-react";
 import { FairnessCheckinCard } from "@/components/fairness-checkin";
+import { AssignedWorkloadCard } from "@/components/assigned-workload-card";
 import { MonthlyReportCard } from "@/components/monthly-report-card";
 import {
   InsightMetrics,
@@ -33,6 +34,7 @@ import {
   getHouseholdMemberPoints,
   getHouseholdRooms,
   getHouseholdTasks,
+  getHouseholdWorkloadTasks,
 } from "@/lib/data";
 import {
   addDays,
@@ -193,21 +195,28 @@ async function InsightsContent({
     startOfTodayInTimeZone(now, timeZone),
     -6,
   );
-  const [tasks, rooms, fairnessState, memberPointTotals, reportCompletions] =
-    await Promise.all([
-      getHouseholdTasks(supabase, household.id, {
-        doneSince: seriesStart.toISOString(),
-      }),
-      getHouseholdRooms(supabase, household.id),
-      fairnessLookup,
-      getHouseholdMemberPoints(supabase, household.id),
-      getHouseholdCompletions(
-        supabase,
-        household.id,
-        reportRange.start,
-        reportRange.end,
-      ),
-    ]);
+  const [
+    tasks,
+    rooms,
+    fairnessState,
+    memberPointTotals,
+    reportCompletions,
+    workloadTasks,
+  ] = await Promise.all([
+    getHouseholdTasks(supabase, household.id, {
+      doneSince: seriesStart.toISOString(),
+    }),
+    getHouseholdRooms(supabase, household.id),
+    fairnessLookup,
+    getHouseholdMemberPoints(supabase, household.id),
+    getHouseholdCompletions(
+      supabase,
+      household.id,
+      reportRange.start,
+      reportRange.end,
+    ),
+    getHouseholdWorkloadTasks(supabase, household.id),
+  ]);
   const fairnessReady = fairnessState.ready;
   const checkins = fairnessState.checkins;
 
@@ -531,15 +540,30 @@ async function InsightsContent({
   return (
     <div>
       {!fairnessEnabled ? (
-        <Card className="p-5">
-          <p className="text-[12px] font-semibold text-deep">Points and fairness are turned off</p>
-          <p className="mt-1 text-[11px] leading-5 text-muted">
-            This household is using Houseful to organize and share responsibilities without tracking points. You can turn fairness and points back on in Settings any time.
-          </p>
-        </Card>
+        <>
+          <AssignedWorkloadCard
+            members={members}
+            tasks={workloadTasks}
+            currentMember={member}
+          />
+          <Card className="mt-5 p-5">
+            <p className="text-[12px] font-semibold text-deep">Points and fairness are turned off</p>
+            <p className="mt-1 text-[11px] leading-5 text-muted">
+              This household is using Houseful to organize and share responsibilities without tracking points. You can turn fairness and points back on in Settings any time.
+            </p>
+          </Card>
+        </>
       ) : (
         <>
           <InsightMetrics metrics={metricTiles} />
+
+          <div className="mt-5">
+            <AssignedWorkloadCard
+              members={members}
+              tasks={workloadTasks}
+              currentMember={member}
+            />
+          </div>
 
           <div className="mt-5 grid gap-5 lg:grid-cols-[1.25fr_0.75fr]">
             <Card className="p-5">
